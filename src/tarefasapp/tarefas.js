@@ -609,7 +609,7 @@ function netGraph() {
   NET.nodes = nodes; NET.links = links;
 }
 function netTick() {
-  const ns = [...NET.nodes.values()], a = NET.alpha;
+  const ns = [...NET.nodes.values()], a = NET.alpha, drag = NET.drag;
   for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
     const n = ns[i], m = ns[j]; let dx = m.x - n.x, dy = m.y - n.y, d2 = dx * dx + dy * dy || 1;
     if (d2 > 250000) continue;
@@ -618,17 +618,24 @@ function netTick() {
     const f = (3400 + 2400 * sideways * sideways) * big / d2 * a;
     dx /= d; dy /= d; n.vx -= dx * f; n.vy -= dy * f; m.vx += dx * f; m.vy += dy * f;
   }
+  // molas: as tarefas seguem o tema como elásticos (mais firmes enquanto se arrasta, para acompanharem sem atraso)
   NET.links.forEach(([s, t]) => {
-    let dx = t.x - s.x, dy = t.y - s.y; const d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - 120) * 0.04 * a;
-    dx /= d; dy /= d; s.vx += dx * f * 0.3; s.vy += dy * f * 0.3; t.vx -= dx * f; t.vy -= dy * f;
+    let dx = t.x - s.x, dy = t.y - s.y; const d = Math.sqrt(dx * dx + dy * dy) || 1;
+    const held = drag && (s === drag || t === drag);
+    const k = held ? 0.11 : 0.045 * Math.max(a, drag ? 0.6 : 0.2);
+    const f = (d - 120) * k;
+    dx /= d; dy /= d; s.vx += dx * f * 0.25; s.vy += dy * f * 0.25; t.vx -= dx * f; t.vy -= dy * f;
   });
   let cx = 0, cy = 0; ns.forEach(n => { cx += n.x; cy += n.y; }); cx /= ns.length || 1; cy /= ns.length || 1;
+  const damp = drag ? 0.78 : 0.66;
   ns.forEach(n => {
-    if (n.kind === 'area') { n.vx += (450 - cx) * 0.002 * a + (450 - n.x) * 0.0015 * a; n.vy += (300 - cy) * 0.002 * a + (300 - n.y) * 0.0015 * a; }
-    if (n.pin || NET.drag === n) { n.vx = n.vy = 0; return; }
-    n.vx *= 0.6; n.vy *= 0.6; n.x += n.vx; n.y += n.vy;
+    if (n.kind === 'area' && !drag) { n.vx += (450 - cx) * 0.002 * a + (450 - n.x) * 0.0015 * a; n.vy += (300 - cy) * 0.002 * a + (300 - n.y) * 0.0015 * a; }
+    if (n.pin || drag === n) { n.vx = n.vy = 0; return; }
+    n.vx *= damp; n.vy *= damp;
+    const v = Math.hypot(n.vx, n.vy); if (v > 45) { n.vx *= 45 / v; n.vy *= 45 / v; }
+    n.x += n.vx; n.y += n.vy;
   });
-  NET.alpha *= 0.985;
+  NET.alpha = drag ? Math.max(a, 0.5) : a * 0.985;
 }
 function renderNet() {
   const st = $('#stage');
@@ -636,7 +643,7 @@ function renderNet() {
     st.innerHTML = `<div class="net"><svg class="netsvg" id="netsvg"><g id="netg"><g id="netl"></g><g id="netn"></g></g></svg>
       <div class="netlegend"><span><i class="c alta"></i>Alta</span><span><i class="c media"></i>Média</span><span><i class="c baixa"></i>Baixa</span><span><i class="c none"></i>Sem prioridade</span><span><i class="sq"></i>Tema</span></div>
       <div class="nettools"><button type="button" class="btn" data-net="fit" title="Ver tudo">Ver tudo</button><button type="button" class="btn" data-net="relax" title="Soltar os nós fixados e voltar a arrumar">Reorganizar</button></div>
-      <p class="nethint">Arrasta os nós para os arrumar · roda do rato para aproximar · clica numa tarefa para a abrir · clica num tema para o destacar</p></div>`;
+      <p class="nethint">Arrasta os nós · roda do rato aproxima · clica numa tarefa para a abrir · o + de um tema (ou dois cliques) cria uma tarefa nele</p></div>`;
     NET.fitted = false; wireNet();
   }
   netGraph(); netDraw(true);
@@ -659,7 +666,7 @@ function netDraw(full) {
   if (full) {
     gl.innerHTML = NET.links.map((l, i) => `<line data-l="${i}"/>`).join('');
     gn.innerHTML = [...NET.nodes.values()].map(n => {
-      if (n.kind === 'area') return `<g class="nn area" data-n="${esc(n.id)}"><rect x="-17" y="-17" width="34" height="34" rx="8" style="fill:var(--c-${n.area.color})"/><path d="M-6 -6h12v12h-12z M-6 -2h12 M-6 2h12 M-2 -6v12 M2 -6v12" class="grid"/><text y="34" class="lb area">${esc(netShort(n.label, 30))}</text><title>${esc(n.label)}</title></g>`;
+      if (n.kind === 'area') return `<g class="nn area" data-n="${esc(n.id)}"><rect x="-17" y="-17" width="34" height="34" rx="8" style="fill:var(--c-${n.area.color})"/><path d="M-6 -6h12v12h-12z M-6 -2h12 M-6 2h12 M-2 -6v12 M2 -6v12" class="grid"/><text y="34" class="lb area">${esc(netShort(n.label, 30))}</text><title>${esc(n.label)}</title><g class="nadd" data-add="${esc(n.id)}" transform="translate(19,-19)"><circle r="9.5"/><path d="M-4 0h8M0 -4v8"/><title>Nova tarefa em ${esc(n.label)}</title></g></g>`;
       const t = n.task, col = PRIO_COL[t.prio] || 'var(--net-none)';
       return `<g class="nn task ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''}" data-n="${esc(n.id)}"><circle r="${t.prio === 'alta' ? 11 : 9.5}" style="fill:${col}"/>${t.done ? '<path d="M-4 0l3 3 5-6" class="ckm"/>' : ''}<text y="27" class="lb">${esc(netShort(t.title, 34))}</text><title>${esc(t.title)}${t.due ? ' · ' + esc(dueLabel(t)) : ''}</title></g>`;
     }).join('');
@@ -682,12 +689,13 @@ function wireNet() {
   const svg = $('#netsvg');
   svg.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
+    const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); netAddAt(add.dataset.add); return; }
     const g = e.target.closest('[data-n]'); svg.setPointerCapture(e.pointerId);
     if (g) { const n = NET.nodes.get(g.dataset.n), p = netPt(e); NET.drag = n; n.dx = p.x - n.x; n.dy = p.y - n.y; n.moved = false; n.sx = e.clientX; n.sy = e.clientY; NET.alpha = Math.max(NET.alpha, 0.25); }
     else NET.pan = { x: e.clientX, y: e.clientY, tx: NET.tx, ty: NET.ty, moved: false };
   });
   svg.addEventListener('pointermove', e => {
-    if (NET.drag) { const n = NET.drag, p = netPt(e); if (Math.hypot(e.clientX - n.sx, e.clientY - n.sy) > 3) n.moved = true; n.x = p.x - n.dx; n.y = p.y - n.dy; NET.alpha = Math.max(NET.alpha, 0.2); netDraw(false); return; }
+    if (NET.drag) { const n = NET.drag, p = netPt(e); if (Math.hypot(e.clientX - n.sx, e.clientY - n.sy) > 3) n.moved = true; n.x = p.x - n.dx; n.y = p.y - n.dy; return; }
     if (NET.pan) { NET.pan.moved = NET.pan.moved || Math.hypot(e.clientX - NET.pan.x, e.clientY - NET.pan.y) > 3; NET.tx = NET.pan.tx + e.clientX - NET.pan.x; NET.ty = NET.pan.ty + e.clientY - NET.pan.y; netDraw(false); return; }
     const g = e.target.closest('[data-n]'), h = g ? NET.nodes.get(g.dataset.n) : null;
     if (h !== NET.hover) { NET.hover = h; netDraw(false); }
@@ -695,11 +703,12 @@ function wireNet() {
   const up = () => {
     if (NET.drag) {
       const n = NET.drag; NET.drag = null;
-      if (n.moved) { n.pin = true; saveNetPos(); }
+      if (n.moved) { n.pin = true; saveNetPos(); NET.alpha = Math.max(NET.alpha, 0.4); }
       else if (n.kind === 'task') openDrawer(n.task.id);
       else { NET.focus = NET.focus === n ? null : n; netDraw(false); }
     } else if (NET.pan) { if (!NET.pan.moved && NET.focus) { NET.focus = null; netDraw(false); } NET.pan = null; }
   };
+  svg.addEventListener('dblclick', e => { const g = e.target.closest('[data-n^="A:"]'); if (g) netAddAt(g.dataset.n); });
   svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
   svg.addEventListener('pointerleave', () => { if (NET.hover) { NET.hover = null; netDraw(false); } });
   svg.addEventListener('wheel', e => {
@@ -716,3 +725,30 @@ $('#stage').addEventListener('click', e => {
   if (b.dataset.net === 'relax') { NET.nodes.forEach(n => { n.pin = false; }); saveNetPos(); NET.alpha = 1; NET.fitted = false; }
 });
 $('#q').addEventListener('input', () => { if (view === 'net') netDraw(false); });
+
+// criar uma tarefa a partir de um tema, na Rede: o «+» do tema (ou dois cliques no tema) abre uma caixa junto dele
+function netAddAt(nid) {
+  const n = NET.nodes.get(nid); if (!n || n.kind !== 'area') return;
+  document.querySelector('.netadd')?.remove();
+  const box = document.createElement('div'); box.className = 'netadd';
+  box.innerHTML = `<div class="na-h"><i style="background:var(--c-${n.area.color})"></i>Nova tarefa em <b>${esc(n.label)}</b></div><input type="text" placeholder="O que há a fazer?" maxlength="300"><small>Enter cria (e podes escrever a seguinte) · Esc fecha</small>`;
+  $('.net').appendChild(box);
+  const place = () => { const r = $('#netsvg').getBoundingClientRect(), wr = $('.net').getBoundingClientRect(); const x = n.x * NET.k + NET.tx + (r.left - wr.left), y = n.y * NET.k + NET.ty + (r.top - wr.top); box.style.left = Math.max(10, Math.min(wr.width - box.offsetWidth - 10, x + 30)) + 'px'; box.style.top = Math.max(10, Math.min(wr.height - box.offsetHeight - 10, y - 20)) + 'px'; };
+  place();
+  const inp = box.querySelector('input'); inp.focus();
+  const close = () => { box.remove(); document.removeEventListener('pointerdown', outside, true); };
+  const outside = e => { if (!box.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  inp.addEventListener('keydown', async e => {
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Enter' || !inp.value.trim()) return;
+    e.preventDefault();
+    const title = inp.value.trim(); inp.value = ''; inp.disabled = true;
+    const r = await TF.add({ title, area: n.area.none ? '' : n.area.id });
+    inp.disabled = false; inp.focus();
+    if (r && r.ok === false) { toast(r.error || 'Não consegui criar a tarefa.'); return; }
+    NET.alpha = Math.max(NET.alpha, 0.5);
+    await load(true);
+    toast('Tarefa criada em ' + n.label);
+  });
+}

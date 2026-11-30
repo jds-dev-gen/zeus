@@ -240,3 +240,14 @@ input, textarea, select { font: inherit; color: inherit; }
 .netlegend .sq { width: 10px; height: 10px; border-radius: 3px; background: var(--c-azul); display: inline-block; }
 .nettools { position: absolute; right: 16px; top: 14px; display: flex; gap: 8px; }
 .nethint { position: absolute; left: 18px; top: 18px; margin: 0; font-size: 11.5px; color: var(--faint); }
+.nadd { opacity: 0; transition: opacity .12s; cursor: pointer; }
+.nn.area:hover .nadd, .nn.area.foc .nadd { opacity: 1; }
+.nadd circle { fill: var(--fg); stroke: var(--panel); stroke-width: 2; }
+.nadd path { stroke: var(--bg); stroke-width: 1.8; stroke-linecap: round; }
+.netadd { position: absolute; z-index: 5; width: 280px; background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; box-shadow: 0 12px 34px rgba(0,0,0,.16); padding: 10px 12px 9px; display: flex; flex-direction: column; gap: 7px; }
+.netadd .na-h { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.netadd .na-h i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.netadd .na-h b { color: var(--fg); font-weight: 600; }
+.netadd input { height: 32px; border: 1px solid var(--line2); border-radius: 8px; padding: 0 10px; background: var(--bg); color: var(--fg); font: inherit; outline: none; }
+.netadd input:focus { border-color: var(--fg); }
+.netadd small { font-size: 11px; color: var(--faint); }
