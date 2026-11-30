@@ -415,6 +415,7 @@ function renderTopTabs() {
 
 let rightKey = '';
 let rtDrag = null, rtDragged = false;   // arrastar separadores entre espaços (barra da direita)
+let rtCloseArm = false, rtCloseT = null;
 function renderRight() {
   const r = $('#right');
   r.hidden = S.settings.tabMode !== 'right';
@@ -422,7 +423,7 @@ function renderRight() {
   if (rtDrag && rtDrag.live) { rightKey = ''; return; }   // a meio de um arrasto: redesenha no fim
   const wide = !!S.settings.rightWide;
   const dragging = !!(rtDrag && rtDrag.on);
-  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay(), simpleLay() && S.ctx]);
+  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay(), simpleLay() && S.ctx, rtCloseArm]);
   if (key === rightKey) return; rightKey = key;
   r.classList.toggle('compact', !wide);
   r.classList.toggle('rt-dragging', dragging);
@@ -433,7 +434,8 @@ function renderRight() {
     // layout simples: sem espaços — só a lista de todos os separadores abertos neste contexto
     const ids = new Set(rtSpaces().map(x => x.id));
     const list = S.tabs.filter(t => ids.has(t.space));
-    const head = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto">Abertos <b>${list.length}</b></div>` : '';
+    const closeAllBtn = list.length > 1 ? `<button type="button" class="rt-closeall ${rtCloseArm ? 'arm' : ''}" data-closeall title="Fechar todos os separadores de ${esc(CTX_INFO[ctxK()].name)} (podes reabri-los com ⇧⌘T)">${rtCloseArm ? (wide ? 'Fechar ' + list.length + '?' : '✓') : (wide ? 'Fechar todos' : ICON.x)}</button>` : '';
+    const head = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto"><span>Abertos <b>${list.length}</b></span>${closeAllBtn}</div>` : closeAllBtn;
     r.innerHTML = toggle + head + `<div class="rt-flat">` + list.map(t => wide
       ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
       : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
@@ -2732,7 +2734,7 @@ function newtabSimpleHTML() {
     <div class="section"><div class="nts-sh"><span class="lbl-mono">Espaços</span></div><div class="spc" id="ctxSpaces"></div></div>
   </div>`;
 }
-let ntsEdit = false, ntsKey = '', spcKey = '', spcOpen = null;
+let ntsEdit = false, ntsKey = '', spcKey = '', spcOpen = null, spcEditing = null;
 function fillSimpleHome() {
   const box = $('#ctxPages'); if (!box) return;
   const pages = ctxObj().pages || [];
@@ -2820,11 +2822,11 @@ function fillSpaces() {
   const curId = (curTab() || {}).space;
   const data = sps.map(sp => [sp.id, sp.name, spTabs(sp.id).map(t => [t.id, t.title, t.url, t.favicon || ''])]);
   const key = JSON.stringify([data, spcOpen, curId, (curTab() || {}).id]);
-  if (key === spcKey && box.childElementCount) return; spcKey = key;
+  if ((key === spcKey && box.childElementCount) || spcEditing || spDrag) return; spcKey = key;
   box.innerHTML = sps.map(sp => {
     const tabs = spTabs(sp.id), col = ctxColor(sp);
     const favs = tabs.slice(0, 7).map(t => t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : `<span class="spc-l">${esc((t.title || hostOf(t.url) || '?').charAt(0).toUpperCase())}</span>`).join('') + (tabs.length > 7 ? `<span class="spc-more">+${tabs.length - 7}</span>` : '');
-    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}"><span class="spc-top"><b><i style="background:${col}"></i>${esc(sp.name)}</b><span>${tabs.length} ${tabs.length === 1 ? 'site' : 'sites'}${sp.id === curId ? ' · aqui' : ''}</span></span><span class="spc-favs">${favs || '<em>vazio</em>'}</span></button></div>`;
+    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}" draggable="true"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}" title="Abrir os sites · arrastar para mudar a ordem"><span class="spc-top"><b><i style="background:${col}"></i><span class="spc-nm">${esc(sp.name)}</span><span class="spc-ren" data-sprename="${esc(sp.id)}" role="button" title="Mudar o nome"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span></b><span>${tabs.length} ${tabs.length === 1 ? 'site' : 'sites'}${sp.id === curId ? ' · aqui' : ''}</span></span><span class="spc-favs">${favs || '<em>vazio</em>'}</span></button></div>`;
   }).join('') + `<div class="spc-w"><button type="button" class="spc-c add" data-spadd><span class="spc-top"><b>+ Espaço novo</b></span><span class="spc-favs"><em>em ${esc(CTX_INFO[ctxK()].name)}</em></span></button></div>`;
   // o menu do espaço aberto: um quadrado por site, numa caixa opaca por baixo do retângulo, à largura da grelha
   const osp = spcOpen && sps.find(x => x.id === spcOpen);
@@ -2853,4 +2855,56 @@ $('#pageSlot').addEventListener('click', e => {
   if (spcOpen && !e.target.closest('.spc-pop')) { spcOpen = null; fillSpaces(); }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spcOpen && $('#ctxSpaces')) { spcOpen = null; fillSpaces(); } });
+// «Fechar todos» na barra dos separadores (layout simples): primeiro clique arma, segundo fecha
+RT.addEventListener('click', async e => {
+  const b = e.target.closest('[data-closeall]'); if (!b) return;
+  e.stopPropagation();
+  if (!rtCloseArm) { rtCloseArm = true; renderRight(); clearTimeout(rtCloseT); rtCloseT = setTimeout(() => { rtCloseArm = false; renderRight(); }, 3500); return; }
+  rtCloseArm = false; clearTimeout(rtCloseT);
+  const n = await Z.invoke('tabs:closeCtx', ctxK());
+  toast(`${n} ${n === 1 ? 'separador fechado' : 'separadores fechados'} — ⇧⌘T reabre`);
+}, true);
+// espaços no Início: mudar o nome (lápis ou duplo clique no nome) e arrastar para mudar a ordem
+function spRename(id) {
+  const w = $(`#ctxSpaces [data-spw="${CSS.escape(id)}"]`); if (!w) return;
+  const sp = S.spaces.find(x => x.id === id); if (!sp) return;
+  const nm = w.querySelector('.spc-nm'); if (!nm || nm.querySelector('input')) return;
+  spcEditing = id;
+  nm.innerHTML = `<input class="spc-in" maxlength="30" value="${esc(sp.name)}" aria-label="Nome do espaço">`;
+  const i = nm.querySelector('input'); i.focus(); i.select();
+  let done = false;
+  const fin = save => { if (done) return; done = true; spcEditing = null; const v = i.value.trim(); if (save && v && v !== sp.name) Z.invoke('space:rename', id, v); spcKey = ''; fillSpaces(); };
+  i.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); fin(true); } if (ev.key === 'Escape') { ev.preventDefault(); fin(false); } });
+  i.addEventListener('blur', () => fin(true));
+  i.addEventListener('click', ev => ev.stopPropagation());
+}
+$('#pageSlot').addEventListener('click', e => {
+  const r = e.target.closest('#ctxSpaces [data-sprename]'); if (!r) return;
+  e.stopPropagation(); e.preventDefault(); spRename(r.dataset.sprename);
+}, true);
+$('#pageSlot').addEventListener('dblclick', e => { const n = e.target.closest('#ctxSpaces .spc-nm'); if (n) { const w = n.closest('[data-spw]'); spcOpen = null; spRename(w.dataset.spw); } });
+let spDrag = null;
+$('#pageSlot').addEventListener('dragstart', e => {
+  const w = e.target.closest && e.target.closest('#ctxSpaces [data-spw]'); if (!w || spcEditing) return;
+  spDrag = w.dataset.spw; spcOpen = null; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', spDrag);
+  setTimeout(() => w.classList.add('dragging'), 0);
+});
+$('#pageSlot').addEventListener('dragover', e => {
+  if (!spDrag) return; const w = e.target.closest('#ctxSpaces [data-spw]'); if (!w) return;
+  e.preventDefault();
+  $('#ctxSpaces').querySelectorAll('.drop-l,.drop-r').forEach(x => x.classList.remove('drop-l', 'drop-r'));
+  if (w.dataset.spw !== spDrag) { const r = w.getBoundingClientRect(); w.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-l' : 'drop-r'); }
+});
+$('#pageSlot').addEventListener('drop', e => {
+  if (!spDrag) return; const w = e.target.closest('#ctxSpaces [data-spw]'); e.preventDefault();
+  const from = spDrag; spDrag = null;
+  if (!w || w.dataset.spw === from) { spcKey = ''; fillSpaces(); return; }
+  const r = w.getBoundingClientRect(), after = e.clientX >= r.left + r.width / 2;
+  const mine = S.spaces.filter(sp => spKindUI(sp) === ctxK()).map(sp => sp.id).filter(id => id !== from);
+  let i = mine.indexOf(w.dataset.spw); if (after) i += 1; mine.splice(i, 0, from);
+  // a ordem dos espaços do outro contexto não muda: os deste ocupam os mesmos lugares, pela nova ordem
+  let j = 0; const all = S.spaces.map(sp => spKindUI(sp) === ctxK() ? mine[j++] : sp.id);
+  spcKey = ''; Z.invoke('space:reorder', all);
+});
+$('#pageSlot').addEventListener('dragend', () => { if (spDrag) { spDrag = null; } const b = $('#ctxSpaces'); if (b) b.querySelectorAll('.dragging,.drop-l,.drop-r').forEach(x => x.classList.remove('dragging', 'drop-l', 'drop-r')); });
 })();
