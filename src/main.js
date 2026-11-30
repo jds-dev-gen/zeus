@@ -320,7 +320,7 @@ function saveNow() {
       tabs: S.tabs.map(t => ({ url: t.url, title: t.title, favicon: t.favicon, space: t.space, partition: t.partition || null, sessionLabel: t.sessionLabel || null })),
       currentIndex: Math.max(0, S.tabs.findIndex(t => t.id === S.currentId)),
       spaces: S.spaces, later: S.later.slice(0, 40), closed: S.closed.slice(0, 15),
-      pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
+      pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], ctxs: S.ctxs || null, ctxLast: S.ctxLast || 'obs', favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
       siteZoom: S.siteZoom || {}, downloads: (S.downloads || []).slice(0, DL_MAX).map(d => d.state === 'progressing' ? { ...d, state: 'interrupted', paused: false } : d), visits: S.visits, history: S.history.slice(0, HISTORY_MAX), appLast: S.appLast, bounds: (encaixe && encaixe.boundsGuardar()) || (win && !win.isDestroyed() ? win.getNormalBounds() : S.bounds),
       claudeOpen: S.claudeOpen
     };
@@ -596,28 +596,88 @@ async function capTok(tok, big) {
 /* ------------------------------------------------------------------ */
 let focusMode = false;
 function setFocus(on) { focusMode = !!on; applyLayout(); pushState(true); }
-// o contexto é o espaço do separador atual; mudar de contexto = ir para o separador mais recente desse espaço
+// dois contextos fixos — Observador e Pessoal. Cada espaço pertence a um deles (sp.kind);
+// cada contexto tem as suas apps na lateral, as suas páginas principais e a sua conta Google.
+const CTX_KEYS = ['obs', 'pes'];
+const CTX_NAME = { obs: 'Observador', pes: 'Pessoal' };
+const CTX_PAGES = {
+  obs: [['Observador', 'https://observador.pt'], ['Gmail', 'https://mail.google.com'], ['Calendário', 'https://calendar.google.com'], ['Drive', 'https://drive.google.com'], ['Slack', 'https://app.slack.com']],
+  pes: [['Gmail', 'https://mail.google.com'], ['YouTube', 'https://www.youtube.com'], ['Notícias', 'https://news.google.com'], ['Meteorologia', 'https://www.ipma.pt']]
+};
+function spKind(sp) {
+  if (!sp) return 'obs';
+  if (CTX_KEYS.includes(sp.kind)) return sp.kind;
+  return /pessoal|casa|fam[ií]lia|personal|lazer|privad/i.test(sp.name || '') ? 'pes' : 'obs';
+}
+const kindOfSpace = id => spKind(S.spaces.find(x => x.id === id));
+function ctxCur() { const t = cur(); return t ? kindOfSpace(t.space) : (S.ctxLast || 'obs'); }
+function ctxEnsure() {
+  let ch = false;
+  if (!S.ctxs || typeof S.ctxs !== 'object') { S.ctxs = {}; ch = true; }
+  S.spaces.forEach(sp => { if (!CTX_KEYS.includes(sp.kind)) { sp.kind = spKind(sp); ch = true; } });
+  CTX_KEYS.forEach(k => {
+    if (!S.spaces.some(sp => sp.kind === k)) { S.spaces.push({ id: 's' + Date.now().toString(36) + k, name: CTX_NAME[k], kind: k }); ch = true; }
+    if (!S.ctxs[k]) {
+      const fromSp = S.spaces.filter(sp => sp.kind === k).map(sp => sp.apps).find(Array.isArray);
+      const base = S.apps.filter(a => !a.hidden && !a.internal && a.id !== 'apolo').slice(0, 4).map(a => a.id);
+      ['tarefas', 'notas'].forEach(id => { if (appById(id) && !base.includes(id)) base.unshift(id); });
+      const feeds = S.settings.homeFeeds || [];
+      const obsF = feeds.find(f => /observador/i.test((f.account || '') + ' ' + (f.label || '')));
+      const feed = k === 'obs' ? (obsF || feeds[0] || {}).id : (feeds.find(f => f !== obsF) || (feeds.length === 1 ? feeds[0] : {}) || {}).id;
+      S.ctxs[k] = { apps: (fromSp || base).filter(id => appById(id)).slice(0, 7), pages: CTX_PAGES[k].map(([title, url]) => ({ title, url })), feed: feed || null };
+      ch = true;
+    }
+  });
+  if (ch) { saveState(); ctxFavicons(); }
+}
+// ícones das páginas principais (vão buscar-se uma vez, em segundo plano)
+let ctxFavBusy = false;
+async function ctxFavicons() {
+  if (ctxFavBusy || !S.ctxs) return; ctxFavBusy = true;
+  try {
+    for (const k of CTX_KEYS) for (const p of (S.ctxs[k] && S.ctxs[k].pages) || []) {
+      if (p.favicon || p.favTried) continue;
+      p.favTried = true;
+      try { const f = await siteFavicon(p.url); if (f) p.favicon = f; } catch (e) { /* fica a letra */ }
+      pushState();
+    }
+    saveState();
+  } finally { ctxFavBusy = false; }
+}
+// mudar de contexto = ir para o separador mais recente desse contexto (ou para o Início dele)
 function ctxSet(id) {
-  const sp = S.spaces.find(x => x.id === id); if (!sp) return;
+  let k = CTX_KEYS.includes(id) ? id : null;
+  if (!k) { const sp = S.spaces.find(x => x.id === id); if (!sp) return; k = spKind(sp); }
+  ctxEnsure();
+  S.ctxLast = k;
   const t = cur();
-  if (t && t.space === id) { if (fullApp || openPanel) closeAppViews(); return; }
-  const last = S.mru.map(tabById).find(x => x && x.space === id) || S.tabs.find(x => x.space === id);
-  if (last) openTab(last.id); else { pickSpace = id; goHome(); }
+  if (t && kindOfSpace(t.space) === k) { if (fullApp || openPanel) closeAppViews(); pushState(true); return; }
+  if (fullApp || openPanel) closeAppViews();
+  const last = S.mru.map(tabById).find(x => x && kindOfSpace(x.space) === k && x.url !== NEWTAB) || S.tabs.find(x => kindOfSpace(x.space) === k);
+  if (last) openTab(last.id); else { pickSpace = (S.spaces.find(sp => sp.kind === k) || {}).id; goHome(); }
+  pushState(true);
 }
-// apps da lateral de cada contexto: na primeira vez, as apps de sites que já estavam à mão (até 5) + Tarefas e Notas
-function ctxSeed() {
-  let changed = false;
-  const base = S.apps.filter(a => !a.hidden && !a.internal && a.id !== 'apolo').slice(0, 4).map(a => a.id);
-  ['tarefas', 'notas'].forEach(id => { if (appById(id) && !base.includes(id)) base.unshift(id); });
-  S.spaces.forEach(sp => { if (!Array.isArray(sp.apps)) { sp.apps = base.slice(0, 6); changed = true; } });
-  if (changed) saveState();
+function ctxHome(k) {
+  ctxEnsure(); k = CTX_KEYS.includes(k) ? k : ctxCur();
+  const t = cur();
+  pickSpace = t && kindOfSpace(t.space) === k ? t.space : (S.spaces.find(sp => sp.kind === k) || {}).id;
+  if (fullApp || openPanel) closeAppViews();
+  goHome();
 }
-function ctxPin(spaceId, appId, on) {
-  const sp = S.spaces.find(x => x.id === spaceId), a = appById(appId); if (!sp || !a) return false;
-  ctxSeed();
-  sp.apps = sp.apps.filter(x => x !== appId && appById(x));
-  if (on) sp.apps.push(appId);
+function ctxSeed() { ctxEnsure(); }
+function ctxPin(k, appId, on) {
+  ctxEnsure();
+  if (!CTX_KEYS.includes(k)) k = kindOfSpace(k);
+  const c = S.ctxs[k], a = appById(appId); if (!c || !a) return false;
+  c.apps = c.apps.filter(x => x !== appId && appById(x));
+  if (on) c.apps.push(appId);
   saveState(); pushState(true); return true;
+}
+// os separadores recentes deste contexto, com a imagem (para o «Continuar» do Início)
+async function ctxRecent(k, n) {
+  const list = S.mru.map(tabById).filter(t => t && t.url !== NEWTAB && /^https?:/.test(t.url || '') && kindOfSpace(t.space) === k).slice(0, n || 4);
+  const cu = curToken();
+  return list.map(t => ({ id: t.id, title: t.title || t.url, url: t.url, favicon: t.favicon || '', thumb: swThumb.get('t:' + t.id) || '' , here: cu === 't:' + t.id }));
 }
 function moreMenu(x, y) {
   const say = what => () => ui && ui.send('ui-command', { cmd: 'more', what });
@@ -687,7 +747,7 @@ function pushState(now) {
       spaces: S.spaces, later: S.later, closed: S.closed, pickSpace,
       apps: S.apps.map(a => Object.assign({}, a, { badge: badges[a.id] || 0, loaded: appViews.has(a.id), error: appErrors[a.id] || null })),
       notasStatus: notasApp && notasApp.status ? notasApp.status() : '',
-      groups: S.groups || [],
+      groups: S.groups || [], ctxs: S.ctxs || null, ctx: ctxCur(),
       openPanel, fullApp, fullAppURL: fullApp && wc ? wc.getURL() : '', claudeOpen: S.claudeOpen, focus: focusMode,
       settings: S.settings,
       olimpoCor,
@@ -1442,7 +1502,7 @@ function navAction(a) {
 }
 
 function jumpInSpace(n) {
-  if (S.settings.layout === 'simple') { const sp = S.spaces[n - 1]; if (sp) ctxSet(sp.id); return; }
+  if (S.settings.layout === 'simple') { if (n <= 2) ctxSet(CTX_KEYS[n - 1]); return; }
   const t = cur(); if (!t) return;
   const list = S.tabs.filter(x => x.space === t.space);
   if (list[n - 1]) openTab(list[n - 1].id);
@@ -3357,15 +3417,17 @@ function setupIPC() {
   });
   // a barra de procurar está na interface: o teclado tem de passar da página para a interface
   handle('ctx:set', id => { ctxSet(String(id || '')); return true; });
-  handle('ctx:menu', (x, y) => {
-    const t = cur(), say = what => () => ui && ui.send('ui-command', { cmd: 'more', what });
-    Menu.buildFromTemplate([
-      ...S.spaces.map((sp, i) => ({ label: sp.name, type: 'radio', checked: !!t && t.space === sp.id, accelerator: i < 9 ? 'CmdOrCtrl+' + (i + 1) : undefined, click: () => ctxSet(sp.id) })),
-      { type: 'separator' },
-      { label: 'Novo contexto…', click: say('newctx') },
-      { label: 'Apps deste contexto…', click: say('allapps') }
-    ]).popup({ window: win, x: Math.round(+x || 0), y: Math.round(+y || 0) });
+  handle('ctx:menu', () => true);
+  handle('ctx:home', k => { ctxHome(String(k || '')); return true; });
+  handle('ctx:recent', (k, n) => ctxRecent(CTX_KEYS.includes(k) ? k : ctxCur(), Math.min(8, +n || 4)));
+  handle('ctx:pages', (k, pages) => {
+    ctxEnsure(); if (!CTX_KEYS.includes(k) || !Array.isArray(pages)) return false;
+    const old = S.ctxs[k].pages || [];
+    S.ctxs[k].pages = pages.slice(0, 24).map(p => { const url = toURL(String(p.url || '')); const was = old.find(o => o.url === url); return { title: String(p.title || '').slice(0, 40) || hostOfTab(url), url, favicon: (was && was.favicon) || p.favicon || '' }; }).filter(p => /^https?:/.test(p.url));
+    saveState(); pushState(true); ctxFavicons(); return true;
   });
+  handle('ctx:feed', (k, feed) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].feed = feed ? String(feed) : null; saveState(); pushState(true); return true; });
+  handle('space:kind', (id, k) => { const sp = S.spaces.find(x => x.id === id); if (!sp || !CTX_KEYS.includes(k)) return false; sp.kind = k; saveState(); pushState(true); return true; });
   handle('ctx:pin', (sp, app, on) => ctxPin(String(sp || ''), String(app || ''), !!on));
   handle('ctx:seed', () => { ctxSeed(); pushState(true); return true; });
   handle('focus:set', on => { setFocus(on); return focusMode; });
@@ -3387,7 +3449,7 @@ function setupIPC() {
   handle('space:add', name => {
     const nm = String(name || '').trim().slice(0, 30); if (!nm) return;
     const id = 's' + Date.now().toString(36);
-    S.spaces.push({ id, name: nm }); pushState(); saveState();
+    S.spaces.push(S.settings.layout === 'simple' ? { id, name: nm, kind: ctxCur() } : { id, name: nm }); pushState(); saveState();
     return id;
   });
   // nova ordem dos espaços (arrastar o título de um espaço no mosaico)

@@ -220,8 +220,9 @@ Z.on('state', st => {
   S = st;
   applyTheme();
   document.body.classList.toggle('lay-simple', simpleLay());
+  renderCtxSeg();
   document.body.classList.toggle('focus-mode', !!S.focus);
-  if (simpleLay() && S.spaces.some(x => !Array.isArray(x.apps)) && !ctxSeeding) { ctxSeeding = true; Z.invoke('ctx:seed').finally(() => { ctxSeeding = false; }); }
+  if (simpleLay() && !S.ctxs && !ctxSeeding) { ctxSeeding = true; Z.invoke('ctx:seed').finally(() => { ctxSeeding = false; }); }
   renderRail(); renderTop(); renderPanels(); renderPage(); renderRight(); renderBallOn(); renderZoomBtn(); renderVidBtn();
   if (ov.open) renderZones();
   if (modal === 'settings') refreshSettingsApps();
@@ -289,7 +290,7 @@ function renderRail() {
 $('#rail').addEventListener('click', e => {
   if (simpleLay()) {
     const cm = e.target.closest('[data-ctxmenu]'); if (cm) { ctxMenu(cm); return; }
-    if (e.target.closest('[data-ctxhome]')) { Z.invoke('space:home', ctxId()); return; }
+    if (e.target.closest('[data-ctxhome]')) { Z.invoke('ctx:home', ctxK()); return; }
     if (e.target.closest('[data-allapps]')) { allOpen ? closeAll() : openAll(); return; }
   }
   const gb = e.target.closest('[data-group]');
@@ -622,12 +623,12 @@ function renderPage() {
   if (fa && fa.error) key = 'apperr:' + fa.id + ':' + fa.error.code;
   else if (S.fullApp) key = 'app';
   else if (!t) key = 'none';
-  else if (t.url === NEWTAB) key = 'newtab:' + t.id;
+  else if (t.url === NEWTAB) key = 'newtab:' + t.id + (simpleLay() ? ':s:' + ctxK() : '');
   else if (t.error) key = 'error:' + t.id + ':' + t.error.code + ':' + t.error.url;
   else key = 'web';
   if (key !== pageKey) {
     pageKey = key;
-    if (key.startsWith('newtab')) { slot.innerHTML = newtabHTML(); mountNewtab(); }
+    if (key.startsWith('newtab')) { slot.innerHTML = simpleLay() ? newtabSimpleHTML() : newtabHTML(); mountNewtab(); }
     else if (key.startsWith('error')) slot.innerHTML = errorHTML(t);
     else if (key.startsWith('apperr')) slot.innerHTML = appErrorHTML(fa);
     else slot.innerHTML = '';
@@ -682,11 +683,12 @@ function mountNewtab() {
   fillNewtabLists();
   loadWeather();
   loadToday();
-  const input = $('#askInput');
+  const input = $('#askInput') || $('#hsIn');
   if (input && !ov.open && !modal) setTimeout(() => input.focus(), 30);
 }
 let ntKey = '';
 function fillNewtabLists() {
+  if ($('#ctxPages')) { fillSimpleHome(); return; }
   const shorts = $('#shorts'); if (!shorts) return;
   const key = JSON.stringify([S.topSites, S.later.slice(0, 6), S.closed.slice(0, 4)]);
   if (key === ntKey && shorts.childElementCount) return; ntKey = key;
@@ -749,7 +751,16 @@ async function loadToday(force) {
 function renderToday(noFeeds) {
   const box = $('#today'); if (!box || !todayData) return;
   if (noFeeds === undefined) noFeeds = !(S.settings.homeFeeds || []).length;
-  const multi = (S.settings.homeFeeds || []).length > 1;
+  let multi = (S.settings.homeFeeds || []).length > 1;
+  const full = todayData, cf = simpleLay() && $('#ctxPages') ? ctxObj().feed : null;
+  if (cf && (S.settings.homeFeeds || []).some(f => f.id === cf)) {
+    // layout simples: só a conta Google deste contexto (as tarefas do MacGyver aparecem nos dois)
+    todayData = Object.assign({}, full, { events: full.events.filter(e => e.feed === cf), tasks: full.tasks.filter(t => !t.feed || t.feed === cf) });
+    multi = false;
+  }
+  try { renderTodayIn(box, noFeeds, multi); } finally { todayData = full; }
+}
+function renderTodayIn(box, noFeeds, multi) {
   const now = Date.now();
   const tag = x => multi && x.label ? `<em class="acc">${esc(x.label)}</em>` : '';
   const ev = todayData.events.map(e => {
@@ -2164,6 +2175,11 @@ async function openSettings() {
       <div class="set-row"><span>Ao abrir o Zeus</span>${segHTML('restoreTabs', String(st.restoreTabs !== false), [['true', 'Retomar separadores'], ['false', 'Página nova']])}</div>
       <p class="hint">${st.altMosaic === false ? `O atalho ${esc(KEYNAME)} está desligado (útil se outro programa, como o Olimpo, usar a mesma tecla): os separadores abrem com ⌘E, com o botão Separadores ou com o planeta.` : `Mosaico: mantém ${esc(KEYNAME)} premido para ver os separadores e larga para abrir o escolhido. Um toque rápido deixa-o aberto. Também abre com ⌘E.`}</p>
     </div>
+    ${simpleLay() ? `<div class="set-sec" id="setCtx"><h3>Contextos</h3><p class="hint">No layout simples há dois contextos — Observador e Pessoal — que se trocam no topo, à esquerda (⌘1 e ⌘2). Cada um tem as suas apps na lateral, as suas páginas principais e a agenda e as tarefas de uma conta Google.</p>
+      ${['obs', 'pes'].map(k => { const fs = S.settings.homeFeeds || [], cur = ((S.ctxs || {})[k] || {}).feed || ''; return `<div class="set-row"><span><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CTX_INFO[k].color};margin-right:6px"></i>Conta Google de ${CTX_INFO[k].name}</span>${fs.length ? `<select class="inp" data-ctxfeed="${k}" style="max-width:260px"><option value="">Todas as contas</option>${fs.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.account || f.label)}</option>`).join('')}</select>` : '<button class="btn ghost" type="button" data-todaysetup>Ligar contas</button>'}</div>`; }).join('')}
+      <p class="hint" style="margin-top:12px">A que contexto pertence cada espaço:</p>
+      ${S.spaces.map(sp => `<div class="set-row"><span>${esc(sp.name)}</span><div class="seg">${['obs', 'pes'].map(k => `<button type="button" data-spkind="${esc(sp.id)}:${k}" class="${spKindUI(sp) === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`).join('')}
+    </div>` : ''}
     <div class="set-sec"><h3>Pesquisa</h3>
       <div class="set-row"><span>Motor de pesquisa</span>${segHTML('search', st.search, [['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['startpage', 'Startpage'], ['brave', 'Brave']])}</div>
       <div class="set-row"><span>Meteorologia: ${esc((st.city || {}).name || '—')}</span><button class="linkbtn" type="button" id="setCity">Mudar de cidade</button></div>
@@ -2518,14 +2534,25 @@ const CTX_COL = ['#D85A30', '#7F77DD', '#1D9E75', '#378ADD', '#D4537E', '#BA7517
 function ctxId() { const t = curTab(); return (t && t.space) || ((S.spaces[0] || {}).id); }
 const ctxSpace = () => S.spaces.find(x => x.id === ctxId()) || S.spaces[0];
 const ctxColor = sp => sp && (sp.color || CTX_COL[Math.max(0, S.spaces.indexOf(sp)) % CTX_COL.length]);
-function rtSpaces() { return simpleLay() ? S.spaces.filter(x => x.id === ctxId()) : S.spaces; }
+// layout simples: dois contextos fixos (Observador e Pessoal); cada espaço pertence a um deles
+const CTX_INFO = { obs: { name: 'Observador', color: '#D85A30' }, pes: { name: 'Pessoal', color: '#1D9E75' } };
+const spKindUI = sp => !sp ? 'obs' : (sp.kind === 'obs' || sp.kind === 'pes') ? sp.kind : /pessoal|casa|fam[ií]lia|personal|lazer|privad/i.test(sp.name || '') ? 'pes' : 'obs';
+const ctxK = () => (S && S.ctx) || 'obs';
+const ctxObj = () => (S.ctxs && S.ctxs[ctxK()]) || { apps: [], pages: [], feed: null };
+function rtSpaces() { return simpleLay() ? S.spaces.filter(x => spKindUI(x) === ctxK()) : S.spaces; }
+function renderCtxSeg() {
+  const box = $('#ctxSeg'); if (!box) return;
+  const k = ctxK(), key = k + (simpleLay() ? 1 : 0);
+  if (box.dataset.k === key) return; box.dataset.k = key;
+  box.innerHTML = ['obs', 'pes'].map((x, i) => `<button type="button" data-ctx="${x}" class="${x === k ? 'on' : ''}" style="--c:${CTX_INFO[x].color}" title="${CTX_INFO[x].name} (⌘${i + 1})"><i></i>${CTX_INFO[x].name}</button>`).join('');
+  document.body.style.setProperty('--ctx', CTX_INFO[k].color);
+}
+$('#ctxSeg').addEventListener('click', e => { const b = e.target.closest('[data-ctx]'); if (b) Z.invoke('ctx:set', b.dataset.ctx); });
 function renderRailSimple() {
-  const sp = ctxSpace(), col = ctxColor(sp);
-  const ids = (sp && Array.isArray(sp.apps) ? sp.apps : []).filter(id => { const a = appById(id); return a && !a.hidden; });
-  let h = `<div class="rail-head"><button class="ctx-btn" type="button" data-ctxmenu style="--c:${col}" title="Contexto: ${esc(sp ? sp.name : '')} — mudar (⌘1, ⌘2…)"><i></i><span>${esc(sp ? sp.name : '')}</span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button></div>`;
-  h += '<div class="rail-apps" id="railApps">';
+  const ids = (ctxObj().apps || []).filter(id => { const a = appById(id); return a && !a.hidden; });
+  let h = '<div class="rail-apps" id="railApps">';
   const home = !S.fullApp && !S.openPanel && curTab() && curTab().url === NEWTAB;
-  h += `<div class="app-item ${home ? 'on' : ''}"><button class="app-btn" type="button" data-ctxhome aria-label="Início" title="Início deste contexto (⇧⌘H)">${ICON.home}</button><span class="lbl">Início</span></div>`;
+  h += `<div class="app-item ${home ? 'on' : ''}"><button class="app-btn" type="button" data-ctxhome aria-label="Início" title="Início — ${esc(CTX_INFO[ctxK()].name)} (⇧⌘H)">${ICON.home}</button><span class="lbl">Início</span></div>`;
   ids.forEach(id => { h += appItemHTML(appById(id)); });
   h += '<span class="rail-sep" aria-hidden="true"></span>';
   h += `<div class="app-item ${allOpen ? 'on' : ''}"><button class="app-btn" type="button" data-allapps aria-label="Todas as apps" title="Todas as apps">${ICON.grid}</button><span class="lbl">Todas</span></div>`;
@@ -2562,7 +2589,7 @@ function openAll() {
 function closeAll() { if (!allOpen) return; allOpen = false; $('#allPop').hidden = true; $('#allPop').innerHTML = ''; coverShot = null; showCover(false); railKey = ''; renderRail(); }
 function renderAll() {
   const box = $('#allPop'); if (!allOpen) { box.hidden = true; return; }
-  const sp = ctxSpace(), pinned = new Set((sp && sp.apps) || []);
+  const sp = CTX_INFO[ctxK()], pinned = new Set(ctxObj().apps || []);
   const q = fold(($('#allQ') || {}).value || '');
   const apps = S.apps.filter(a => !a.hidden && (!q || fold(a.name).includes(q)));
   const item = a => `<div class="al-i ${pinned.has(a.id) ? 'pinned' : ''}"><button type="button" class="app-btn" data-allopen="${esc(a.id)}" title="Abrir ${esc(a.name)}">${appIconInner(a)}</button><span class="lbl">${esc(a.name)}</span><button type="button" class="al-pin" data-allpin="${esc(a.id)}" title="${pinned.has(a.id) ? 'Tirar da lateral de ' : 'Pôr na lateral de '}${esc(sp ? sp.name : '')}">${pinned.has(a.id) ? '−' : '+'}</button></div>`;
@@ -2579,7 +2606,7 @@ function renderAll() {
 $('#allPop').addEventListener('input', e => { if (e.target.id === 'allQ') renderAll(); });
 $('#allPop').addEventListener('click', async e => {
   const o = e.target.closest('[data-allopen]'), p = e.target.closest('[data-allpin]');
-  if (p) { e.stopPropagation(); const sp = ctxSpace(); await Z.invoke('ctx:pin', sp.id, p.dataset.allpin, !(sp.apps || []).includes(p.dataset.allpin)); return; }
+  if (p) { e.stopPropagation(); await Z.invoke('ctx:pin', ctxK(), p.dataset.allpin, !(ctxObj().apps || []).includes(p.dataset.allpin)); return; }
   if (o) { closeAll(); Z.invoke('app:open', o.dataset.allopen); return; }
   if (e.target.closest('[data-alladd]')) { closeAll(); openAddApp(); return; }
   if (!e.target.closest('.al-panel')) closeAll();
@@ -2588,7 +2615,7 @@ $('#allPop').addEventListener('keydown', e => { if (e.key === 'Escape') { e.prev
 
 /* ---------- caixa de procurar (⌘L, ou clicar no título) ---------- */
 const ACTIONS = () => [
-  ...S.spaces.map((sp, i) => ({ t: 'Mudar para o contexto ' + sp.name, k: i < 9 ? '⌘' + (i + 1) : '', ic: `<i class="dot" style="background:${ctxColor(sp)}"></i>`, run: () => Z.invoke('ctx:set', sp.id), hide: sp.id === ctxId() })),
+  ...['obs', 'pes'].map((k, i) => ({ t: 'Mudar para ' + CTX_INFO[k].name, k: '⌘' + (i + 1), ic: `<i class="dot" style="background:${CTX_INFO[k].color}"></i>`, run: () => Z.invoke('ctx:set', k), hide: k === ctxK() })),
   { t: 'Separador novo', k: '⌘T', ic: ICON.plus, run: () => Z.invoke('tab:new', {}) },
   { t: 'Nova tarefa', ic: '✓', run: () => Z.invoke('app:open', 'tarefas') },
   { t: 'Notas', ic: '¶', run: () => Z.invoke('app:open', 'notas') },
@@ -2599,6 +2626,7 @@ const ACTIONS = () => [
 ].filter(a => !a.hide);
 const looksURL = q => /^(https?:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(q) || /^localhost/.test(q);
 function openCmdk() {
+  if (ck && ck.home) closeCmdk();
   if (ck) return;
   if (allOpen) closeAll(); closeGroup(); if (ov.open) closeMosaic();
   ck = { q: '', items: [], sel: 0, seq: 0, ext: null };
@@ -2610,7 +2638,9 @@ function openCmdk() {
   ckRun();
 }
 function closeCmdk(stay) {
-  if (!ck) return; ck = null;
+  if (!ck) return;
+  if (ck.home) { ck = null; const l = $('#hsList'); if (l) { l.hidden = true; l.innerHTML = ''; } return; }
+  ck = null;
   $('#cmdk').hidden = true; $('#cmdk').innerHTML = '';
   coverShot = null; showCover(false);
   if (!stay) Z.invoke('ui:focusPage');
@@ -2638,8 +2668,10 @@ function ckRun() {
   ck.items = it; ck.sel = Math.min(ck.sel, Math.max(0, it.length - 1));
   let last = '', h = '';
   it.forEach((x, i) => { if (x.g !== last) { h += `<div class="ck-g">${esc(x.g)}</div>`; last = x.g; } h += `<button type="button" class="ck-r ${i === ck.sel ? 'on' : ''}" data-ck="${i}"><span class="ck-ic">${x.ic || ''}</span><span class="ck-t">${esc(x.t)}</span>${x.s ? `<span class="ck-s">${esc(x.s)}</span>` : ''}${x.k ? `<kbd>${esc(x.k)}</kbd>` : ''}</button>`; });
-  $('#ckList').innerHTML = h || '<p class="hint" style="padding:10px 12px">Nada encontrado.</p>';
-  const on = $('#ckList .ck-r.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  const listEl = ck.home ? $('#hsList') : $('#ckList'); if (!listEl) { ck = null; return; }
+  listEl.innerHTML = h || '<p class="hint" style="padding:10px 12px">Nada encontrado.</p>';
+  if (ck.home) listEl.hidden = !q;
+  const on = listEl.querySelector('.ck-r.on'); if (on) on.scrollIntoView({ block: 'nearest' });
   if (q.length >= 2 && (!ck.ext || ck.ext.q !== q)) {
     const seq = ++ck.seq;
     Z.invoke('cmdk:search', q).then(r => { if (ck && ck.seq === seq && ck.q.trim() === q) { ck.ext = Object.assign({ q }, r); ckRun(); } });
@@ -2655,4 +2687,96 @@ $('#cmdk').addEventListener('keydown', e => {
 });
 $('#cmdk').addEventListener('mousemove', e => { const r = e.target.closest('[data-ck]'); if (ck && r && +r.dataset.ck !== ck.sel) { ck.sel = +r.dataset.ck; $('#ckList').querySelectorAll('.ck-r').forEach((b, i) => b.classList.toggle('on', i === ck.sel)); } });
 $('#cmdk').addEventListener('click', e => { const r = e.target.closest('[data-ck]'); if (r) { ckGo(+r.dataset.ck); return; } if (!e.target.closest('.ck-panel')) closeCmdk(); });
+/* ---------- Início do layout simples (por contexto) ---------- */
+function greet() { const h = new Date().getHours(); return h < 6 ? 'Boa noite' : h < 13 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite'; }
+function newtabSimpleHTML() {
+  const k = ctxK(), c = CTX_INFO[k];
+  return `<div class="nt nts" style="--cc:${c.color}">
+    <div class="nts-head"><div><div class="nts-hi">${greet()}, João</div><div class="nts-sub"><i class="dot" style="background:${c.color}"></i>${esc(c.name)} · <span data-dlong></span></div></div><div class="wx nts-wx" id="wxNow" title="Ver a previsão"></div></div>
+    <div id="wxFc" class="nts-fc" hidden></div>
+    <form class="nts-search" id="hsForm" autocomplete="off">${ICON.search || ''}<input id="hsIn" type="text" placeholder="Procurar tudo — separadores, apps, notas, tarefas, sites ou a web" aria-label="Procurar tudo" spellcheck="false"><kbd>⌘L</kbd><div class="hs-list ck-list" id="hsList" hidden></div></form>
+    <div class="section"><div class="nts-sh"><span class="lbl-mono">Páginas principais</span><button class="linkbtn" type="button" data-pgedit>${ntsEdit ? 'Concluído' : 'Editar'}</button></div><div class="pages ${ntsEdit ? 'editing' : ''}" id="ctxPages"></div></div>
+    <div class="today" id="today"></div>
+    <div class="section" id="contSec" hidden><span class="lbl-mono">Continuar</span><div class="conts" id="cont"></div></div>
+  </div>`;
+}
+let ntsEdit = false, ntsKey = '', ntsRecSeq = 0, ntsRecT = 0;
+function fillSimpleHome() {
+  const box = $('#ctxPages'); if (!box) return;
+  const pages = ctxObj().pages || [];
+  const key = JSON.stringify([ctxK(), pages, ntsEdit]);
+  if (key !== ntsKey || !box.childElementCount) {
+    ntsKey = key;
+    box.classList.toggle('editing', ntsEdit);
+    box.innerHTML = pages.map((p, i) => `<div class="pg" draggable="${ntsEdit}" data-pgi="${i}"><button type="button" class="pg-b" data-go="${esc(p.url)}" title="${esc(p.url)}"><span class="pg-ic">${p.favicon ? `<img src="${esc(p.favicon)}" alt="">` : esc((p.title || '?').charAt(0).toUpperCase())}</span><em>${esc(p.title)}</em></button>${ntsEdit ? `<button type="button" class="pg-x" data-pgdel="${i}" title="Tirar">×</button>` : ''}</div>`).join('')
+      + `<div class="pg add"><button type="button" class="pg-b" data-pgadd title="Juntar uma página"><span class="pg-ic">+</span><em>Juntar</em></button></div>`;
+  }
+  if (key === ntsKey && Date.now() - ntsRecT < 4000 && $('#cont').childElementCount) return;
+  ntsRecT = Date.now();
+  const seq = ++ntsRecSeq;
+  Z.invoke('ctx:recent', ctxK(), 4).then(list => {
+    if (seq !== ntsRecSeq || !$('#cont')) return;
+    list = (list || []).filter(t => !t.here);
+    $('#contSec').hidden = !list.length;
+    $('#cont').innerHTML = list.map(t => `<button type="button" class="ct" data-tabopen="${t.id}" title="${esc(t.url)}"><span class="ct-img">${t.thumb ? `<img src="${t.thumb}" alt="">` : `<span class="ct-ph">${t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : ''}</span>`}</span><span class="ct-t">${t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : ''}<b>${esc(t.title)}</b></span></button>`).join('');
+  }).catch(() => {});
+}
+function ntsSave(pages) { return Z.invoke('ctx:pages', ctxK(), pages); }
+function openPageAdd() {
+  openModal('pgadd', `${modalHead('Juntar uma página — ' + esc(CTX_INFO[ctxK()].name))}<form id="pgForm"><label class="field"><span class="lab">Nome</span><input class="inp" id="pgName" maxlength="40" placeholder="Ex.: Sapo"></label><label class="field"><span class="lab">Endereço</span><input class="inp" id="pgUrl" placeholder="Ex.: sapo.pt" required spellcheck="false"></label><p class="hint">Aparece nas páginas principais do Início de ${esc(CTX_INFO[ctxK()].name)}. O ícone vem do próprio site.</p><div class="row-btns"><button class="btn" type="submit">Juntar</button></div></form>`);
+  const t = curTab();
+  setTimeout(() => { const u = $('#pgUrl'); if (u) { $('#pgName').focus(); } }, 30);
+  $('#pgForm').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const url = $('#pgUrl').value.trim(); if (!url) return;
+    const title = $('#pgName').value.trim() || url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
+    await ntsSave([...(ctxObj().pages || []), { title, url }]); closeModal();
+  });
+}
+$('#pageSlot').addEventListener('click', async e => {
+  if (!$('#ctxPages')) return;
+  if (e.target.closest('[data-pgedit]')) { ntsEdit = !ntsEdit; e.target.closest('[data-pgedit]').textContent = ntsEdit ? 'Concluído' : 'Editar'; fillSimpleHome(); return; }
+  if (e.target.closest('[data-pgadd]')) { openPageAdd(); return; }
+  const d = e.target.closest('[data-pgdel]'); if (d) { const pages = (ctxObj().pages || []).slice(); pages.splice(+d.dataset.pgdel, 1); ntsSave(pages); return; }
+  const o = e.target.closest('[data-tabopen]'); if (o) { Z.invoke('tab:open', +o.dataset.tabopen); return; }
+  if (e.target.closest('#wxNow') && !e.target.closest('[data-city]')) { const f = $('#wxFc'); if (f) f.hidden = !f.hidden; return; }
+  const r = e.target.closest('#hsList [data-ck]'); if (r) { ckGo(+r.dataset.ck); return; }
+}, true);
+// arrastar para reordenar as páginas principais (em «Editar»)
+let pgDrag = -1;
+$('#pageSlot').addEventListener('dragstart', e => { const g = e.target.closest && e.target.closest('.pages.editing .pg[data-pgi]'); if (!g) return; pgDrag = +g.dataset.pgi; e.dataTransfer.effectAllowed = 'move'; });
+$('#pageSlot').addEventListener('dragover', e => { if (pgDrag >= 0 && e.target.closest('.pages .pg')) e.preventDefault(); });
+$('#pageSlot').addEventListener('drop', e => {
+  const g = e.target.closest('.pages .pg'); if (pgDrag < 0 || !g) return; e.preventDefault();
+  const pages = (ctxObj().pages || []).slice(); const to = g.dataset.pgi != null ? +g.dataset.pgi : pages.length - 1;
+  const [m] = pages.splice(pgDrag, 1); pages.splice(to, 0, m); pgDrag = -1; ntsSave(pages);
+});
+$('#pageSlot').addEventListener('dragend', () => { pgDrag = -1; });
+// a caixa grande: escreve-se e aparecem os resultados por baixo (os mesmos da caixa ⌘L)
+$('#pageSlot').addEventListener('input', e => {
+  if (e.target.id !== 'hsIn') return;
+  if (!ck) ck = { q: '', items: [], sel: 0, seq: 0, ext: null, home: true };
+  if (!ck.home) return;
+  ck.q = e.target.value; ck.sel = 0;
+  if (!ck.q.trim()) { closeCmdk(); return; }
+  ckRun();
+});
+$('#pageSlot').addEventListener('keydown', e => {
+  if (e.target.id !== 'hsIn') return;
+  if (e.key === 'Escape') { e.preventDefault(); e.target.value = ''; closeCmdk(); return; }
+  if (!ck || !ck.home) { if (e.key === 'Enter') e.preventDefault(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = ck.items.length; if (!n) return; ck.sel = (ck.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; ckRun(); return; }
+  if (e.key === 'Enter') { e.preventDefault(); ckGo(ck.sel); }
+});
+$('#pageSlot').addEventListener('submit', e => { if (e.target.id === 'hsForm') e.preventDefault(); }, true);
+$('#pageSlot').addEventListener('mousemove', e => { const r = e.target.closest('#hsList [data-ck]'); if (ck && ck.home && r && +r.dataset.ck !== ck.sel) { ck.sel = +r.dataset.ck; $('#hsList').querySelectorAll('.ck-r').forEach((b, i) => b.classList.toggle('on', i === ck.sel)); } });
+$('#pageSlot').addEventListener('focusout', e => { if (e.target.id === 'hsIn') setTimeout(() => { if (ck && ck.home && document.activeElement !== $('#hsIn')) closeCmdk(); }, 150); });
+document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('[data-ctxfeed]'); if (f) { Z.invoke('ctx:feed', f.dataset.ctxfeed, f.value); toast('Conta de ' + CTX_INFO[f.dataset.ctxfeed].name + ' guardada'); } });
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('#setCtx [data-todaysetup]')) { openHomeSetup(); return; }
+  const b = e.target.closest && e.target.closest('[data-spkind]'); if (!b) return;
+  const [id, k] = b.dataset.spkind.split(':');
+  b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  Z.invoke('space:kind', id, k);
+});
 })();
