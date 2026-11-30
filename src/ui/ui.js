@@ -2143,7 +2143,7 @@ async function openSettings() {
       <div class="set-row"><span>Ou uma cor à tua escolha <small class="hint" style="margin:0">(para o tema ${curTheme() === 'light' ? 'claro' : 'escuro'})</small></span><label class="barcustom ${st.barColor === 'custom' ? 'on' : ''}"><span id="barSw" style="background:${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></span><span class="linkbtn">Escolher cor…</span><input type="color" id="barCustom" value="${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></label></div>
       <div class="set-row"><span>Com os títulos à direita</span>${segHTML('rightZoom', String(st.rightZoom !== false), [['true', 'Manter aspeto de computador'], ['false', 'Zoom normal']])}</div>
       <div class="set-row"><span>Vídeo ao mudar de separador</span>${segHTML('autoPip', String(st.autoPip !== false), [['true', 'Fica a flutuar'], ['false', 'Não']])}</div>
-      <div class="set-row"><span>Janelas recentes com ⌃Tab <small class="hint" style="margin:0">(os últimos 5 sites e apps)</small></span>${segHTML('switcher', String(st.switcher !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
+      <div class="set-row"><span>Janelas recentes com ⌃Tab <small class="hint" style="margin:0">(os últimos 10 sites e apps)</small></span>${segHTML('switcher', String(st.switcher !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
       <div class="set-row"><span>Atalho ${esc(KEYNAME)} para os separadores</span>${segHTML('altMosaic', String(st.altMosaic !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
       <div class="set-row"><span>Ao abrir o Zeus</span>${segHTML('restoreTabs', String(st.restoreTabs !== false), [['true', 'Retomar separadores'], ['false', 'Página nova']])}</div>
       <p class="hint">${st.altMosaic === false ? `O atalho ${esc(KEYNAME)} está desligado (útil se outro programa, como o Olimpo, usar a mesma tecla): os separadores abrem com ⌘E, com o botão Separadores ou com o planeta.` : `Mosaico: mantém ${esc(KEYNAME)} premido para ver os separadores e larga para abrir o escolhido. Um toque rápido deixa-o aberto. Também abre com ⌘E.`}</p>
@@ -2451,7 +2451,7 @@ Z.invoke('ready');
 /* Janelas recentes (⌃Tab): manter ⌃, Tab anda, largar abre; ⇧ volta atrás, Esc cancela */
 function renderSw() {
   const box = $('#switcher'); if (!sw) { box.hidden = true; return; }
-  box.innerHTML = `<div class="sw-panel"><div class="sw-row">${sw.items.map((it, i) => {
+  box.innerHTML = `<div class="sw-panel"><div class="sw-row" style="--cols:${Math.min(5, sw.items.length)}">${sw.items.map((it, i) => {
     const a = it.app && appById(it.app);
     const ic = a ? `<span class="sw-ic app">${appIconInner(a)}</span>` : it.fav ? `<img class="sw-ic" src="${esc(it.fav)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="sw-ic">${esc((it.sub || it.title || '?').charAt(0).toUpperCase())}</span>`;
     const th = it.thumb ? `<img src="${esc(it.thumb)}" alt="">` : a ? `<span class="sw-big">${appIconInner(a)}</span>` : `<span class="sw-big">${esc((it.sub || '?').charAt(0).toUpperCase())}</span>`;
@@ -2485,6 +2485,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); swDone(true); return; }
   if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); swDone(false); return; }
   if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); sw.sel = (sw.sel + 1) % sw.items.length; swShow(); renderSw(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); const n = sw.items.length, j = sw.sel + (e.key === 'ArrowDown' ? 5 : -5); if (j >= 0 && j < n) { sw.sel = j; swShow(); renderSw(); } return; }
   if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); sw.sel = (sw.sel - 1 + sw.items.length) % sw.items.length; swShow(); renderSw(); return; }
   if (e.key !== 'Control' && e.key !== 'Shift' && !e.ctrlKey && Date.now() - sw.t0 > 250) swDone(false);
 }, true);

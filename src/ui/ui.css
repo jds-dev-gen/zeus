@@ -638,7 +638,7 @@ body.dragging-card, body.dragging-card .card { cursor: grabbing; }
 /* Janelas recentes (⌃Tab) */
 .switcher { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.18); }
 .switcher .sw-panel { background: rgba(22,22,24,.9); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 16px 14px 12px; box-shadow: 0 30px 80px rgba(0,0,0,.45); color: #f2f2f4; max-width: calc(100vw - 80px); }
-.sw-row { display: flex; gap: 10px; }
+.sw-row { display: grid; grid-template-columns: repeat(var(--cols, 5), 196px); gap: 10px; }
 .sw-c { all: unset; box-sizing: border-box; width: 196px; padding: 7px; border-radius: 12px; border: 2px solid transparent; cursor: pointer; display: flex; flex-direction: column; min-width: 0; }
 .sw-c.on { border-color: #fff; background: rgba(255,255,255,.09); }
 .sw-th { display: block; aspect-ratio: 16 / 10; border-radius: 7px; overflow: hidden; background: #2c2c30; position: relative; }

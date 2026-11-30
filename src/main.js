@@ -596,7 +596,7 @@ async function switcher(d) {
   const now = curToken();
   let list = swRecent.filter(tokValid);
   if (now) list = [now, ...list.filter(x => x !== now)];
-  list = list.slice(0, 5);
+  list = list.slice(0, 10);
   if (list.length < 2) { cycle(d); return; }
   swOpen = true;
   const bg = await capTok(now, true);
