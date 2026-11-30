@@ -319,7 +319,7 @@ let railDrag = null, suppressClick = false;
 const clearDrop = () => document.querySelectorAll('.app-item.drop-before,.app-item.drop-after,.app-item.dragging,.app-item.drop-in').forEach(x => x.classList.remove('drop-before', 'drop-after', 'dragging', 'drop-in'));
 const tokOf = it => it.dataset.groupid ? 'g:' + it.dataset.groupid : 'a:' + it.dataset.appid;
 function railTarget(y, dragTok) {
-  const items = [...document.querySelectorAll('#railApps .app-item[data-appid], #railApps .app-item[data-groupid]')];
+  const items = [...document.querySelectorAll('#railApps .app-item[data-appid]:not(.tool), #railApps .app-item[data-groupid]')];
   for (const it of items) {
     const r = it.getBoundingClientRect();
     // por cima do meio de um grupo: entra no grupo (só apps)
@@ -330,7 +330,7 @@ function railTarget(y, dragTok) {
 }
 $('#rail').addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  const it = e.target.closest('.app-item[data-appid], .app-item[data-groupid]'); if (!it) return;
+  const it = e.target.closest('.app-item[data-appid], .app-item[data-groupid]'); if (!it || it.classList.contains('tool')) return;
   railDrag = { tok: tokOf(it), el: it, y0: e.clientY, active: false, pid: e.pointerId };
 });
 window.addEventListener('pointermove', e => {
@@ -2560,11 +2560,14 @@ function renderCtxSeg() {
 }
 $('#ctxSeg').addEventListener('click', e => { const b = e.target.closest('[data-ctx]'); if (b) Z.invoke('ctx:set', b.dataset.ctx); });
 function renderRailSimple() {
-  const ids = (ctxObj().apps || []).filter(id => { const a = appById(id); return a && !a.hidden; });
+  // as ferramentas do Zeus estão sempre na lateral (nos dois contextos), por baixo das apps do contexto
+  const ids = (ctxObj().apps || []).filter(id => { const a = appById(id); return a && !a.hidden && !TOOL_IDS.includes(id); });
+  const tools = TOOL_IDS.map(appById).filter(a => a && !a.hidden);
   let h = '<div class="rail-apps" id="railApps">';
   const home = !S.fullApp && !S.openPanel && curTab() && curTab().url === NEWTAB;
   h += `<div class="app-item ${home ? 'on' : ''}"><button class="app-btn" type="button" data-ctxhome aria-label="Início" title="Início — ${esc(CTX_INFO[ctxK()].name)} (⇧⌘H)">${ICON.home}</button><span class="lbl">Início</span></div>`;
   ids.forEach(id => { h += appItemHTML(appById(id)); });
+  if (tools.length) { h += '<span class="rail-sep" aria-hidden="true"></span>'; tools.forEach(a => { h += appItemHTML(a).replace('class="app-item ', 'class="app-item tool '); }); }
   h += '<span class="rail-sep" aria-hidden="true"></span>';
   h += `<div class="app-item ${allOpen ? 'on' : ''}"><button class="app-btn" type="button" data-allapps aria-label="Todas as apps" title="Todas as apps">${ICON.grid}</button><span class="lbl">Todas</span></div>`;
   h += `</div><div class="rail-foot"><button class="icon-btn" type="button" data-settings aria-label="Definições" title="Definições (⌘,)">${ICON.gear}</button></div>`;
@@ -2600,14 +2603,14 @@ function openAll() {
 function closeAll() { if (!allOpen) return; allOpen = false; $('#allPop').hidden = true; $('#allPop').innerHTML = ''; coverShot = null; showCover(false); railKey = ''; renderRail(); }
 function renderAll() {
   const box = $('#allPop'); if (!allOpen) { box.hidden = true; return; }
-  const sp = CTX_INFO[ctxK()], pinned = new Set(ctxObj().apps || []);
+  const sp = CTX_INFO[ctxK()], pinned = new Set((ctxObj().apps || []).filter(id => !TOOL_IDS.includes(id)));
   const q = fold(($('#allQ') || {}).value || '');
   const apps = S.apps.filter(a => !a.hidden && (!q || fold(a.name).includes(q)));
-  const item = a => `<div class="al-i ${pinned.has(a.id) ? 'pinned' : ''}"><button type="button" class="app-btn" data-allopen="${esc(a.id)}" title="Abrir ${esc(a.name)}">${appIconInner(a)}</button><span class="lbl">${esc(a.name)}</span><button type="button" class="al-pin" data-allpin="${esc(a.id)}" title="${pinned.has(a.id) ? 'Tirar da lateral de ' : 'Pôr na lateral de '}${esc(sp ? sp.name : '')}">${pinned.has(a.id) ? '−' : '+'}</button></div>`;
+  const item = a => TOOL_IDS.includes(a.id) ? `<div class="al-i pinned"><button type="button" class="app-btn" data-allopen="${esc(a.id)}" title="Abrir ${esc(a.name)}">${appIconInner(a)}</button><span class="lbl">${esc(a.name)}</span></div>` : `<div class="al-i ${pinned.has(a.id) ? 'pinned' : ''}"><button type="button" class="app-btn" data-allopen="${esc(a.id)}" title="Abrir ${esc(a.name)}">${appIconInner(a)}</button><span class="lbl">${esc(a.name)}</span><button type="button" class="al-pin" data-allpin="${esc(a.id)}" title="${pinned.has(a.id) ? 'Tirar da lateral de ' : 'Pôr na lateral de '}${esc(sp ? sp.name : '')}">${pinned.has(a.id) ? '−' : '+'}</button></div>`;
   const groups = [
     ['Neste contexto · ' + (sp ? sp.name : ''), apps.filter(a => pinned.has(a.id))],
     ['Outras apps', apps.filter(a => !pinned.has(a.id) && !TOOL_IDS.includes(a.id))],
-    ['Ferramentas do Zeus', apps.filter(a => !pinned.has(a.id) && TOOL_IDS.includes(a.id))]
+    ['Ferramentas do Zeus · sempre na lateral', apps.filter(a => TOOL_IDS.includes(a.id))]
   ].filter(g => g[1].length);
   const had = $('#allQ'), val = had ? had.value : '';
   box.innerHTML = `<div class="al-panel"><label class="al-q">${ICON.search || ''}<input id="allQ" placeholder="Procurar uma app…" autocomplete="off" value="${esc(val)}"></label>${groups.map(g => `<div class="al-g">${esc(g[0])}</div><div class="al-grid">${g[1].map(item).join('')}</div>`).join('') || '<p class="hint">Nenhuma app com esse nome.</p>'}<div class="al-foot"><button type="button" class="linkbtn" data-alladd>+ Juntar um site ou app</button><span>O <b>+</b> põe a app na lateral deste contexto; o <b>−</b> tira-a.</span></div></div>`;
