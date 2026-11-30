@@ -59,7 +59,8 @@ function render() {
   $('#showDone').checked = showDone;
   $('#addArea').hidden = view !== 'board';
   if (!S.areas.length && !S.tasks.length && !S.done.length) { renderWelcome(); renderDrawer(); return; }
-  if (view === 'board') renderBoard(); else if (view === 'cal') renderCal(); else renderList();
+  if (view !== 'net') stopNet();
+  if (view === 'board') renderBoard(); else if (view === 'cal') renderCal(); else if (view === 'net') renderNet(); else renderList();
   renderDrawer();
 }
 function renderWelcome() {
@@ -578,3 +579,140 @@ document.addEventListener('keydown', e => {
 
 load(true);
 setInterval(() => { if (!dragging && !document.hidden) load(); }, 120000);
+
+/* ---------- vista Rede (como no Apolo / Obsidian): temas = quadrados, tarefas = círculos ---------- */
+const NET = { nodes: new Map(), links: [], raf: 0, k: 1, tx: 0, ty: 0, alpha: 0, hover: null, focus: null, drag: null, pan: null, wired: false, fitted: false };
+let netPos = {};
+try { netPos = JSON.parse(localStorage.getItem('tarefas.netpos') || '{}'); } catch (e) { netPos = {}; }
+const saveNetPos = () => { const o = {}; NET.nodes.forEach((n, id) => { if (n.pin) o[id] = [Math.round(n.x), Math.round(n.y)]; }); netPos = o; try { localStorage.setItem('tarefas.netpos', JSON.stringify(o)); } catch (e) { /* ok */ } };
+const PRIO_COL = { alta: 'var(--net-alta)', media: 'var(--net-media)', baixa: 'var(--net-baixa)' };
+function stopNet() { cancelAnimationFrame(NET.raf); NET.raf = 0; }
+function netGraph() {
+  const old = NET.nodes, nodes = new Map(), links = [];
+  const tasks = allTasks();
+  const used = new Set(tasks.map(t => t.area || ''));
+  const areas = S.areas.slice();
+  if (used.has('') || tasks.some(t => t.area && !areaById(t.area))) areas.push({ id: '', name: 'Sem tema', color: 'grafite', none: true });
+  const W = 900, H = 600;
+  areas.forEach((a, i) => {
+    const id = 'A:' + a.id, o = old.get(id), p = netPos[id];
+    const ang = (i / Math.max(1, areas.length)) * Math.PI * 2;
+    nodes.set(id, { id, kind: 'area', area: a, label: a.name, x: o ? o.x : p ? p[0] : W / 2 + Math.cos(ang) * 260, y: o ? o.y : p ? p[1] : H / 2 + Math.sin(ang) * 200, vx: 0, vy: 0, pin: !!(o ? o.pin : p) });
+  });
+  tasks.forEach((t, i) => {
+    const aid = 'A:' + (t.area && areaById(t.area) ? t.area : ''), an = nodes.get(aid);
+    const id = 'T:' + t.id, o = old.get(id), p = netPos[id];
+    const ang = i * 2.4;
+    nodes.set(id, { id, kind: 'task', task: t, label: t.title, x: o ? o.x : p ? p[0] : (an ? an.x : W / 2) + Math.cos(ang) * 90, y: o ? o.y : p ? p[1] : (an ? an.y : H / 2) + Math.sin(ang) * 90, vx: 0, vy: 0, pin: !!(o ? o.pin : p) });
+    if (an) links.push([an, nodes.get(id)]);
+  });
+  NET.nodes = nodes; NET.links = links;
+}
+function netTick() {
+  const ns = [...NET.nodes.values()], a = NET.alpha;
+  for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
+    const n = ns[i], m = ns[j]; let dx = m.x - n.x, dy = m.y - n.y, d2 = dx * dx + dy * dy || 1;
+    if (d2 > 250000) continue;
+    const big = (n.kind === 'area' ? 2 : 1) * (m.kind === 'area' ? 2 : 1);
+    const d = Math.sqrt(d2), sideways = Math.abs(dx) / d;   // os nomes são largos: afastar mais na horizontal
+    const f = (3400 + 2400 * sideways * sideways) * big / d2 * a;
+    dx /= d; dy /= d; n.vx -= dx * f; n.vy -= dy * f; m.vx += dx * f; m.vy += dy * f;
+  }
+  NET.links.forEach(([s, t]) => {
+    let dx = t.x - s.x, dy = t.y - s.y; const d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - 120) * 0.04 * a;
+    dx /= d; dy /= d; s.vx += dx * f * 0.3; s.vy += dy * f * 0.3; t.vx -= dx * f; t.vy -= dy * f;
+  });
+  let cx = 0, cy = 0; ns.forEach(n => { cx += n.x; cy += n.y; }); cx /= ns.length || 1; cy /= ns.length || 1;
+  ns.forEach(n => {
+    if (n.kind === 'area') { n.vx += (450 - cx) * 0.002 * a + (450 - n.x) * 0.0015 * a; n.vy += (300 - cy) * 0.002 * a + (300 - n.y) * 0.0015 * a; }
+    if (n.pin || NET.drag === n) { n.vx = n.vy = 0; return; }
+    n.vx *= 0.6; n.vy *= 0.6; n.x += n.vx; n.y += n.vy;
+  });
+  NET.alpha *= 0.985;
+}
+function renderNet() {
+  const st = $('#stage');
+  if (!st.querySelector('.net')) {
+    st.innerHTML = `<div class="net"><svg class="netsvg" id="netsvg"><g id="netg"><g id="netl"></g><g id="netn"></g></g></svg>
+      <div class="netlegend"><span><i class="c alta"></i>Alta</span><span><i class="c media"></i>Média</span><span><i class="c baixa"></i>Baixa</span><span><i class="c none"></i>Sem prioridade</span><span><i class="sq"></i>Tema</span></div>
+      <div class="nettools"><button type="button" class="btn" data-net="fit" title="Ver tudo">Ver tudo</button><button type="button" class="btn" data-net="relax" title="Soltar os nós fixados e voltar a arrumar">Reorganizar</button></div>
+      <p class="nethint">Arrasta os nós para os arrumar · roda do rato para aproximar · clica numa tarefa para a abrir · clica num tema para o destacar</p></div>`;
+    NET.fitted = false; wireNet();
+  }
+  netGraph(); netDraw(true);
+  NET.alpha = Math.max(NET.alpha, NET.fitted ? 0.3 : 1);
+  if (!NET.raf) netLoop();
+}
+function netLoop() {
+  if (view !== 'net' || !$('#netsvg')) { NET.raf = 0; return; }
+  if (NET.alpha > 0.02 || NET.drag) { netTick(); netDraw(false); }
+  if (!NET.fitted && NET.alpha < 0.35) { netFit(); NET.fitted = true; }
+  NET.raf = requestAnimationFrame(netLoop);
+}
+function netShort(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function netDraw(full) {
+  const gl = $('#netl'), gn = $('#netn'); if (!gl) return;
+  const q = $('#q').value.trim(), hit = n => !q || (n.kind === 'task' ? matches(n.task) : fold(n.label).includes(fold(q)));
+  const focus = NET.hover || NET.focus, near = new Set();
+  if (focus) { near.add(focus.id); NET.links.forEach(([s, t]) => { if (s === focus || t === focus) { near.add(s.id); near.add(t.id); } }); }
+  const dim = n => (focus && !near.has(n.id)) || !hit(n);
+  if (full) {
+    gl.innerHTML = NET.links.map((l, i) => `<line data-l="${i}"/>`).join('');
+    gn.innerHTML = [...NET.nodes.values()].map(n => {
+      if (n.kind === 'area') return `<g class="nn area" data-n="${esc(n.id)}"><rect x="-17" y="-17" width="34" height="34" rx="8" style="fill:var(--c-${n.area.color})"/><path d="M-6 -6h12v12h-12z M-6 -2h12 M-6 2h12 M-2 -6v12 M2 -6v12" class="grid"/><text y="34" class="lb area">${esc(netShort(n.label, 30))}</text><title>${esc(n.label)}</title></g>`;
+      const t = n.task, col = PRIO_COL[t.prio] || 'var(--net-none)';
+      return `<g class="nn task ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''}" data-n="${esc(n.id)}"><circle r="${t.prio === 'alta' ? 11 : 9.5}" style="fill:${col}"/>${t.done ? '<path d="M-4 0l3 3 5-6" class="ckm"/>' : ''}<text y="27" class="lb">${esc(netShort(t.title, 34))}</text><title>${esc(t.title)}${t.due ? ' · ' + esc(dueLabel(t)) : ''}</title></g>`;
+    }).join('');
+  }
+  const lines = gl.children;
+  NET.links.forEach(([s, t], i) => { const el = lines[i]; if (!el) return; el.setAttribute('x1', s.x); el.setAttribute('y1', s.y); el.setAttribute('x2', t.x); el.setAttribute('y2', t.y); el.classList.toggle('dim', dim(s) || dim(t)); el.classList.toggle('hl', !!focus && (s === focus || t === focus)); });
+  gn.querySelectorAll('[data-n]').forEach(g => { const n = NET.nodes.get(g.dataset.n); if (!n) return; g.setAttribute('transform', `translate(${n.x.toFixed(1)},${n.y.toFixed(1)})`); g.classList.toggle('dim', dim(n)); g.classList.toggle('foc', focus === n); });
+  $('#netg').setAttribute('transform', `translate(${NET.tx},${NET.ty}) scale(${NET.k})`);
+}
+function netFit() {
+  const svg = $('#netsvg'); if (!svg || !NET.nodes.size) return;
+  const r = svg.getBoundingClientRect(); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  NET.nodes.forEach(n => { x0 = Math.min(x0, n.x - 80); y0 = Math.min(y0, n.y - 60); x1 = Math.max(x1, n.x + 80); y1 = Math.max(y1, n.y + 75); });
+  NET.k = Math.max(0.3, Math.min(1.6, Math.min(r.width / (x1 - x0), r.height / (y1 - y0))));
+  NET.tx = (r.width - (x1 + x0) * NET.k) / 2; NET.ty = (r.height - (y1 + y0) * NET.k) / 2;
+  netDraw(false);
+}
+function netPt(e) { const r = $('#netsvg').getBoundingClientRect(); return { x: (e.clientX - r.left - NET.tx) / NET.k, y: (e.clientY - r.top - NET.ty) / NET.k }; }
+function wireNet() {
+  const svg = $('#netsvg');
+  svg.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    const g = e.target.closest('[data-n]'); svg.setPointerCapture(e.pointerId);
+    if (g) { const n = NET.nodes.get(g.dataset.n), p = netPt(e); NET.drag = n; n.dx = p.x - n.x; n.dy = p.y - n.y; n.moved = false; n.sx = e.clientX; n.sy = e.clientY; NET.alpha = Math.max(NET.alpha, 0.25); }
+    else NET.pan = { x: e.clientX, y: e.clientY, tx: NET.tx, ty: NET.ty, moved: false };
+  });
+  svg.addEventListener('pointermove', e => {
+    if (NET.drag) { const n = NET.drag, p = netPt(e); if (Math.hypot(e.clientX - n.sx, e.clientY - n.sy) > 3) n.moved = true; n.x = p.x - n.dx; n.y = p.y - n.dy; NET.alpha = Math.max(NET.alpha, 0.2); netDraw(false); return; }
+    if (NET.pan) { NET.pan.moved = NET.pan.moved || Math.hypot(e.clientX - NET.pan.x, e.clientY - NET.pan.y) > 3; NET.tx = NET.pan.tx + e.clientX - NET.pan.x; NET.ty = NET.pan.ty + e.clientY - NET.pan.y; netDraw(false); return; }
+    const g = e.target.closest('[data-n]'), h = g ? NET.nodes.get(g.dataset.n) : null;
+    if (h !== NET.hover) { NET.hover = h; netDraw(false); }
+  });
+  const up = () => {
+    if (NET.drag) {
+      const n = NET.drag; NET.drag = null;
+      if (n.moved) { n.pin = true; saveNetPos(); }
+      else if (n.kind === 'task') openDrawer(n.task.id);
+      else { NET.focus = NET.focus === n ? null : n; netDraw(false); }
+    } else if (NET.pan) { if (!NET.pan.moved && NET.focus) { NET.focus = null; netDraw(false); } NET.pan = null; }
+  };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  svg.addEventListener('pointerleave', () => { if (NET.hover) { NET.hover = null; netDraw(false); } });
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const k = Math.max(0.25, Math.min(3, NET.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0022))));
+    NET.tx = mx - (mx - NET.tx) * k / NET.k; NET.ty = my - (my - NET.ty) * k / NET.k; NET.k = k; netDraw(false);
+  }, { passive: false });
+
+}
+$('#stage').addEventListener('click', e => {
+  const b = e.target.closest('[data-net]'); if (!b) return;
+  if (b.dataset.net === 'fit') netFit();
+  if (b.dataset.net === 'relax') { NET.nodes.forEach(n => { n.pin = false; }); saveNetPos(); NET.alpha = 1; NET.fitted = false; }
+});
+$('#q').addEventListener('input', () => { if (view === 'net') netDraw(false); });
