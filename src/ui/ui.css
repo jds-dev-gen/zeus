@@ -784,3 +784,7 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 .spc-foot { border-top: 1px solid var(--line); margin-top: 4px; padding: 8px 10px 4px; }
 .ck-copy { all: unset; cursor: pointer; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--line2); color: var(--soft); }
 .ck-copy:hover { color: var(--fg); background: var(--surface2); }
+/* listas que abrem por cima do Início: fundo opaco (com vidro na skin Olimpo), para não se misturarem com o que está por baixo */
+.hs-list, .spc-pop { background: color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter: blur(28px) saturate(140%); backdrop-filter: blur(28px) saturate(140%); box-shadow: 0 24px 60px rgba(0,0,0,.45), 0 0 0 1px var(--line2); border-color: transparent; }
+[data-skin="olimpo"] .hs-list, [data-skin="olimpo"] .spc-pop { background: color-mix(in srgb, #0a0e16 90%, rgb(var(--acento-rgb)) 4%); }
+.hs-list .ck-r.on { background: var(--surface2); }
