@@ -81,7 +81,8 @@ const DEFAULT_SETTINGS = {
   claudeWidth: 420,
   autoUpdate: true,
   autoPip: true,
-  altMosaic: true,            // manter Option (⌥) premido abre os separadores; desligável (conflito com o atalho do Olimpo)
+  altMosaic: true,
+  switcher: true,             // ⌃Tab mostra as janelas recentes (sites e apps); desligado = separador seguinte do espaço            // manter Option (⌥) premido abre os separadores; desligável (conflito com o atalho do Olimpo)
   teams: [],                  // equipas seguidas no futebol em direto (Sofascore): [{ id, name }]
   goalAlerts: true,           // notificação do Mac quando há golo num desses jogos
   bigGames: true,             // também os jogos grandes das principais ligas europeias
@@ -555,6 +556,66 @@ function applyLayout() {
     shownAt.delete(fullscreenView);   // ao sair do ecrã inteiro volta a receber o tamanho normal
   }
   placeMg();
+  noteRecent(curToken());
+}
+
+/* ------------------------------------------------------------------ */
+/* Janelas recentes (⌃Tab, como o Alt+Tab do Windows): os últimos 5     */
+/* sites e apps vistos; manter ⌃ e carregar em Tab para escolher.       */
+/* ------------------------------------------------------------------ */
+let swRecent = [];             // 't:<separador>' / 'a:<app>', o mais recente primeiro
+const swThumb = new Map();     // imagem de cada um, tirada ao sair dele
+let swOpen = false;
+function curToken() {
+  if (fullApp) return 'a:' + fullApp;
+  const t = cur(); return t && t.url !== NEWTAB ? 't:' + t.id : null;
+}
+const tabOfTok = tok => S.tabs.find(t => String(t.id) === tok.slice(2));   // os ids dos separadores são números
+function tokValid(tok) {
+  if (!tok) return false;
+  if (tok[0] === 'a') { const a = appById(tok.slice(2)); return !!(a && a.url && !a.hidden); }
+  const t = tabOfTok(tok); return !!(t && t.url !== NEWTAB);
+}
+function noteRecent(tok) {
+  if (!tok || swRecent[0] === tok || !tokValid(tok)) return;
+  swRecent = [tok, ...swRecent.filter(x => x !== tok)].slice(0, 30);
+}
+const tokView = tok => tok ? (tok[0] === 'a' ? appViews.get(tok.slice(2)) : (t => t && tabViews.get(t.id))(tabOfTok(tok))) : null;
+async function capTok(tok, big) {
+  const v = tokView(tok); if (!v || v.webContents.isDestroyed() || L.overlay) return '';
+  try {
+    const img = await v.webContents.capturePage(); if (img.isEmpty()) return '';
+    swThumb.set(tok, 'data:image/jpeg;base64,' + img.resize({ width: 480, quality: 'good' }).toJPEG(70).toString('base64'));
+    return big ? 'data:image/jpeg;base64,' + img.resize({ width: 1200, quality: 'good' }).toJPEG(68).toString('base64') : '';
+  } catch (e) { return ''; }
+}
+function hostOfTab(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+async function switcher(d) {
+  if (S.settings.switcher === false) { cycle(d); return; }
+  if (swOpen) { ui && ui.send('switcher', { step: d }); return; }
+  const now = curToken();
+  let list = swRecent.filter(tokValid);
+  if (now) list = [now, ...list.filter(x => x !== now)];
+  list = list.slice(0, 5);
+  if (list.length < 2) { cycle(d); return; }
+  swOpen = true;
+  const bg = await capTok(now, true);
+  const items = list.map(tok => {
+    if (tok[0] === 'a') { const a = appById(tok.slice(2)); return { tok, app: a.id, title: a.name, sub: 'App da barra', thumb: swThumb.get(tok) || '' }; }
+    const t = tabOfTok(tok);
+    return { tok, title: t.title || hostOfTab(t.url) || t.url, sub: hostOfTab(t.url), fav: t.favicon || '', thumb: swThumb.get(tok) || thumbs.get(t.id) || '' };
+  });
+  try { ui.focus(); } catch (e) { /* ok */ }
+  ui.send('switcher', { open: true, items, bg, sel: d > 0 ? 1 : items.length - 1 });
+}
+function switcherDone(tok) {
+  swOpen = false;
+  if (tok && tokValid(tok) && tok !== curToken()) {
+    if (tok[0] === 't') openTab(tabOfTok(tok).id);
+    else showApp(tok.slice(2));
+    return;
+  }
+  const v = tokView(curToken()); if (v) v.webContents.focus();
 }
 
 let pushTimer = null;
@@ -611,6 +672,7 @@ function wireWeb(wc, kind, ctx = {}) {
   // Option (Mac) / Alt (Windows): a interface decide se é o mosaico ou uma combinação de teclas
   wc.on('before-input-event', (e, input) => {
     if (mgKey(e, input)) return;
+    if (swOpen && input.key === 'Control' && input.type === 'keyUp') { ui && ui.send('switcher', { commit: true }); return; }
     if (input.key === 'Alt' && S.settings.altMosaic === false) return;
     if (input.key === 'Alt') { lastAltWC = wc; ui && ui.send('alt', input.type === 'keyDown' ? 'down' : 'up'); return; }
     if (input.type === 'keyDown' && input.alt && S.settings.altMosaic !== false) ui && ui.send('alt', 'chord');
@@ -794,7 +856,7 @@ function ensureTabView(tab) {
   view.setVisible(false);
   wireWeb(wc, 'tab', { tabId: tab.id });
   // o zoom é por site: ao mudar de site volta a acertar-se (separadores à direita com títulos)
-  wc.on('did-navigate', () => { if (view.getVisible()) fitZoom(view); });
+  wc.on('did-navigate', () => { if (view.getVisible()) fitZoom(view); setTimeout(() => { if (!fullApp && S.currentId === tab.id) noteRecent('t:' + tab.id); }, 50); });
   try { if (rec.ext) rec.ext.addTab(wc, win); } catch (e) { /* extensões opcionais */ }
 
   const id = tab.id;
@@ -900,6 +962,7 @@ function openTab(id) {
   if (!tab) return;
   const prev = S.currentId;
   if (prev !== id) { captureThumb(prev); autoPip(prev); pipExit(id); }
+  if (fullApp) capTok('a:' + fullApp);
   S.currentId = id;
   fullApp = null;
   if (pickSpace && tab.space !== pickSpace) pickSpace = null;   // foi para outro espaço: a escolha deixa de valer
@@ -1823,6 +1886,7 @@ function destroyAppView(id) {
 }
 function openApp(id) {
   const a = appById(id); if (!a || !a.url) return;
+  capTok(curToken());
   const view = ensureAppView(a);
   if (a.mode === 'full') {
     if (fullApp !== id && !fullApp) autoPip(S.currentId);
@@ -1834,6 +1898,7 @@ function openApp(id) {
     if (fullApp === id) fullApp = null;
   }
   applyLayout();
+  if (openPanel === id) noteRecent('a:' + id);
   if (view && (fullApp === id || openPanel === id)) { view.webContents.focus(); try { const ext = extFor(id); if (ext) ext.selectTab(view.webContents); } catch (e) { /* ok */ } }
   pushState(true);
 }
@@ -3242,6 +3307,8 @@ function setupIPC() {
     wc.findInPage(String(q).slice(0, 300), opts || {});
   });
   // a barra de procurar está na interface: o teclado tem de passar da página para a interface
+  handle('switcher:open', d => switcher(d === -1 ? -1 : 1));
+  handle('switcher:done', tok => switcherDone(typeof tok === 'string' ? tok.slice(0, 80) : null));
   handle('ui:focusSelf', () => { try { ui.focus(); } catch (e) { /* ok */ } });
   handle('space:add', name => {
     const nm = String(name || '').trim().slice(0, 30); if (!nm) return;
@@ -3468,8 +3535,8 @@ function buildMenu() {
         { label: 'Transferências', accelerator: 'CmdOrCtrl+Alt+L', click: () => ui && ui.send('ui-command', { cmd: 'downloads' }) },
         { label: 'Partilhar a página…', accelerator: 'CmdOrCtrl+Shift+S', click: () => ui && ui.send('ui-command', { cmd: 'share' }) },
         { type: 'separator' },
-        { label: 'Separador seguinte', accelerator: 'Ctrl+Tab', click: () => cycle(1) },
-        { label: 'Separador anterior', accelerator: 'Ctrl+Shift+Tab', click: () => cycle(-1) }
+        { label: 'Janelas recentes', accelerator: 'Ctrl+Tab', click: () => switcher(1) },
+        { label: 'Janelas recentes (para trás)', accelerator: 'Ctrl+Shift+Tab', click: () => switcher(-1) }
       ]
     },
     { role: 'windowMenu', label: 'Janela' }

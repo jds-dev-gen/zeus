@@ -85,6 +85,7 @@ const ICON = {
 };
 
 let S = null;               // estado vindo do processo principal
+let sw = null, swTimer = null;   // janelas recentes (⌃Tab), ver no fim do ficheiro
 const ov = { open: false, hold: false, sel: null, bg: '', thumbs: {}, addingSpace: false, renaming: null };
 let modal = null;           // nome da janela aberta
 let addrOpen = false;
@@ -231,6 +232,11 @@ function railSeq() {
   const seq = S.apps.filter(a => !a.hidden && !inGroup(a)).map(a => 'a:' + a.id);
   (S.groups || []).slice().sort((x, y) => (x.pos || 0) - (y.pos || 0)).forEach(g => seq.splice(Math.max(1, Math.min(seq.length, g.pos == null ? seq.length : g.pos)), 0, 'g:' + g.id));
   return seq;
+}
+// ícone de uma app (o mesmo da barra), para o alternador
+function appIconInner(a) {
+  return a.icon === 'site' && a.favicon ? `<img class="favi" src="${esc(a.favicon)}" alt="">`
+    : (a.icon !== 'cal' && ICON[a.icon] && typeof ICON[a.icon] === 'string' ? ICON[a.icon] : `<span class="letter">${esc((a.name || '?').charAt(0).toUpperCase())}</span>`);
 }
 function appItemHTML(a) {
     const on = S.openPanel === a.id || S.fullApp === a.id;
@@ -1296,7 +1302,7 @@ let coverShot = null;
 function showCover(on) {
   // a imagem da página só serve por baixo do campo de endereço de cima e do menu de partilha
   // (nunca na pesquisa da página principal, que é a própria interface)
-  const cover = (shareOpen || !!grpOpen || (on && sug.input === $('#addr'))) && coverShot !== null;
+  const cover = (shareOpen || !!grpOpen || !!(sw && sw.shown) || (on && sug.input === $('#addr'))) && coverShot !== null;
   const slot = $('#pageSlot'); let img = $('#coverImg');
   if (cover && coverShot) {
     if (!img) { img = document.createElement('img'); img.id = 'coverImg'; img.className = 'cover'; img.alt = ''; slot.appendChild(img); }
@@ -2137,6 +2143,7 @@ async function openSettings() {
       <div class="set-row"><span>Ou uma cor à tua escolha <small class="hint" style="margin:0">(para o tema ${curTheme() === 'light' ? 'claro' : 'escuro'})</small></span><label class="barcustom ${st.barColor === 'custom' ? 'on' : ''}"><span id="barSw" style="background:${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></span><span class="linkbtn">Escolher cor…</span><input type="color" id="barCustom" value="${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></label></div>
       <div class="set-row"><span>Com os títulos à direita</span>${segHTML('rightZoom', String(st.rightZoom !== false), [['true', 'Manter aspeto de computador'], ['false', 'Zoom normal']])}</div>
       <div class="set-row"><span>Vídeo ao mudar de separador</span>${segHTML('autoPip', String(st.autoPip !== false), [['true', 'Fica a flutuar'], ['false', 'Não']])}</div>
+      <div class="set-row"><span>Janelas recentes com ⌃Tab <small class="hint" style="margin:0">(os últimos 5 sites e apps)</small></span>${segHTML('switcher', String(st.switcher !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
       <div class="set-row"><span>Atalho ${esc(KEYNAME)} para os separadores</span>${segHTML('altMosaic', String(st.altMosaic !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
       <div class="set-row"><span>Ao abrir o Zeus</span>${segHTML('restoreTabs', String(st.restoreTabs !== false), [['true', 'Retomar separadores'], ['false', 'Página nova']])}</div>
       <p class="hint">${st.altMosaic === false ? `O atalho ${esc(KEYNAME)} está desligado (útil se outro programa, como o Olimpo, usar a mesma tecla): os separadores abrem com ⌘E, com o botão Separadores ou com o planeta.` : `Mosaico: mantém ${esc(KEYNAME)} premido para ver os separadores e larga para abrir o escolhido. Um toque rápido deixa-o aberto. Também abre com ⌘E.`}</p>
@@ -2441,4 +2448,48 @@ Z.invoke('update:status').then(st => { if (st) { U = st; renderUpdate(); } });
 $('#keyLbl').textContent = KEY;
 $('#mosaicBtn').title = `Separadores — mantém ${KEYNAME} premido (ou ⌘E)`;
 Z.invoke('ready');
+/* Janelas recentes (⌃Tab): manter ⌃, Tab anda, largar abre; ⇧ volta atrás, Esc cancela */
+function renderSw() {
+  const box = $('#switcher'); if (!sw) { box.hidden = true; return; }
+  box.innerHTML = `<div class="sw-panel"><div class="sw-row">${sw.items.map((it, i) => {
+    const a = it.app && appById(it.app);
+    const ic = a ? `<span class="sw-ic app">${appIconInner(a)}</span>` : it.fav ? `<img class="sw-ic" src="${esc(it.fav)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="sw-ic">${esc((it.sub || it.title || '?').charAt(0).toUpperCase())}</span>`;
+    const th = it.thumb ? `<img src="${esc(it.thumb)}" alt="">` : a ? `<span class="sw-big">${appIconInner(a)}</span>` : `<span class="sw-big">${esc((it.sub || '?').charAt(0).toUpperCase())}</span>`;
+    return `<button type="button" class="sw-c ${i === sw.sel ? 'on' : ''}" data-sw="${i}"><span class="sw-th">${th}</span><span class="sw-t">${ic}<span class="sw-n">${esc(it.title)}</span></span><span class="sw-s">${esc(i === 0 ? 'Agora · ' + (it.sub || '') : it.sub || '')}</span></button>`;
+  }).join('')}</div><div class="sw-hint">Mantém <kbd>⌃</kbd> e carrega em <kbd>Tab</kbd> para andar · <kbd>⇧</kbd> volta atrás · larga para abrir · <kbd>Esc</kbd> cancela</div></div>`;
+  box.hidden = false;
+}
+function swShow() { if (!sw || sw.shown) return; sw.shown = true; clearTimeout(swTimer); showCover(true); renderSw(); }
+function swDone(cancel) {
+  if (!sw) return;
+  const tok = cancel ? null : (sw.items[sw.sel] || {}).tok;
+  sw = null; clearTimeout(swTimer); $('#switcher').hidden = true; $('#switcher').innerHTML = '';
+  coverShot = null; showCover(false);
+  Z.invoke('switcher:done', tok || null);
+}
+Z.on('switcher', m => {
+  if (m.open) {
+    if (modal) closeModal();
+    sw = { items: m.items, sel: Math.max(0, Math.min(m.items.length - 1, m.sel)), shown: false, t0: Date.now() };
+    coverShot = m.bg || '';
+    swTimer = setTimeout(swShow, 140);   // um toque rápido salta logo para a anterior, sem mostrar a fila
+    return;
+  }
+  if (!sw) return;
+  if (m.step) { sw.sel = (sw.sel + m.step + sw.items.length) % sw.items.length; swShow(); renderSw(); }
+  if (m.commit) swDone(false);
+});
+window.addEventListener('keyup', e => { if (sw && e.key === 'Control') swDone(false); }, true);
+window.addEventListener('keydown', e => {
+  if (!sw) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); swDone(true); return; }
+  if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); swDone(false); return; }
+  if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) { e.preventDefault(); e.stopPropagation(); sw.sel = (sw.sel + 1) % sw.items.length; swShow(); renderSw(); return; }
+  if (e.key === 'ArrowLeft' || (e.key === 'Tab' && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); sw.sel = (sw.sel - 1 + sw.items.length) % sw.items.length; swShow(); renderSw(); return; }
+  if (e.key !== 'Control' && e.key !== 'Shift' && !e.ctrlKey && Date.now() - sw.t0 > 250) swDone(false);
+}, true);
+// o ⌃ já foi largado sem o Zeus dar por isso (ex.: largado antes de a interface ter o teclado): o primeiro movimento sem ⌃ abre a escolhida
+window.addEventListener('mousemove', e => { if (sw && sw.shown && !e.ctrlKey && Date.now() - sw.t0 > 400 && !e.target.closest('.sw-panel')) swDone(false); }, true);
+$('#switcher').addEventListener('mouseover', e => { const c = e.target.closest('[data-sw]'); if (sw && c && +c.dataset.sw !== sw.sel) { sw.sel = +c.dataset.sw; renderSw(); } });
+$('#switcher').addEventListener('click', e => { const c = e.target.closest('[data-sw]'); if (!sw) return; if (c) { sw.sel = +c.dataset.sw; swDone(false); } else swDone(true); });
 })();

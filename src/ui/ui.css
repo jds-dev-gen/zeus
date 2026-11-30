@@ -635,3 +635,23 @@ body.dragging-card, body.dragging-card .card { cursor: grabbing; }
 .set-sec.fold.open .fold-q { display: block; width: 100%; height: 34px; margin: 0; box-sizing: border-box; }
 .set-sec.fold .fold-h:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; border-radius: 4px; }
 .set-sec.fold:not(.open) .row-btns { margin-top: 10px; }
+/* Janelas recentes (⌃Tab) */
+.switcher { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.18); }
+.switcher .sw-panel { background: rgba(22,22,24,.9); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,.08); border-radius: 18px; padding: 16px 14px 12px; box-shadow: 0 30px 80px rgba(0,0,0,.45); color: #f2f2f4; max-width: calc(100vw - 80px); }
+.sw-row { display: flex; gap: 10px; }
+.sw-c { all: unset; box-sizing: border-box; width: 196px; padding: 7px; border-radius: 12px; border: 2px solid transparent; cursor: pointer; display: flex; flex-direction: column; min-width: 0; }
+.sw-c.on { border-color: #fff; background: rgba(255,255,255,.09); }
+.sw-th { display: block; aspect-ratio: 16 / 10; border-radius: 7px; overflow: hidden; background: #2c2c30; position: relative; }
+.sw-th img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.sw-big { position: absolute; inset: 0; display: grid; place-items: center; color: #e6e6ea; font-size: 30px; font-weight: 600; }
+.sw-big svg, .sw-big img { width: 44px; height: 44px; }
+.sw-big .letter { font-size: 30px; }
+.sw-t { display: flex; align-items: center; gap: 7px; margin-top: 8px; min-width: 0; font-size: 12.5px; font-weight: 500; }
+.sw-ic { flex: 0 0 16px; width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; background: #3a3a3f; font-size: 9.5px; font-weight: 700; overflow: hidden; }
+img.sw-ic { background: transparent; object-fit: contain; }
+.sw-ic.app svg, .sw-ic.app img { width: 13px; height: 13px; }
+.sw-ic.app .letter { font-size: 9.5px; }
+.sw-n { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sw-s { font-size: 11.5px; color: #a8a8ae; margin-top: 2px; padding-left: 23px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sw-hint { text-align: center; font-size: 11.5px; color: #b5b5bb; margin-top: 12px; }
+.sw-hint kbd { font: inherit; font-size: 11px; color: #eee; border: 1px solid #66666c; border-radius: 5px; padding: 0 5px; margin: 0 2px; }
