@@ -633,7 +633,7 @@ function ctxEnsure() {
     if (Array.isArray(sp.links)) return;
     const seen = new Set();
     sp.links = S.tabs.filter(t => t.space === sp.id && /^https?:/.test(t.url || '')).filter(t => { const u = t.url.split('#')[0]; if (seen.has(u)) return false; seen.add(u); return true; })
-      .slice(0, 40).map(t => ({ title: String(t.title || hostOfTab(t.url)).slice(0, 80), url: t.url, favicon: /^data:/.test(t.favicon || '') ? t.favicon : '' }));
+      .slice(0, 40).map(t => ({ title: String(t.title || hostOfTab(t.url)).slice(0, 80), url: t.url, favicon: /^data:/.test(t.favicon || '') ? t.favicon : '', favHint: /^https?:/.test(t.favicon || '') ? t.favicon : undefined }));
     ch = true;
   });
   if (ch) { saveState(); ctxFavicons(); }
@@ -656,9 +656,11 @@ async function ctxFavicons() {
     CTX_KEYS.forEach(k => all.push(...((S.ctxs[k] && S.ctxs[k].pages) || [])));
     S.spaces.forEach(sp => all.push(...(sp.links || [])));
     for (const p of all) {
+      if (!p.gfix) { p.gfix = 1; try { if (googleIcon(new URL(p.url))) { p.favicon = ''; p.favTried = false; } } catch (e) { /* ok */ } }
       if (p.favicon || p.favTried) continue;
       p.favTried = true;
-      try { const f = await siteFavicon(p.url); if (f) p.favicon = f; } catch (e) { /* fica a letra */ }
+      try { const f = await siteFavicon(p.url, p.favHint ? [p.favHint] : null, true); if (f) p.favicon = f; } catch (e) { /* fica a letra */ }
+      delete p.favHint;
       pushState();
     }
     saveState();
@@ -2357,10 +2359,37 @@ async function favImage(u) {
   } catch (e) { return null; }
 }
 const favCache = new Map();
-async function siteFavicon(url, hints) {
+// ícones dos produtos Google: o endereço diz qual é (Docs, Sheets, Slides…) e a página, sem sessão, só daria o «G»
+function googleIcon(u) {
+  const h = u.hostname, p = u.pathname;
+  if (h === 'docs.google.com') {
+    if (/^\/spreadsheets/.test(p)) return 'https://ssl.gstatic.com/docs/spreadsheets/favicon3.ico';
+    if (/^\/presentation/.test(p)) return 'https://ssl.gstatic.com/docs/presentations/images/favicon5.ico';
+    if (/^\/forms/.test(p)) return 'https://ssl.gstatic.com/docs/spreadsheets/forms/favicon_qp2.png';
+    if (/^\/drawings/.test(p)) return 'https://ssl.gstatic.com/docs/drawings/images/favicon5.ico';
+    return 'https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico';
+  }
+  if (h === 'sheets.google.com') return 'https://ssl.gstatic.com/docs/spreadsheets/favicon3.ico';
+  if (h === 'slides.google.com') return 'https://ssl.gstatic.com/docs/presentations/images/favicon5.ico';
+  if (h === 'drive.google.com') return 'https://ssl.gstatic.com/images/branding/product/1x/drive_2020q4_32dp.png';
+  if (h === 'mail.google.com') return 'https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico';
+  if (h === 'calendar.google.com') return 'https://ssl.gstatic.com/calendar/images/dynamiclogo_2020q4/calendar_31_2x.png';
+  if (h === 'meet.google.com') return 'https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v1/web-96dp/logo_meet_2020q4_color_2x_web_96dp.png';
+  if (h === 'keep.google.com') return 'https://ssl.gstatic.com/keep/keep_2020q4.ico';
+  if (h === 'chat.google.com') return 'https://ssl.gstatic.com/chat/favicon/favicon_v2.ico';
+  if (h === 'news.google.com') return 'https://www.gstatic.com/images/branding/product/1x/google_news_32dp.png';
+  if (h === 'gemini.google.com') return 'https://www.gstatic.com/lamda/images/gemini_favicon_f069958c85030456e93de685481c559f160ea06b.png';
+  if ((h === 'www.youtube.com' || h === 'youtube.com') ) return 'https://www.youtube.com/s/desktop/favicon_144x144.png';
+  return null;
+}
+async function siteFavicon(url, hints, hintFirst) {
   let u; try { u = new URL(toURL(url)); } catch (e) { return null; }
   if (!/^https?:$/.test(u.protocol)) return null;
   const key = u.origin + u.pathname, hit = favCache.get(key); if (hit && (hit.f || Date.now() - hit.t < 60000)) return hit.f;
+  const gi = googleIcon(u);
+  if (gi) { const img = await favImage(gi); if (img) { favCache.set(key, { f: img.data, t: Date.now() }); return img.data; } }
+  // o ícone que o próprio separador mostrou (quando o link vem de um separador aberto) é o mais certo
+  if (hintFirst) for (const h of hints || []) { if (/^https?:/.test(h)) { const img = await favImage(h); if (img) { favCache.set(key, { f: img.data, t: Date.now() }); return img.data; } } }
   const cands = [];
   (hints || []).forEach(h => { if (/^https?:/.test(h) && !/\.svg(\?|$)/i.test(h)) cands.push({ href: h, score: 50 }); });
   try {
@@ -3479,7 +3508,7 @@ function setupIPC() {
   handle('space:links', (id, links) => {
     const sp = S.spaces.find(x => x.id === id); if (!sp || !Array.isArray(links)) return false;
     const old = sp.links || [];
-    sp.links = links.slice(0, 60).map(l => { const url = toURL(String(l.url || '')); const was = old.find(o => o.url === url); return { title: String(l.title || '').trim().slice(0, 80) || hostOfTab(url), url, favicon: (was && was.favicon) || (/^data:/.test(l.favicon || '') ? l.favicon : '') }; }).filter(l => /^https?:/.test(l.url));
+    sp.links = links.slice(0, 60).map(l => { const url = toURL(String(l.url || '')); const was = old.find(o => o.url === url); const o = { title: String(l.title || '').trim().slice(0, 80) || hostOfTab(url), url, favicon: (was && was.favicon) || (/^data:/.test(l.favicon || '') ? l.favicon : '') }; if (was) { o.gfix = was.gfix; o.favTried = was.favTried; } if (!o.favicon && /^https?:/.test(l.favicon || '')) o.favHint = l.favicon; return o; }).filter(l => /^https?:/.test(l.url));
     saveState(); pushState(true); ctxFavicons(); return true;
   });
   handle('link:open', (url, spaceId) => linkOpen(url, spaceId));
@@ -3522,7 +3551,9 @@ function setupIPC() {
   });
   handle('space:remove', id => {
     if (S.spaces.length <= 1) return;
-    const first = S.spaces.find(s => s.id !== id);
+    const gone = S.spaces.find(s => s.id === id); if (!gone) return;
+    if (S.settings.layout === 'simple' && S.spaces.filter(s => spKind(s) === spKind(gone)).length <= 1) return false;
+    const first = (S.settings.layout === 'simple' && S.spaces.find(s => s.id !== id && spKind(s) === spKind(gone))) || S.spaces.find(s => s.id !== id);
     S.tabs.forEach(t => { if (t.space === id) t.space = first.id; });
     S.spaces = S.spaces.filter(s => s.id !== id); pushState(); saveState();
   });

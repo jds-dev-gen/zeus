@@ -2820,13 +2820,13 @@ function fillSpaces() {
   const sps = S.spaces.filter(sp => spKindUI(sp) === ctxK());
   if (spcOpen && !sps.some(sp => sp.id === spcOpen)) spcOpen = null;
   const openSet = new Set(S.tabs.filter(t => spKindUI(S.spaces.find(x => x.id === t.space)) === ctxK()).map(t => lkKey(t.url)));
-  const key = JSON.stringify([sps.map(sp => [sp.id, sp.name, sp.links || []]), [...openSet], spcOpen]);
+  const key = JSON.stringify([sps.map(sp => [sp.id, sp.name, sp.links || []]), [...openSet], spcOpen, spDelArm]);
   if ((key === spcKey && box.childElementCount) || spcEditing || spDrag) return; spcKey = key;
   const ico = (l, cls) => l.favicon ? `<img src="${esc(l.favicon)}" alt="">` : `<span class="${cls}">${esc((l.title || hostOf(l.url) || '?').charAt(0).toUpperCase())}</span>`;
   box.innerHTML = sps.map(sp => {
     const links = sp.links || [], col = ctxColor(sp), nOpen = links.filter(l => openSet.has(lkKey(l.url))).length;
     const favs = links.slice(0, 7).map(l => ico(l, 'spc-l')).join('') + (links.length > 7 ? `<span class="spc-more">+${links.length - 7}</span>` : '');
-    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}" draggable="true"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}" title="Ver os links · arrastar para mudar a ordem"><span class="spc-top"><b><i style="background:${col}"></i><span class="spc-nm">${esc(sp.name)}</span><span class="spc-ren" data-sprename="${esc(sp.id)}" role="button" title="Mudar o nome"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span></b><span>${links.length} ${links.length === 1 ? 'link' : 'links'}${nOpen ? ` · ${nOpen} ${nOpen === 1 ? 'aberto' : 'abertos'}` : ''}</span></span><span class="spc-favs">${favs || '<em>sem links</em>'}</span></button></div>`;
+    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}" draggable="true"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}" title="Ver os links · arrastar para mudar a ordem"><span class="spc-top"><b><i style="background:${col}"></i><span class="spc-nm">${esc(sp.name)}</span><span class="spc-ren" data-sprename="${esc(sp.id)}" role="button" title="Mudar o nome"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>${sps.length > 1 ? `<span class="spc-ren spc-del ${spDelArm === sp.id ? 'arm' : ''}" data-spdel="${esc(sp.id)}" role="button" title="${spDelArm === sp.id ? 'Carrega outra vez para apagar' : 'Apagar o espaço'}">${spDelArm === sp.id ? 'Apagar?' : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>'}</span>` : ''}</b><span>${links.length} ${links.length === 1 ? 'link' : 'links'}${nOpen ? ` · ${nOpen} ${nOpen === 1 ? 'aberto' : 'abertos'}` : ''}</span></span><span class="spc-favs">${favs || '<em>sem links</em>'}</span></button></div>`;
   }).join('') + `<div class="spc-w"><button type="button" class="spc-c add" data-spadd><span class="spc-top"><b>+ Espaço novo</b></span><span class="spc-favs"><em>em ${esc(CTX_INFO[ctxK()].name)}</em></span></button></div>`;
   // o menu do espaço aberto: um quadrado por link (abre-o; se já está aberto, vai para ele)
   const osp = spcOpen && sps.find(x => x.id === spcOpen);
@@ -2840,6 +2840,18 @@ function fillSpaces() {
     if (w) pop.style.top = (w.offsetTop + w.offsetHeight + 8) + 'px';
   }
 }
+let spDelArm = null, spDelT = null;
+$('#pageSlot').addEventListener('click', async e => {
+  const d = e.target.closest('#ctxSpaces [data-spdel]'); if (!d) return;
+  e.stopPropagation(); e.preventDefault();
+  const id = d.dataset.spdel;
+  if (spDelArm !== id) { spDelArm = id; spcOpen = null; fillSpaces(); clearTimeout(spDelT); spDelT = setTimeout(() => { spDelArm = null; fillSpaces(); }, 3500); return; }
+  spDelArm = null; clearTimeout(spDelT);
+  const sp = S.spaces.find(x => x.id === id), n = spTabs(id).length;
+  const ok = await Z.invoke('space:remove', id);
+  if (ok === false) { toast('Cada contexto precisa de pelo menos um espaço'); fillSpaces(); return; }
+  if (sp) toast(`Espaço «${sp.name}» apagado${n ? ` — os ${n} separadores abertos passaram para outro espaço` : ''}`);
+}, true);
 const lkKey = u => String(u || '').replace(/#.*$/, '').replace(/\/$/, '');
 const spLinks = id => ((S.spaces.find(x => x.id === id) || {}).links || []).slice();
 function openLinkAdd(spId) {
