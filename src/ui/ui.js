@@ -422,12 +422,24 @@ function renderRight() {
   if (rtDrag && rtDrag.live) { rightKey = ''; return; }   // a meio de um arrasto: redesenha no fim
   const wide = !!S.settings.rightWide;
   const dragging = !!(rtDrag && rtDrag.on);
-  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay()]);
+  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay(), simpleLay() && S.ctx]);
   if (key === rightKey) return; rightKey = key;
   r.classList.toggle('compact', !wide);
   r.classList.toggle('rt-dragging', dragging);
-  const toggle = `<button class="rt rt-toggle" type="button" data-rtoggle title="${wide ? 'Só ícones (a página fica mais larga)' : 'Mostrar os títulos'}" aria-label="${wide ? 'Mostrar só os ícones' : 'Mostrar os títulos'}">${wide ? '<span class="arr">›</span><span class="t">Só ícones</span>' : '<span class="arr">‹</span>'}</button>`;
+  const toggle0 = `<button class="rt rt-toggle" type="button" data-rtoggle title="${wide ? 'Só ícones (a página fica mais larga)' : 'Mostrar os títulos'}" aria-label="${wide ? 'Mostrar só os ícones' : 'Mostrar os títulos'}">${wide ? '<span class="arr">›</span><span class="t">Só ícones</span>' : '<span class="arr">‹</span>'}</button>`;
+  const toggle = toggle0;
   const dragCls = () => '';
+  if (simpleLay()) {
+    // layout simples: sem espaços — só a lista de todos os separadores abertos neste contexto
+    const ids = new Set(rtSpaces().map(x => x.id));
+    const list = S.tabs.filter(t => ids.has(t.space));
+    const head = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto">Abertos <b>${list.length}</b></div>` : '';
+    r.innerHTML = toggle + head + `<div class="rt-flat">` + list.map(t => wide
+      ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
+      : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
+      + (wide ? `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>` : `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`);
+    return;
+  }
   if (!wide) {
     // compacta: só o ícone de cada site; o nome aparece ao passar o rato
     r.innerHTML = toggle + rtSpaces().map(s => {
@@ -531,7 +543,7 @@ function rtEnd(cancel) {
   if (from !== space) { const sp = S.spaces.find(x => x.id === space); if (sp) toast('Movido para ' + sp.name); }
 }
 RT.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('[data-close]')) return;
+  if (e.button !== 0 || e.target.closest('[data-close]') || simpleLay()) return;
   const c = e.target.closest('[data-rt]'); if (!c) return;
   rtDrag = { id: +c.dataset.rt, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, on: false, live: false };
 });
@@ -2812,9 +2824,19 @@ function fillSpaces() {
   box.innerHTML = sps.map(sp => {
     const tabs = spTabs(sp.id), col = ctxColor(sp);
     const favs = tabs.slice(0, 7).map(t => t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : `<span class="spc-l">${esc((t.title || hostOf(t.url) || '?').charAt(0).toUpperCase())}</span>`).join('') + (tabs.length > 7 ? `<span class="spc-more">+${tabs.length - 7}</span>` : '');
-    const pop = spcOpen === sp.id ? `<div class="spc-pop" role="menu">${tabs.length ? tabs.map(t => `<button type="button" class="spc-it ${t.id === (curTab() || {}).id ? 'on' : ''}" data-tabopen="${t.id}" title="${esc(t.url)}">${t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : '<span class="spc-l">' + esc((t.title || '?').charAt(0).toUpperCase()) + '</span>'}<b>${esc(t.title || hostOf(t.url))}</b><small>${esc(hostOf(t.url))}</small></button>`).join('') : '<p class="hint" style="padding:8px 10px">Ainda não há sites neste espaço.</p>'}<div class="spc-foot"><button type="button" class="linkbtn" data-spnew="${esc(sp.id)}">+ Separador novo neste espaço</button></div></div>` : '';
-    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}"><span class="spc-top"><b><i style="background:${col}"></i>${esc(sp.name)}</b><span>${tabs.length} ${tabs.length === 1 ? 'site' : 'sites'}${sp.id === curId ? ' · aqui' : ''}</span></span><span class="spc-favs">${favs || '<em>vazio</em>'}</span></button>${pop}</div>`;
+    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}"><span class="spc-top"><b><i style="background:${col}"></i>${esc(sp.name)}</b><span>${tabs.length} ${tabs.length === 1 ? 'site' : 'sites'}${sp.id === curId ? ' · aqui' : ''}</span></span><span class="spc-favs">${favs || '<em>vazio</em>'}</span></button></div>`;
   }).join('') + `<div class="spc-w"><button type="button" class="spc-c add" data-spadd><span class="spc-top"><b>+ Espaço novo</b></span><span class="spc-favs"><em>em ${esc(CTX_INFO[ctxK()].name)}</em></span></button></div>`;
+  // o menu do espaço aberto: um quadrado por site, numa caixa opaca por baixo do retângulo, à largura da grelha
+  const osp = spcOpen && sps.find(x => x.id === spcOpen);
+  if (osp) {
+    const tabs = spTabs(osp.id), cid = (curTab() || {}).id;
+    const pop = document.createElement('div');
+    pop.className = 'spc-pop'; pop.setAttribute('role', 'menu');
+    pop.innerHTML = `<div class="spc-ph"><b><i style="background:${ctxColor(osp)}"></i>${esc(osp.name)}</b><span>${tabs.length} ${tabs.length === 1 ? 'site' : 'sites'}</span></div><div class="spc-tiles">${tabs.map(t => `<button type="button" class="spc-tile ${t.id === cid ? 'on' : ''}" data-tabopen="${t.id}" title="${esc(t.title || '')}\n${esc(t.url)}"><span class="spc-ti">${t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : esc((t.title || hostOf(t.url) || '?').charAt(0).toUpperCase())}</span><b>${esc(t.title || hostOf(t.url))}</b><small>${esc(hostOf(t.url))}</small></button>`).join('')}<button type="button" class="spc-tile add" data-spnew="${esc(osp.id)}" title="Separador novo neste espaço"><span class="spc-ti">+</span><b>Separador novo</b><small>neste espaço</small></button></div>`;
+    box.appendChild(pop);
+    const w = box.querySelector(`[data-spw="${CSS.escape(osp.id)}"]`);
+    if (w) pop.style.top = (w.offsetTop + w.offsetHeight + 8) + 'px';
+  }
 }
 $('#pageSlot').addEventListener('click', e => {
   if (!$('#ctxSpaces')) return;
