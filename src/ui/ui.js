@@ -161,10 +161,13 @@ const SKIN_CORES = {
   areia:    ['Areia',    [[170, 130, 70], [140, 100, 60], [110, 120, 90]],  [230, 201, 138]],
   grafite:  ['Grafite',  [[90, 100, 115], [70, 75, 90], [110, 110, 120]],   [201, 210, 222]]
 };
-const skinCorAtual = () => { const c = (S && S.settings.skinCor) || 'olimpo'; return SKIN_CORES[c] ? c : (S && SKIN_CORES[S.olimpoCor] ? S.olimpoCor : 'oceano'); };
+// layout simples: cada contexto pode ter a sua cor (põe o estilo Olimpo com essa cor, como os espaços do Olimpo)
+const ctxSkinOf = k => { const c = S && S.settings && S.settings.layout === 'simple' && S.ctxs && S.ctxs[k] && S.ctxs[k].skin; return c && SKIN_CORES[c] ? c : null; };
+const ctxSkinNow = () => ctxSkinOf((S && S.ctx) || 'obs');
+const skinCorAtual = () => { const c = ctxSkinNow() || (S && S.settings.skinCor) || 'olimpo'; return SKIN_CORES[c] ? c : (S && SKIN_CORES[S.olimpoCor] ? S.olimpoCor : 'oceano'); };
 function applyTheme() {
   const t = S ? S.settings.theme : 'dark';
-  const olimpo = !!(S && S.settings.skin === 'olimpo');
+  const olimpo = !!(S && (S.settings.skin === 'olimpo' || ctxSkinNow()));
   const root = document.documentElement;
   root.setAttribute('data-zeus', olimpo ? 'dark' : t === 'system' ? (mq.matches ? 'dark' : 'light') : t);
   if (olimpo) {
@@ -623,7 +626,7 @@ function renderPage() {
   if (fa && fa.error) key = 'apperr:' + fa.id + ':' + fa.error.code;
   else if (S.fullApp) key = 'app';
   else if (!t) key = 'none';
-  else if (t.url === NEWTAB) key = 'newtab:' + t.id + (simpleLay() ? ':s:' + ctxK() : '');
+  else if (t.url === NEWTAB) key = 'newtab:' + t.id + (simpleLay() ? ':s:' + ctxK() + ':' + (ctxSkinNow() || '') : '');
   else if (t.error) key = 'error:' + t.id + ':' + t.error.code + ':' + t.error.url;
   else key = 'web';
   if (key !== pageKey) {
@@ -2177,6 +2180,7 @@ async function openSettings() {
     </div>
     ${simpleLay() ? `<div class="set-sec" id="setCtx"><h3>Contextos</h3><p class="hint">No layout simples há dois contextos — Observador e Pessoal — que se trocam no topo, à esquerda (⌘1 e ⌘2). Cada um tem as suas apps na lateral, as suas páginas principais e a agenda e as tarefas de uma conta Google.</p>
       ${['obs', 'pes'].map(k => { const fs = S.settings.homeFeeds || [], cur = ((S.ctxs || {})[k] || {}).feed || ''; return `<div class="set-row"><span><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CTX_INFO[k].color};margin-right:6px"></i>Conta Google de ${CTX_INFO[k].name}</span>${fs.length ? `<select class="inp" data-ctxfeed="${k}" style="max-width:260px"><option value="">Todas as contas</option>${fs.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.account || f.label)}</option>`).join('')}</select>` : '<button class="btn ghost" type="button" data-todaysetup>Ligar contas</button>'}</div>`; }).join('')}
+      ${['obs', 'pes'].map(k => { const cur = ((S.ctxs || {})[k] || {}).skin || ''; return `<div class="set-row" style="align-items:flex-start"><span>Cor de ${CTX_INFO[k].name}</span><div class="barpick skinpick">${[['', 'Sem cor', null]].concat(Object.entries(SKIN_CORES).map(([id, [n, l, ac]]) => [id, n, [l, ac]])).map(([id, n, p]) => `<button type="button" data-ctxskin="${k}:${id}" class="${cur === id ? 'on' : ''}" title="${id ? esc(n) + ' — o estilo Olimpo com esta cor, só em ' + CTX_INFO[k].name : 'Usa o estilo geral do Zeus'}"><span style="background:${p ? `radial-gradient(circle at 30% 30%, rgb(${p[0][0]}) 0, transparent 70%), radial-gradient(circle at 75% 75%, rgb(${p[0][1]}) 0, transparent 70%), #04060a` : 'var(--surface2)'}">${p ? `<b style="background:rgb(${p[1]})"></b>` : ''}</span>${esc(n)}</button>`).join('')}</div></div>`; }).join('')}
       <p class="hint" style="margin-top:12px">A que contexto pertence cada espaço:</p>
       ${S.spaces.map(sp => `<div class="set-row"><span>${esc(sp.name)}</span><div class="seg">${['obs', 'pes'].map(k => `<button type="button" data-spkind="${esc(sp.id)}:${k}" class="${spKindUI(sp) === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`).join('')}
     </div>` : ''}
@@ -2538,14 +2542,15 @@ const ctxColor = sp => sp && (sp.color || CTX_COL[Math.max(0, S.spaces.indexOf(s
 const CTX_INFO = { obs: { name: 'Observador', color: '#D85A30' }, pes: { name: 'Pessoal', color: '#1D9E75' } };
 const spKindUI = sp => !sp ? 'obs' : (sp.kind === 'obs' || sp.kind === 'pes') ? sp.kind : /pessoal|casa|fam[ií]lia|personal|lazer|privad/i.test(sp.name || '') ? 'pes' : 'obs';
 const ctxK = () => (S && S.ctx) || 'obs';
+const ctxCol = k => { const c = ctxSkinOf(k); return c ? `rgb(${SKIN_CORES[c][2]})` : CTX_INFO[k].color; };
 const ctxObj = () => (S.ctxs && S.ctxs[ctxK()]) || { apps: [], pages: [], feed: null };
 function rtSpaces() { return simpleLay() ? S.spaces.filter(x => spKindUI(x) === ctxK()) : S.spaces; }
 function renderCtxSeg() {
   const box = $('#ctxSeg'); if (!box) return;
-  const k = ctxK(), key = k + (simpleLay() ? 1 : 0);
+  const k = ctxK(), key = k + (simpleLay() ? 1 : 0) + ctxCol('obs') + ctxCol('pes');
   if (box.dataset.k === key) return; box.dataset.k = key;
-  box.innerHTML = ['obs', 'pes'].map((x, i) => `<button type="button" data-ctx="${x}" class="${x === k ? 'on' : ''}" style="--c:${CTX_INFO[x].color}" title="${CTX_INFO[x].name} (⌘${i + 1})"><i></i>${CTX_INFO[x].name}</button>`).join('');
-  document.body.style.setProperty('--ctx', CTX_INFO[k].color);
+  box.innerHTML = ['obs', 'pes'].map((x, i) => `<button type="button" data-ctx="${x}" class="${x === k ? 'on' : ''}" style="--c:${ctxCol(x)}" title="${CTX_INFO[x].name} (⌘${i + 1})"><i></i>${CTX_INFO[x].name}</button>`).join('');
+  document.body.style.setProperty('--ctx', ctxCol(k));
 }
 $('#ctxSeg').addEventListener('click', e => { const b = e.target.closest('[data-ctx]'); if (b) Z.invoke('ctx:set', b.dataset.ctx); });
 function renderRailSimple() {
@@ -2690,7 +2695,7 @@ $('#cmdk').addEventListener('click', e => { const r = e.target.closest('[data-ck
 /* ---------- Início do layout simples (por contexto) ---------- */
 function greet() { const h = new Date().getHours(); return h < 6 ? 'Boa noite' : h < 13 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite'; }
 function newtabSimpleHTML() {
-  const k = ctxK(), c = CTX_INFO[k];
+  const k = ctxK(), c = { name: CTX_INFO[k].name, color: ctxCol(k) };
   return `<div class="nt nts" style="--cc:${c.color}">
     <div class="nts-head"><div><div class="nts-hi">${greet()}, João</div><div class="nts-sub"><i class="dot" style="background:${c.color}"></i>${esc(c.name)} · <span data-dlong></span></div></div><div class="wx nts-wx" id="wxNow" title="Ver a previsão"></div></div>
     <div id="wxFc" class="nts-fc" hidden></div>
@@ -2774,6 +2779,14 @@ $('#pageSlot').addEventListener('focusout', e => { if (e.target.id === 'hsIn') s
 document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('[data-ctxfeed]'); if (f) { Z.invoke('ctx:feed', f.dataset.ctxfeed, f.value); toast('Conta de ' + CTX_INFO[f.dataset.ctxfeed].name + ' guardada'); } });
 document.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('#setCtx [data-todaysetup]')) { openHomeSetup(); return; }
+  const sk = e.target.closest && e.target.closest('[data-ctxskin]');
+  if (sk) {
+    const [k, cor] = sk.dataset.ctxskin.split(':');
+    sk.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === sk));
+    if (S.ctxs && S.ctxs[k]) { S.ctxs[k].skin = cor || null; applyTheme(); renderCtxSeg(); }
+    Z.invoke('ctx:skin', k, cor || null);
+    return;
+  }
   const b = e.target.closest && e.target.closest('[data-spkind]'); if (!b) return;
   const [id, k] = b.dataset.spkind.split(':');
   b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));

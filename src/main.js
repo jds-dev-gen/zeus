@@ -727,10 +727,28 @@ function switcherDone(tok) {
 }
 
 let pushTimer = null;
+function broadcastTheme(clean) {
+  const d = isDark() ? 'dark' : 'light';
+  nativeTheme.themeSource = themeSource();
+  if (radarWC && !radarWC.isDestroyed()) radarWC.send('radar:theme', d);
+  if (futebolWC && !futebolWC.isDestroyed()) futebolWC.send('futebol:theme', d);
+  if (zoomWC && !zoomWC.isDestroyed()) zoomWC.send('zoomapp:theme', d);
+  if (notasWC && !notasWC.isDestroyed()) notasWC.send('notas:theme', notasTheme());
+  if (orfeuWC && !orfeuWC.isDestroyed()) orfeuWC.send('orfeu:theme', d);
+  if (hermesWC && !hermesWC.isDestroyed()) hermesWC.send('hermes:theme', d);
+  if (ecoWC && !ecoWC.isDestroyed()) ecoWC.send('eco:theme', d);
+  mgSend('theme', isDark());
+  if (tarefasWC && !tarefasWC.isDestroyed()) tarefasWC.send('tarefas:theme', isDark());
+  if (!isMac) updateOverlayColors();
+}
+// muda-se de contexto (ou a cor dele) e o escuro/claro muda: avisa as apps do Zeus
+let lastDark = null;
+function themeCheck() { const d = isDark(); if (lastDark === null) { lastDark = d; return; } if (d !== lastDark) { lastDark = d; broadcastTheme(); } }
 function pushState(now) {
   if (!ui || ui.isDestroyed()) return;
   const send = () => {
     pushTimer = null;
+    try { themeCheck(); } catch (e) { /* ok */ }
     const view = fullApp ? appViews.get(fullApp) : (cur() && tabViews.get(S.currentId));
     const wc = view && view.webContents;
     ui.send('state', {
@@ -1621,11 +1639,13 @@ let radarWC = null, futebolWC = null, zoomWC = null, notasWC = null, orfeuWC = n
 let ecoApp = null;
 let orfeuApp = null;
 let notasApp = null;
-const isDark = () => S.settings.skin === 'olimpo' || S.settings.theme === 'dark' || (S.settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
+// a skin Olimpo também liga quando o contexto atual (layout simples) tem uma cor própria
+const skinOn = () => S.settings.skin === 'olimpo' || !!(S.settings.layout === 'simple' && S.ctxs && S.ctxs[ctxCur()] && S.ctxs[ctxCur()].skin);
+const isDark = () => skinOn() || S.settings.theme === 'dark' || (S.settings.theme === 'system' && nativeTheme.shouldUseDarkColors);
 // as Notas podem ter o seu próprio tema (claro/escuro), mesmo com a skin Olimpo
 const notasDark = () => (S.settings.notasTema === 'claro' ? false : S.settings.notasTema === 'escuro' ? true : isDark());
 const notasTheme = () => (notasDark() ? 'dark' : 'light');
-const themeSource = () => (S.settings.skin === 'olimpo' ? 'dark' : S.settings.theme === 'system' ? 'system' : S.settings.theme);
+const themeSource = () => (skinOn() ? 'dark' : S.settings.theme === 'system' ? 'system' : S.settings.theme);
 /*
  * Skin Olimpo: a cor pode seguir o espaço atual do Olimpo (lido do ficheiro do Olimpo; muda sozinha
  * quando se muda de espaço lá).
@@ -3426,6 +3446,7 @@ function setupIPC() {
     S.ctxs[k].pages = pages.slice(0, 24).map(p => { const url = toURL(String(p.url || '')); const was = old.find(o => o.url === url); return { title: String(p.title || '').slice(0, 40) || hostOfTab(url), url, favicon: (was && was.favicon) || p.favicon || '' }; }).filter(p => /^https?:/.test(p.url));
     saveState(); pushState(true); ctxFavicons(); return true;
   });
+  handle('ctx:skin', (k, cor) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].skin = cor ? String(cor).replace(/[^a-z]/g, '').slice(0, 20) : null; saveState(); pushState(true); return true; });
   handle('ctx:feed', (k, feed) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].feed = feed ? String(feed) : null; saveState(); pushState(true); return true; });
   handle('space:kind', (id, k) => { const sp = S.spaces.find(x => x.id === id); if (!sp || !CTX_KEYS.includes(k)) return false; sp.kind = k; saveState(); pushState(true); return true; });
   handle('ctx:pin', (sp, app, on) => ctxPin(String(sp || ''), String(app || ''), !!on));
@@ -3525,17 +3546,8 @@ function setupIPC() {
     if ('updateRepo' in clean) clean.updateRepo = String(clean.updateRepo || '').trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '');
     S.settings = Object.assign({}, S.settings, clean);
     if ('tabMode' in clean || 'rightWide' in clean || 'rightZoom' in clean) setTimeout(applyLayout, 50);
-    if (clean.theme) nativeTheme.themeSource = themeSource();
-    if (clean.theme && radarWC && !radarWC.isDestroyed()) radarWC.send('radar:theme', isDark() ? 'dark' : 'light');
-    if (clean.theme && futebolWC && !futebolWC.isDestroyed()) futebolWC.send('futebol:theme', isDark() ? 'dark' : 'light');
-    if (clean.theme && zoomWC && !zoomWC.isDestroyed()) zoomWC.send('zoomapp:theme', isDark() ? 'dark' : 'light');
-    if ((clean.theme || 'notasTema' in clean) && notasWC && !notasWC.isDestroyed()) notasWC.send('notas:theme', notasTheme());
-    if (clean.theme && orfeuWC && !orfeuWC.isDestroyed()) orfeuWC.send('orfeu:theme', isDark() ? 'dark' : 'light');
-    if (clean.theme && hermesWC && !hermesWC.isDestroyed()) hermesWC.send('hermes:theme', isDark() ? 'dark' : 'light');
-    if (clean.theme && ecoWC && !ecoWC.isDestroyed()) ecoWC.send('eco:theme', isDark() ? 'dark' : 'light');
-    if (clean.theme) mgSend('theme', isDark());
-    if (clean.theme && tarefasWC && !tarefasWC.isDestroyed()) tarefasWC.send('tarefas:theme', isDark());
-    if (!isMac && clean.theme) updateOverlayColors();
+    if (clean.theme || 'skin' in clean || 'layout' in clean) { lastDark = isDark(); broadcastTheme(); }
+    else if ('notasTema' in clean && notasWC && !notasWC.isDestroyed()) notasWC.send('notas:theme', notasTheme());
     if ('updateRepo' in clean && updater) updater.check(true);
     if ('bigGames' in clean && scores) scores.setBig(clean.bigGames !== false);
     pushState(true); saveState();
