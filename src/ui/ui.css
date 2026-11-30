@@ -655,3 +655,53 @@ img.sw-ic { background: transparent; object-fit: contain; }
 .sw-s { font-size: 11.5px; color: #a8a8ae; margin-top: 2px; padding-left: 23px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sw-hint { text-align: center; font-size: 11.5px; color: #b5b5bb; margin-top: 12px; }
 .sw-hint kbd { font: inherit; font-size: 11px; color: #eee; border: 1px solid #66666c; border-radius: 5px; padding: 0 5px; margin: 0 2px; }
+
+/* ================= Layout simples (opção) ================= */
+.sl-only { display: none !important; }
+body.lay-simple .sl-only { display: inline-flex !important; }
+body.lay-simple #btnHome, body.lay-simple #btnSpaces, body.lay-simple #zoomBtn, body.lay-simple #shareBtn,
+body.lay-simple #closeTabBtn, body.lay-simple #mosaicBtn, body.lay-simple #claudeBtn { display: none !important; }
+body.lay-simple #dlBtn:not(.active) { display: none !important; }
+body.lay-simple #focusBtn { align-items: center; }
+body.lay-simple #titleBtn { background: color-mix(in srgb, var(--fg) 6%, transparent); border-radius: 9px; min-width: 340px; max-width: 520px; padding-left: 30px; position: relative; text-align: left; justify-content: flex-start; }
+body.lay-simple #titleBtn::before { content: ''; position: absolute; left: 11px; top: 50%; width: 11px; height: 11px; margin-top: -7px; border: 1.8px solid var(--muted); border-radius: 50%; }
+body.lay-simple #titleBtn::after { content: '⌘L'; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 10.5px; color: var(--muted); border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); border-radius: 4px; padding: 0 4px; }
+.ctx-btn { all: unset; box-sizing: border-box; cursor: pointer; width: 60px; margin: 2px auto 4px; padding: 6px 2px 5px; border-radius: 10px; border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; font-weight: 700; color: var(--fg); }
+.ctx-btn i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); display: block; }
+.ctx-btn span { max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctx-btn svg { opacity: .55; margin-top: -2px; }
+.ctx-btn:hover { background: color-mix(in srgb, var(--c) 18%, transparent); }
+/* Foco: só a página */
+body.focus-mode .rail, body.focus-mode .right, body.focus-mode #scorebar, body.focus-mode .panel { display: none !important; }
+body.focus-mode #focusBtn { background: var(--inv-bg); color: var(--inv-fg); }
+/* «Todas as apps» */
+.allpop { position: fixed; inset: 0; z-index: 2500; background: rgba(0,0,0,.12); }
+.al-panel { position: absolute; left: 86px; top: 56px; width: 560px; max-height: calc(100vh - 80px); overflow: auto; background: var(--bg); border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.25); padding: 14px 16px 12px; }
+.al-q { display: flex; align-items: center; gap: 8px; height: 36px; border-radius: 9px; background: color-mix(in srgb, var(--fg) 6%, transparent); padding: 0 11px; color: var(--muted); }
+.al-q input { flex: 1; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 13.5px; }
+.al-g { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 2px 8px; }
+.al-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 12px 6px; }
+.al-i { position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.al-i .lbl { font-size: 11px; color: var(--soft, var(--fg)); max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-pin { position: absolute; top: -5px; right: 8px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--inv-bg); color: var(--inv-fg); font-size: 14px; line-height: 1; display: grid; place-items: center; opacity: 0; transition: opacity .12s; cursor: pointer; }
+.al-i:hover .al-pin { opacity: 1; }
+.al-i.pinned .al-pin { background: color-mix(in srgb, var(--fg) 55%, transparent); }
+.al-foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); font-size: 11.5px; color: var(--muted); }
+/* caixa de procurar */
+.cmdk { position: fixed; inset: 0; z-index: 2600; background: rgba(0,0,0,.16); display: flex; justify-content: center; align-items: flex-start; padding-top: 64px; }
+.ck-panel { width: 620px; max-width: calc(100vw - 60px); background: var(--bg); border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); border-radius: 16px; box-shadow: 0 30px 80px rgba(0,0,0,.3); overflow: hidden; }
+.ck-in { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 52px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); color: var(--muted); }
+.ck-in input { flex: 1; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; font-size: 16px; }
+.ck-in kbd, .ck-r kbd { font: inherit; font-size: 10.5px; color: var(--muted); border: 1px solid color-mix(in srgb, var(--fg) 18%, transparent); border-radius: 4px; padding: 0 5px; }
+.ck-list { max-height: min(460px, calc(100vh - 200px)); overflow: auto; padding: 6px; }
+.ck-g { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 9px 10px 4px; }
+.ck-r { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 9px; cursor: pointer; font-size: 13.5px; color: var(--fg); }
+.ck-r.on { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.ck-ic { width: 22px; height: 22px; flex: 0 0 22px; border-radius: 6px; display: grid; place-items: center; background: color-mix(in srgb, var(--fg) 6%, transparent); font-size: 12px; color: var(--muted); overflow: hidden; }
+.ck-ic img { width: 16px; height: 16px; object-fit: contain; }
+.ck-ic svg { width: 14px; height: 14px; }
+.ck-ic .dot { width: 10px; height: 10px; border-radius: 50%; display: block; }
+.ck-app svg, .ck-app img { width: 14px; height: 14px; } .ck-app .letter { font-size: 11px; font-weight: 700; }
+.ck-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-s { font-size: 11.5px; color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-foot { font-size: 11px; color: var(--muted); padding: 8px 14px; border-top: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); }

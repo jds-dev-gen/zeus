@@ -17,7 +17,7 @@ const INVOKE = new Set([
   'app:open', 'app:close', 'app:mode', 'app:add', 'app:favicon', 'apps:siteIcons', 'app:update', 'app:remove', 'app:menu', 'app:reload', 'app:reorder', 'rail:reorder', 'group:save', 'group:remove', 'group:menu', 'app:setGroup', 'page:insertText',
   'claude:toggle', 'claude:sendPage', 'claude:ask', 'claude:new',
   'settings:set', 'permissions:list', 'permissions:forget',
-  'ext:list', 'ext:store', 'ext:remove', 'ext:load', 'data:clear', 'ui:focusPage', 'ui:focusSelf', 'switcher:done', 'switcher:open',
+  'ext:list', 'ext:store', 'ext:remove', 'ext:load', 'data:clear', 'ui:focusPage', 'ui:focusSelf', 'switcher:done', 'switcher:open', 'ctx:set', 'ctx:menu', 'ctx:pin', 'ctx:seed', 'focus:set', 'more:menu', 'cmdk:search', 'cmdk:openNote', 'cmdk:openTask',
   'update:status', 'update:check', 'update:install',
   'sync:status', 'sync:setClient', 'sync:connect', 'sync:disconnect', 'sync:now'
 ]);

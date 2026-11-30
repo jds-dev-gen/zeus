@@ -934,6 +934,11 @@ Páginas (o Zeus é um browser):
   return {
     listenKey,
     homeTasks,
+    searchTasks: (q, n) => {
+      const fold = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      const w = fold(q).split(/\s+/).filter(Boolean); if (!w.length) return [];
+      return D.tasks.filter(t => !t.done && w.every(x => fold(t.title + ' ' + (t.notes || '')).includes(x))).slice(0, n || 5).map(t => ({ id: t.id, title: t.title, due: t.due || '' }));
+    },
     homeDone: id => doneTask(id),
     hidden: () => !!D.settings.hidden,
     setHidden: v => { D.settings.hidden = !!v; save(); },

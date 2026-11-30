@@ -752,3 +752,5 @@ function netAddAt(nid) {
     toast('Tarefa criada em ' + n.label);
   });
 }
+
+if (TF.onCmd) TF.onCmd(c => { if (c && c.cmd === 'open' && c.id) { const go = () => { if (view !== 'board' && view !== 'list') { view = 'board'; } render(); openDrawer(c.id); }; if (S) go(); else load().then(go); } });

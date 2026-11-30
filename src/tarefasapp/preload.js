@@ -5,5 +5,6 @@ const NAMES = ['state', 'add', 'change', 'done', 'remove', 'reorder', 'addArea',
 const api = {};
 NAMES.forEach(n => { api[n] = (...a) => ipcRenderer.invoke('tarefas:' + n, ...a); });
 api.onChanged = fn => ipcRenderer.on('tarefas:changed', () => fn());
+api.onCmd = fn => ipcRenderer.on('tarefas:cmd', (e, c) => fn(c));
 api.onTheme = fn => ipcRenderer.on('tarefas:theme', (e, d) => fn(d));
 contextBridge.exposeInMainWorld('TF', api);

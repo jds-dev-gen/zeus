@@ -9,6 +9,7 @@ document.documentElement.classList.add(isMac ? 'is-mac' : (Z.platform === 'win32
 const KEY = isMac ? '⌥' : 'Alt';
 const KEYNAME = isMac ? 'Option (⌥)' : 'Alt';
 const NEWTAB = 'zeus://nova';
+const fold = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const ICON = {
   apolo: '<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
@@ -85,7 +86,9 @@ const ICON = {
 };
 
 let S = null;               // estado vindo do processo principal
-let sw = null, swTimer = null;   // janelas recentes (⌃Tab), ver no fim do ficheiro
+let sw = null, swTimer = null;
+let ck = null, allOpen = false, ctxSeeding = false;   // layout simples: caixa de procurar, «Todas», contextos   // janelas recentes (⌃Tab), ver no fim do ficheiro
+const simpleLay = () => !!(S && S.settings && S.settings.layout === 'simple');
 const ov = { open: false, hold: false, sel: null, bg: '', thumbs: {}, addingSpace: false, renaming: null };
 let modal = null;           // nome da janela aberta
 let addrOpen = false;
@@ -216,6 +219,9 @@ mq.addEventListener('change', applyTheme);
 Z.on('state', st => {
   S = st;
   applyTheme();
+  document.body.classList.toggle('lay-simple', simpleLay());
+  document.body.classList.toggle('focus-mode', !!S.focus);
+  if (simpleLay() && S.spaces.some(x => !Array.isArray(x.apps)) && !ctxSeeding) { ctxSeeding = true; Z.invoke('ctx:seed').finally(() => { ctxSeeding = false; }); }
   renderRail(); renderTop(); renderPanels(); renderPage(); renderRight(); renderBallOn(); renderZoomBtn(); renderVidBtn();
   if (ov.open) renderZones();
   if (modal === 'settings') refreshSettingsApps();
@@ -235,6 +241,7 @@ function railSeq() {
 }
 // ícone de uma app (o mesmo da barra), para o alternador
 function appIconInner(a) {
+  if (a.icon === 'cal') return '<span class="cal"><small data-dday></small><b data-dnum></b></span>';
   return a.icon === 'site' && a.favicon ? `<img class="favi" src="${esc(a.favicon)}" alt="">`
     : (a.icon !== 'cal' && ICON[a.icon] && typeof ICON[a.icon] === 'string' ? ICON[a.icon] : `<span class="letter">${esc((a.name || '?').charAt(0).toUpperCase())}</span>`);
 }
@@ -258,9 +265,10 @@ function groupItemHTML(g) {
 }
 let railKey = '';
 function renderRail() {
-  const key = JSON.stringify([S.apps, S.groups, S.openPanel, S.fullApp, S.notasStatus, grpOpen]);
+  const key = JSON.stringify([S.apps, S.groups, S.openPanel, S.fullApp, S.notasStatus, grpOpen, simpleLay() && [ctxId(), S.spaces]]);
   if (key === railKey) return;
   railKey = key;
+  if (simpleLay()) { renderRailSimple(); return; }
   // em cima: hora e data (fixas); no meio: as apps e os grupos (fazem scroll); em baixo: definições
   let h = `<div class="rail-head"><div class="clock" aria-label="Hora"><b data-clock></b><span data-dshort></span></div></div>`;
   h += '<div class="rail-apps" id="railApps">';
@@ -279,6 +287,11 @@ function renderRail() {
   tick();
 }
 $('#rail').addEventListener('click', e => {
+  if (simpleLay()) {
+    const cm = e.target.closest('[data-ctxmenu]'); if (cm) { ctxMenu(cm); return; }
+    if (e.target.closest('[data-ctxhome]')) { Z.invoke('space:home', ctxId()); return; }
+    if (e.target.closest('[data-allapps]')) { allOpen ? closeAll() : openAll(); return; }
+  }
   const gb = e.target.closest('[data-group]');
   if (gb) { clearTimeout(grpHoverT); grpHoverT = null; if (grpOpen === gb.dataset.group) { if (grpHover) grpHover = false; else closeGroup(); } else { openGroup(gb.dataset.group); grpHover = false; } return; }
   const b = e.target.closest('[data-app],[data-add-app],[data-settings]');
@@ -312,6 +325,7 @@ function railTarget(y, dragTok) {
   return items.length ? { it: items[items.length - 1], after: true } : null;
 }
 $('#rail').addEventListener('pointerdown', e => {
+  if (simpleLay()) return;   // no layout simples a ordem da lateral muda-se em «Todas» (por agora)
   if (e.button !== 0) return;
   const it = e.target.closest('.app-item[data-appid], .app-item[data-groupid]'); if (!it) return;
   railDrag = { tok: tokOf(it), el: it, y0: e.clientY, active: false, pid: e.pointerId };
@@ -398,7 +412,7 @@ function renderRight() {
   if (rtDrag && rtDrag.live) { rightKey = ''; return; }   // a meio de um arrasto: redesenha no fim
   const wide = !!S.settings.rightWide;
   const dragging = !!(rtDrag && rtDrag.on);
-  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging]);
+  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay()]);
   if (key === rightKey) return; rightKey = key;
   r.classList.toggle('compact', !wide);
   r.classList.toggle('rt-dragging', dragging);
@@ -406,14 +420,14 @@ function renderRight() {
   const dragCls = () => '';
   if (!wide) {
     // compacta: só o ícone de cada site; o nome aparece ao passar o rato
-    r.innerHTML = toggle + S.spaces.map(s => {
+    r.innerHTML = toggle + rtSpaces().map(s => {
       const list = S.tabs.filter(t => t.space === s.id);
       if (!list.length && !dragging) return '';
       return `<div class="rt-sp" data-rtzone="${esc(s.id)}" title="${esc(s.name)}"><button type="button" class="rt-sp-l" data-pick="${esc(s.id)}" title="Página nova no espaço ${esc(s.name)}">${esc(s.name.charAt(0).toUpperCase())}</button>${list.map(t => `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('')}${!list.length ? '<div class="rt-empty"></div>' : ''}</div>`;
     }).join('') + `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`;
     return;
   }
-  r.innerHTML = toggle + S.spaces.map(s => {
+  r.innerHTML = toggle + rtSpaces().map(s => {
     const list = S.tabs.filter(t => t.space === s.id);
     if (!list.length && !dragging) return '';
     return `<div class="rt-zone" data-rtzone="${esc(s.id)}" style="display:flex;flex-direction:column;gap:2px"><button type="button" class="rt-head" data-pick="${esc(s.id)}" title="Abrir uma página nova neste espaço">${esc(s.name)}<i>+ página nova</i></button>${list.map(t => `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`).join('')}${!list.length ? '<div class="rt-empty">Largar aqui</div>' : ''}</div>`;
@@ -934,7 +948,7 @@ function renderScores(list) {
   const bar = $('#scorebar');
   // um golo novo faz a barra voltar a aparecer, mesmo que tenha sido fechada
   scoreList.forEach(m => { if (m.goalAt && scoreGoalSeen.get(m.id) !== m.goalAt) { scoreGoalSeen.set(m.id, m.goalAt); scoreHidden.delete(m.id); } });
-  const show = scoreList.filter(m => !scoreHidden.has(m.id));
+  const show = scoreList.filter(m => !scoreHidden.has(m.id) && (!simpleLay() || m.state === 'live' || m.state === 'break'));   // layout simples: a barra só aparece com jogo a decorrer
   const was = !bar.hidden;
   bar.hidden = !show.length;
   if (show.length) {
@@ -1215,7 +1229,7 @@ $('#closeTabBtn').addEventListener('click', () => { const t = curTab(); if (t) Z
 $('#shareBtn').addEventListener('click', () => { shareOpen ? closeShare() : openShare(); });
 $('#btnFwd').addEventListener('click', () => Z.invoke('nav', 'forward'));
 $('#btnReload').addEventListener('click', () => { const t = curTab(); Z.invoke('nav', t && t.error ? 'retry' : 'reload'); });
-$('#titleBtn').addEventListener('click', openAddr);
+$('#titleBtn').addEventListener('click', () => (simpleLay() ? openCmdk() : openAddr()));
 $('#claudeBtn').addEventListener('click', () => Z.invoke('claude:toggle'));
 $('#mosaicBtn').addEventListener('click', () => { ov.open ? closeMosaic() : openMosaic(false); });
 $('#btnSpaces').addEventListener('click', () => { ov.open ? closeMosaic() : openMosaic(false); });
@@ -1302,7 +1316,7 @@ let coverShot = null;
 function showCover(on) {
   // a imagem da página só serve por baixo do campo de endereço de cima e do menu de partilha
   // (nunca na pesquisa da página principal, que é a própria interface)
-  const cover = (shareOpen || !!grpOpen || !!(sw && sw.shown) || (on && sug.input === $('#addr'))) && coverShot !== null;
+  const cover = (shareOpen || !!grpOpen || !!(sw && sw.shown) || !!ck || allOpen || (on && sug.input === $('#addr'))) && coverShot !== null;
   const slot = $('#pageSlot'); let img = $('#coverImg');
   if (cover && coverShot) {
     if (!img) { img = document.createElement('img'); img.id = 'coverImg'; img.className = 'cover'; img.alt = ''; slot.appendChild(img); }
@@ -1395,7 +1409,8 @@ Z.on('find-result', r => { $('#findCount').textContent = r.total ? `${r.active}/
 Z.on('ui-command', c => {
   if (c.cmd === 'auth') openAuth(c);
   if (c.cmd === 'settings') openSettings();
-  if (c.cmd === 'address') openAddr();
+  if (c.cmd === 'address') { if (simpleLay()) openCmdk(); else openAddr(); }
+  if (c.cmd === 'more') moreCmd(c.what);
   if (c.cmd === 'find') openFind();
   if (c.cmd === 'find-next') findStep(true);
   if (c.cmd === 'find-prev') findStep(false);
@@ -2143,6 +2158,7 @@ async function openSettings() {
       <div class="set-row"><span>Ou uma cor à tua escolha <small class="hint" style="margin:0">(para o tema ${curTheme() === 'light' ? 'claro' : 'escuro'})</small></span><label class="barcustom ${st.barColor === 'custom' ? 'on' : ''}"><span id="barSw" style="background:${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></span><span class="linkbtn">Escolher cor…</span><input type="color" id="barCustom" value="${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></label></div>
       <div class="set-row"><span>Com os títulos à direita</span>${segHTML('rightZoom', String(st.rightZoom !== false), [['true', 'Manter aspeto de computador'], ['false', 'Zoom normal']])}</div>
       <div class="set-row"><span>Vídeo ao mudar de separador</span>${segHTML('autoPip', String(st.autoPip !== false), [['true', 'Fica a flutuar'], ['false', 'Não']])}</div>
+      <div class="set-row"><span>Layout <small class="hint" style="margin:0">(Simples: contextos, lateral curta, caixa de procurar, Foco)</small></span>${segHTML('layout', st.layout === 'simple' ? 'simple' : 'classic', [['classic', 'Clássico'], ['simple', 'Simples']])}</div>
       <div class="set-row"><span>Janelas recentes com ⌃Tab <small class="hint" style="margin:0">(os últimos 10 sites e apps)</small></span>${segHTML('switcher', String(st.switcher !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
       <div class="set-row"><span>Atalho ${esc(KEYNAME)} para os separadores</span>${segHTML('altMosaic', String(st.altMosaic !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
       <div class="set-row"><span>Ao abrir o Zeus</span>${segHTML('restoreTabs', String(st.restoreTabs !== false), [['true', 'Retomar separadores'], ['false', 'Página nova']])}</div>
@@ -2493,4 +2509,150 @@ window.addEventListener('keydown', e => {
 window.addEventListener('mousemove', e => { if (sw && sw.shown && !e.ctrlKey && Date.now() - sw.t0 > 400 && !e.target.closest('.sw-panel')) swDone(false); }, true);
 $('#switcher').addEventListener('mouseover', e => { const c = e.target.closest('[data-sw]'); if (sw && c && +c.dataset.sw !== sw.sel) { sw.sel = +c.dataset.sw; renderSw(); } });
 $('#switcher').addEventListener('click', e => { const c = e.target.closest('[data-sw]'); if (!sw) return; if (c) { sw.sel = +c.dataset.sw; swDone(false); } else swDone(true); });
+
+/* ================================================================== */
+/* Layout simples (opção): contextos, lateral curta, «Todas», caixa    */
+/* de procurar (⌘L ou clicar no título), menu ⋯ e Foco                  */
+/* ================================================================== */
+const CTX_COL = ['#D85A30', '#7F77DD', '#1D9E75', '#378ADD', '#D4537E', '#BA7517', '#5F5E5A', '#0F6E56'];
+function ctxId() { const t = curTab(); return (t && t.space) || ((S.spaces[0] || {}).id); }
+const ctxSpace = () => S.spaces.find(x => x.id === ctxId()) || S.spaces[0];
+const ctxColor = sp => sp && (sp.color || CTX_COL[Math.max(0, S.spaces.indexOf(sp)) % CTX_COL.length]);
+function rtSpaces() { return simpleLay() ? S.spaces.filter(x => x.id === ctxId()) : S.spaces; }
+function renderRailSimple() {
+  const sp = ctxSpace(), col = ctxColor(sp);
+  const ids = (sp && Array.isArray(sp.apps) ? sp.apps : []).filter(id => { const a = appById(id); return a && !a.hidden; });
+  let h = `<div class="rail-head"><button class="ctx-btn" type="button" data-ctxmenu style="--c:${col}" title="Contexto: ${esc(sp ? sp.name : '')} — mudar (⌘1, ⌘2…)"><i></i><span>${esc(sp ? sp.name : '')}</span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button></div>`;
+  h += '<div class="rail-apps" id="railApps">';
+  const home = !S.fullApp && !S.openPanel && curTab() && curTab().url === NEWTAB;
+  h += `<div class="app-item ${home ? 'on' : ''}"><button class="app-btn" type="button" data-ctxhome aria-label="Início" title="Início deste contexto (⇧⌘H)">${ICON.home}</button><span class="lbl">Início</span></div>`;
+  ids.forEach(id => { h += appItemHTML(appById(id)); });
+  h += '<span class="rail-sep" aria-hidden="true"></span>';
+  h += `<div class="app-item ${allOpen ? 'on' : ''}"><button class="app-btn" type="button" data-allapps aria-label="Todas as apps" title="Todas as apps">${ICON.grid}</button><span class="lbl">Todas</span></div>`;
+  h += `</div><div class="rail-foot"><button class="icon-btn" type="button" data-settings aria-label="Definições" title="Definições (⌘,)">${ICON.gear}</button></div>`;
+  const keep = $('#railApps') ? $('#railApps').scrollTop : 0;
+  $('#rail').innerHTML = h; $('#railApps').scrollTop = keep;
+  tick();
+}
+function ctxMenu(btn) { const r = btn.getBoundingClientRect(); Z.invoke('ctx:menu', r.left, r.bottom + 4); }
+$('#moreBtn').addEventListener('click', e => { const r = e.currentTarget.getBoundingClientRect(); Z.invoke('more:menu', r.right - 240, r.bottom + 4); });
+$('#focusBtn').addEventListener('click', () => Z.invoke('focus:set', !S.focus));
+function moreCmd(what) {
+  if (what === 'zoom') openZoomSave();
+  else if (what === 'share') { shareOpen ? closeShare() : openShare(); }
+  else if (what === 'downloads') { modal === 'downloads' ? closeModal() : openDownloads(); }
+  else if (what === 'mosaic') { ov.open ? closeMosaic() : openMosaic(false); }
+  else if (what === 'settings') openSettings();
+  else if (what === 'allapps') openAll();
+  else if (what === 'newctx') {
+    openModal('newctx', `${modalHead('Novo contexto')}<form id="ncForm"><p class="hint">Um contexto junta as apps, os separadores e o Início de uma parte da tua vida (ex.: Observador, Podcasts, Pessoal).</p><label class="field"><span class="lab">Nome</span><input id="ncName" maxlength="30" placeholder="Ex.: Rádio" required></label><div class="row-btns"><button class="btn" type="submit">Criar e mudar para ele</button></div></form>`);
+    $('#ncForm').addEventListener('submit', async ev => { ev.preventDefault(); const id = await Z.invoke('space:add', $('#ncName').value); closeModal(); if (id) { await Z.invoke('ctx:seed'); Z.invoke('ctx:set', id); } });
+  }
+}
+
+/* ---------- «Todas as apps» ---------- */
+const TOOL_IDS = ['radar', 'zoom', 'orfeu', 'hermes', 'eco', 'futebol'];
+function openAll() {
+  if (ck) closeCmdk(); closeGroup();
+  allOpen = true; railKey = ''; renderRail(); renderAll();
+  coverShot = null; showCover(true);
+  Z.invoke('page:snapshot').then(img => { if (allOpen) { coverShot = img || ''; showCover(true); } });
+  setTimeout(() => { const i = $('#allQ'); if (i) { Z.invoke('ui:focusSelf').then(() => i.focus()); } }, 30);
+}
+function closeAll() { if (!allOpen) return; allOpen = false; $('#allPop').hidden = true; $('#allPop').innerHTML = ''; coverShot = null; showCover(false); railKey = ''; renderRail(); }
+function renderAll() {
+  const box = $('#allPop'); if (!allOpen) { box.hidden = true; return; }
+  const sp = ctxSpace(), pinned = new Set((sp && sp.apps) || []);
+  const q = fold(($('#allQ') || {}).value || '');
+  const apps = S.apps.filter(a => !a.hidden && (!q || fold(a.name).includes(q)));
+  const item = a => `<div class="al-i ${pinned.has(a.id) ? 'pinned' : ''}"><button type="button" class="app-btn" data-allopen="${esc(a.id)}" title="Abrir ${esc(a.name)}">${appIconInner(a)}</button><span class="lbl">${esc(a.name)}</span><button type="button" class="al-pin" data-allpin="${esc(a.id)}" title="${pinned.has(a.id) ? 'Tirar da lateral de ' : 'Pôr na lateral de '}${esc(sp ? sp.name : '')}">${pinned.has(a.id) ? '−' : '+'}</button></div>`;
+  const groups = [
+    ['Neste contexto · ' + (sp ? sp.name : ''), apps.filter(a => pinned.has(a.id))],
+    ['Outras apps', apps.filter(a => !pinned.has(a.id) && !TOOL_IDS.includes(a.id))],
+    ['Ferramentas do Zeus', apps.filter(a => !pinned.has(a.id) && TOOL_IDS.includes(a.id))]
+  ].filter(g => g[1].length);
+  const had = $('#allQ'), val = had ? had.value : '';
+  box.innerHTML = `<div class="al-panel"><label class="al-q">${ICON.search || ''}<input id="allQ" placeholder="Procurar uma app…" autocomplete="off" value="${esc(val)}"></label>${groups.map(g => `<div class="al-g">${esc(g[0])}</div><div class="al-grid">${g[1].map(item).join('')}</div>`).join('') || '<p class="hint">Nenhuma app com esse nome.</p>'}<div class="al-foot"><button type="button" class="linkbtn" data-alladd>+ Juntar um site ou app</button><span>O <b>+</b> põe a app na lateral deste contexto; o <b>−</b> tira-a.</span></div></div>`;
+  box.hidden = false; tick();
+  const i = $('#allQ'); if (had && document.activeElement !== i) { i.focus(); i.setSelectionRange(val.length, val.length); }
+}
+$('#allPop').addEventListener('input', e => { if (e.target.id === 'allQ') renderAll(); });
+$('#allPop').addEventListener('click', async e => {
+  const o = e.target.closest('[data-allopen]'), p = e.target.closest('[data-allpin]');
+  if (p) { e.stopPropagation(); const sp = ctxSpace(); await Z.invoke('ctx:pin', sp.id, p.dataset.allpin, !(sp.apps || []).includes(p.dataset.allpin)); return; }
+  if (o) { closeAll(); Z.invoke('app:open', o.dataset.allopen); return; }
+  if (e.target.closest('[data-alladd]')) { closeAll(); openAddApp(); return; }
+  if (!e.target.closest('.al-panel')) closeAll();
+});
+$('#allPop').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeAll(); Z.invoke('ui:focusPage'); } if (e.key === 'Enter') { const b = $('#allPop [data-allopen]'); if (b) b.click(); } });
+
+/* ---------- caixa de procurar (⌘L, ou clicar no título) ---------- */
+const ACTIONS = () => [
+  ...S.spaces.map((sp, i) => ({ t: 'Mudar para o contexto ' + sp.name, k: i < 9 ? '⌘' + (i + 1) : '', ic: `<i class="dot" style="background:${ctxColor(sp)}"></i>`, run: () => Z.invoke('ctx:set', sp.id), hide: sp.id === ctxId() })),
+  { t: 'Separador novo', k: '⌘T', ic: ICON.plus, run: () => Z.invoke('tab:new', {}) },
+  { t: 'Nova tarefa', ic: '✓', run: () => Z.invoke('app:open', 'tarefas') },
+  { t: 'Notas', ic: '¶', run: () => Z.invoke('app:open', 'notas') },
+  { t: S.focus ? 'Sair do Foco' : 'Foco — só a página', k: '⌘.', ic: '◎', run: () => Z.invoke('focus:set', !S.focus) },
+  { t: 'Ver todos os separadores', k: '⌘E', ic: ICON.grid, run: () => openMosaic(false) },
+  { t: 'Todas as apps', ic: ICON.grid, run: () => openAll() },
+  { t: 'Definições', k: '⌘,', ic: ICON.gear, run: () => openSettings() }
+].filter(a => !a.hide);
+const looksURL = q => /^(https?:\/\/)?[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(q) || /^localhost/.test(q);
+function openCmdk() {
+  if (ck) return;
+  if (allOpen) closeAll(); closeGroup(); if (ov.open) closeMosaic();
+  ck = { q: '', items: [], sel: 0, seq: 0, ext: null };
+  $('#cmdk').innerHTML = `<div class="ck-panel"><label class="ck-in">${ICON.search || ''}<input id="ckIn" placeholder="Procurar ou ir para… separadores, apps, notas, tarefas, sites" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></label><div class="ck-list" id="ckList"></div><div class="ck-foot">↑↓ escolher · Enter abrir · Esc fechar</div></div>`;
+  $('#cmdk').hidden = false;
+  coverShot = null; showCover(true);
+  Z.invoke('page:snapshot').then(img => { if (ck) { coverShot = img || ''; showCover(true); } });
+  Z.invoke('ui:focusSelf').then(() => { const i = $('#ckIn'); if (i) i.focus(); });
+  ckRun();
+}
+function closeCmdk(stay) {
+  if (!ck) return; ck = null;
+  $('#cmdk').hidden = true; $('#cmdk').innerHTML = '';
+  coverShot = null; showCover(false);
+  if (!stay) Z.invoke('ui:focusPage');
+}
+function ckRun() {
+  if (!ck) return;
+  const q = ck.q.trim(), f = fold(q), hit = x => !f || fold(x).includes(f);
+  const tabIc = t => t.favicon ? `<img src="${esc(t.favicon)}" alt="" onerror="this.style.visibility='hidden'">` : '·';
+  const spName = id => (S.spaces.find(x => x.id === id) || {}).name || '';
+  const it = [];
+  const tabs = (q ? S.tabs.filter(t => t.url !== NEWTAB && hit(t.title + ' ' + t.url)) : S.mru.map(id => S.tabs.find(t => t.id === id)).filter(t => t && t.url !== NEWTAB && t.id !== S.currentId)).slice(0, q ? 6 : 5);
+  tabs.forEach(t => it.push({ g: q ? 'Separadores' : 'Recentes', t: t.title, s: t.space !== ctxId() ? spName(t.space) : '', ic: tabIc(t), run: () => Z.invoke('tab:open', t.id) }));
+  if (q) S.apps.filter(a => !a.hidden && hit(a.name)).slice(0, 5).forEach(a => it.push({ g: 'Apps', t: a.name, ic: `<span class="ck-app">${appIconInner(a)}</span>`, run: () => Z.invoke('app:open', a.id) }));
+  if (ck.ext && ck.ext.q === q) {
+    ck.ext.notes.forEach(n => it.push({ g: 'Notas', t: n.title, s: n.folder, ic: '¶', run: () => Z.invoke('cmdk:openNote', n.id) }));
+    ck.ext.tasks.forEach(t => it.push({ g: 'Tarefas', t: t.title, s: t.due ? 'para ' + t.due.split('-').reverse().slice(0, 2).join('/') : '', ic: '✓', run: () => Z.invoke('cmdk:openTask', t.id) }));
+    ck.ext.hist.filter(h => !tabs.some(t => t.url === h.url)).slice(0, 4).forEach(h => it.push({ g: 'Sites', t: h.title || h.url, s: (h.url || '').replace(/^https?:\/\/(www\.)?/, '').slice(0, 60), ic: '↗', run: () => Z.invoke('navigate', h.url) }));
+  }
+  ACTIONS().filter(a => hit(a.t)).slice(0, q ? 4 : 8).forEach(a => it.push({ g: 'Ações', t: a.t, k: a.k, ic: a.ic, run: a.run }));
+  if (q) {
+    if (looksURL(q)) it.unshift({ g: 'Ir para', t: q, ic: '↗', run: () => Z.invoke('navigate', q) });
+    it.push({ g: 'Mais', t: 'Pesquisar na web: «' + q + '»', ic: ICON.search || '⌕', run: () => Z.invoke('navigate', q) });
+    it.push({ g: 'Mais', t: 'Perguntar ao Claude: «' + q + '»', ic: '✦', run: () => Z.invoke('claude:ask', q) });
+  }
+  ck.items = it; ck.sel = Math.min(ck.sel, Math.max(0, it.length - 1));
+  let last = '', h = '';
+  it.forEach((x, i) => { if (x.g !== last) { h += `<div class="ck-g">${esc(x.g)}</div>`; last = x.g; } h += `<button type="button" class="ck-r ${i === ck.sel ? 'on' : ''}" data-ck="${i}"><span class="ck-ic">${x.ic || ''}</span><span class="ck-t">${esc(x.t)}</span>${x.s ? `<span class="ck-s">${esc(x.s)}</span>` : ''}${x.k ? `<kbd>${esc(x.k)}</kbd>` : ''}</button>`; });
+  $('#ckList').innerHTML = h || '<p class="hint" style="padding:10px 12px">Nada encontrado.</p>';
+  const on = $('#ckList .ck-r.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  if (q.length >= 2 && (!ck.ext || ck.ext.q !== q)) {
+    const seq = ++ck.seq;
+    Z.invoke('cmdk:search', q).then(r => { if (ck && ck.seq === seq && ck.q.trim() === q) { ck.ext = Object.assign({ q }, r); ckRun(); } });
+  }
+}
+function ckGo(i) { if (!ck) return; const x = ck.items[i]; closeCmdk(true); if (x) x.run(); }
+$('#cmdk').addEventListener('input', e => { if (e.target.id === 'ckIn' && ck) { ck.q = e.target.value; ck.sel = 0; ckRun(); } });
+$('#cmdk').addEventListener('keydown', e => {
+  if (!ck) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeCmdk(); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = ck.items.length; if (!n) return; ck.sel = (ck.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; ckRun(); return; }
+  if (e.key === 'Enter') { e.preventDefault(); ckGo(ck.sel); }
+});
+$('#cmdk').addEventListener('mousemove', e => { const r = e.target.closest('[data-ck]'); if (ck && r && +r.dataset.ck !== ck.sel) { ck.sel = +r.dataset.ck; $('#ckList').querySelectorAll('.ck-r').forEach((b, i) => b.classList.toggle('on', i === ck.sel)); } });
+$('#cmdk').addEventListener('click', e => { const r = e.target.closest('[data-ck]'); if (r) { ckGo(+r.dataset.ck); return; } if (!e.target.closest('.ck-panel')) closeCmdk(); });
 })();

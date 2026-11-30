@@ -82,7 +82,8 @@ const DEFAULT_SETTINGS = {
   autoUpdate: true,
   autoPip: true,
   altMosaic: true,
-  switcher: true,             // ⌃Tab mostra as janelas recentes (sites e apps); desligado = separador seguinte do espaço            // manter Option (⌥) premido abre os separadores; desligável (conflito com o atalho do Olimpo)
+  switcher: true,
+  layout: 'classic',          // 'classic' (o de sempre) | 'simple' (contextos, lateral curta, caixa ⌘L, menu ⋯, Foco)             // ⌃Tab mostra as janelas recentes (sites e apps); desligado = separador seguinte do espaço            // manter Option (⌥) premido abre os separadores; desligável (conflito com o atalho do Olimpo)
   teams: [],                  // equipas seguidas no futebol em direto (Sofascore): [{ id, name }]
   goalAlerts: true,           // notificação do Mac quando há golo num desses jogos
   bigGames: true,             // também os jogos grandes das principais ligas europeias
@@ -589,6 +590,53 @@ async function capTok(tok, big) {
     return big ? 'data:image/jpeg;base64,' + img.resize({ width: 1200, quality: 'good' }).toJPEG(68).toString('base64') : '';
   } catch (e) { return ''; }
 }
+/* ------------------------------------------------------------------ */
+/* Layout simples: contextos (os espaços mandam no Zeus todo), Foco,    */
+/* menu ⋯ e a caixa de procurar (⌘L)                                     */
+/* ------------------------------------------------------------------ */
+let focusMode = false;
+function setFocus(on) { focusMode = !!on; applyLayout(); pushState(true); }
+// o contexto é o espaço do separador atual; mudar de contexto = ir para o separador mais recente desse espaço
+function ctxSet(id) {
+  const sp = S.spaces.find(x => x.id === id); if (!sp) return;
+  const t = cur();
+  if (t && t.space === id) { if (fullApp || openPanel) closeAppViews(); return; }
+  const last = S.mru.map(tabById).find(x => x && x.space === id) || S.tabs.find(x => x.space === id);
+  if (last) openTab(last.id); else { pickSpace = id; goHome(); }
+}
+// apps da lateral de cada contexto: na primeira vez, as apps de sites que já estavam à mão (até 5) + Tarefas e Notas
+function ctxSeed() {
+  let changed = false;
+  const base = S.apps.filter(a => !a.hidden && !a.internal && a.id !== 'apolo').slice(0, 4).map(a => a.id);
+  ['tarefas', 'notas'].forEach(id => { if (appById(id) && !base.includes(id)) base.unshift(id); });
+  S.spaces.forEach(sp => { if (!Array.isArray(sp.apps)) { sp.apps = base.slice(0, 6); changed = true; } });
+  if (changed) saveState();
+}
+function ctxPin(spaceId, appId, on) {
+  const sp = S.spaces.find(x => x.id === spaceId), a = appById(appId); if (!sp || !a) return false;
+  ctxSeed();
+  sp.apps = sp.apps.filter(x => x !== appId && appById(x));
+  if (on) sp.apps.push(appId);
+  saveState(); pushState(true); return true;
+}
+function moreMenu(x, y) {
+  const say = what => () => ui && ui.send('ui-command', { cmd: 'more', what });
+  const t = cur(), canPage = !fullApp && t && /^https?:/.test(t.url || '');
+  const m = Menu.buildFromTemplate([
+    { label: 'Guardar no Zoom', accelerator: 'CmdOrCtrl+D', enabled: !!canPage, click: say('zoom') },
+    { label: 'Partilhar…', accelerator: 'CmdOrCtrl+Shift+S', enabled: !!canPage, click: say('share') },
+    { label: 'Transferências', accelerator: 'CmdOrCtrl+Alt+L', click: say('downloads') },
+    { type: 'separator' },
+    { label: 'Ver todos os separadores', accelerator: 'CmdOrCtrl+E', click: say('mosaic') },
+    { label: S.claudeOpen ? 'Fechar o Claude' : 'Abrir o Claude', click: () => { S.claudeOpen = !S.claudeOpen; applyLayout(); pushState(true); } },
+    { label: 'Fechar este separador', accelerator: 'CmdOrCtrl+W', enabled: !!t && !fullApp, click: () => { if (S.currentId) closeTab(S.currentId); } },
+    { type: 'separator' },
+    { label: focusMode ? 'Sair do Foco' : 'Foco', accelerator: 'CmdOrCtrl+.', click: () => setFocus(!focusMode) },
+    { label: 'Voltar ao layout clássico', click: () => { S.settings = Object.assign({}, S.settings, { layout: 'classic' }); focusMode = false; saveState(); applyLayout(); pushState(true); } },
+    { label: 'Definições', accelerator: 'CmdOrCtrl+,', click: say('settings') }
+  ]);
+  m.popup({ window: win, x: Math.round(x), y: Math.round(y) });
+}
 function hostOfTab(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
 async function switcher(d) {
   if (S.settings.switcher === false) { cycle(d); return; }
@@ -640,7 +688,7 @@ function pushState(now) {
       apps: S.apps.map(a => Object.assign({}, a, { badge: badges[a.id] || 0, loaded: appViews.has(a.id), error: appErrors[a.id] || null })),
       notasStatus: notasApp && notasApp.status ? notasApp.status() : '',
       groups: S.groups || [],
-      openPanel, fullApp, fullAppURL: fullApp && wc ? wc.getURL() : '', claudeOpen: S.claudeOpen,
+      openPanel, fullApp, fullAppURL: fullApp && wc ? wc.getURL() : '', claudeOpen: S.claudeOpen, focus: focusMode,
       settings: S.settings,
       olimpoCor,
       topSites: topSites(),
@@ -782,7 +830,7 @@ function linkTarget(app, wc, url) {
 }
 let lastAltWC = null;  // página onde se carregou no Option pela última vez
 // separadores abertos a partir de uma app da barra vão para "Recentes" (como os da casinha); os outros ficam no espaço atual
-function spaceForOpener(kind) { if (kind === 'app') return recentSpace(); const t = cur(); return t ? t.space : S.spaces[0].id; }
+function spaceForOpener(kind) { if (kind === 'app' && S.settings.layout !== 'simple') return recentSpace(); /* no layout simples, o que se abre fica no contexto atual */ const t = cur(); return t ? t.space : S.spaces[0].id; }
 
 function contextMenu(wc, p, kind) {
   const inApp = kind === 'app';
@@ -1210,7 +1258,7 @@ function recentSpace() {
 function goHome() {
   const t = cur();
   const picked = takePick();
-  const space = picked || recentSpace();
+  const space = picked || (S.settings.layout === 'simple' && t ? t.space : recentSpace());
   if (!(t && t.url === NEWTAB && !fullApp && t.space === space)) {
     const blank = S.tabs.find(x => x.url === NEWTAB && x.space === space);
     if (blank) { toTop(blank); openTab(blank.id); } else newTab({ space });
@@ -1394,6 +1442,7 @@ function navAction(a) {
 }
 
 function jumpInSpace(n) {
+  if (S.settings.layout === 'simple') { const sp = S.spaces[n - 1]; if (sp) ctxSet(sp.id); return; }
   const t = cur(); if (!t) return;
   const list = S.tabs.filter(x => x.space === t.space);
   if (list[n - 1]) openTab(list[n - 1].id);
@@ -2358,7 +2407,7 @@ const mgSend = (ev, d) => { if (mgWC && !mgWC.isDestroyed()) mgWC.send('macgyver
 function placeMg() {
   if (!mgView || !win) return;
   const r = L.page;
-  const hide = !r || L.overlay || L.cover || fullscreenView || (mgApp && mgApp.hidden() && mgMode.mode === 'orb');
+  const hide = !r || L.overlay || L.cover || fullscreenView || focusMode || (mgApp && mgApp.hidden() && mgMode.mode === 'orb');
   if (hide) { if (mgView.getVisible()) mgView.setVisible(false); return; }
   let b;
   if (mgMode.mode === 'drag') b = { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };   // a arrastar: a vista ocupa a página toda
@@ -3307,6 +3356,31 @@ function setupIPC() {
     wc.findInPage(String(q).slice(0, 300), opts || {});
   });
   // a barra de procurar está na interface: o teclado tem de passar da página para a interface
+  handle('ctx:set', id => { ctxSet(String(id || '')); return true; });
+  handle('ctx:menu', (x, y) => {
+    const t = cur(), say = what => () => ui && ui.send('ui-command', { cmd: 'more', what });
+    Menu.buildFromTemplate([
+      ...S.spaces.map((sp, i) => ({ label: sp.name, type: 'radio', checked: !!t && t.space === sp.id, accelerator: i < 9 ? 'CmdOrCtrl+' + (i + 1) : undefined, click: () => ctxSet(sp.id) })),
+      { type: 'separator' },
+      { label: 'Novo contexto…', click: say('newctx') },
+      { label: 'Apps deste contexto…', click: say('allapps') }
+    ]).popup({ window: win, x: Math.round(+x || 0), y: Math.round(+y || 0) });
+  });
+  handle('ctx:pin', (sp, app, on) => ctxPin(String(sp || ''), String(app || ''), !!on));
+  handle('ctx:seed', () => { ctxSeed(); pushState(true); return true; });
+  handle('focus:set', on => { setFocus(on); return focusMode; });
+  handle('more:menu', (x, y) => moreMenu(+x || 0, +y || 0));
+  // caixa de procurar: notas e tarefas (o resto — separadores, apps, ações — a interface já tem)
+  handle('cmdk:search', async q => {
+    q = String(q || '').slice(0, 120).trim(); if (q.length < 2) return { notes: [], tasks: [], hist: [] };
+    let notes = [], tasks = [], hist = [];
+    try { const ids = notasApp && notasApp.notas ? notasApp.notas.search(q) || [] : []; notes = ids.slice(0, 5).map(id => notasApp.notas.info(id)).filter(Boolean).map(n => ({ id: n.id, title: n.title, folder: n.folder || '' })); } catch (e) { /* ok */ }
+    try { tasks = mgApp && mgApp.searchTasks ? mgApp.searchTasks(q, 5) : []; } catch (e) { /* ok */ }
+    try { hist = (suggest(q) || []).slice(0, 5); } catch (e) { /* ok */ }
+    return { notes, tasks, hist };
+  });
+  handle('cmdk:openNote', id => { const go = () => { if (notasWC && !notasWC.isDestroyed()) notasWC.send('notas:cmd', { cmd: 'open', id: String(id) }); }; showApp('notas'); setTimeout(go, notasWC && !notasWC.isLoading() ? 150 : 1500); });
+  handle('cmdk:openTask', id => { const go = () => { if (tarefasWC && !tarefasWC.isDestroyed()) tarefasWC.send('tarefas:cmd', { cmd: 'open', id: String(id) }); }; showApp('tarefas'); setTimeout(go, tarefasWC && !tarefasWC.isLoading() ? 150 : 1500); });
   handle('switcher:open', d => switcher(d === -1 ? -1 : 1));
   handle('switcher:done', tok => switcherDone(typeof tok === 'string' ? tok.slice(0, 80) : null));
   handle('ui:focusSelf', () => { try { ui.focus(); } catch (e) { /* ok */ } });
@@ -3501,6 +3575,7 @@ function buildMenu() {
         { role: 'pasteAndMatchStyle', label: 'Colar sem formatação' }, { role: 'selectAll', label: 'Selecionar tudo' },
         { type: 'separator' },
         { label: 'Procurar na página', accelerator: 'CmdOrCtrl+F', click: toUI('find') },
+        { label: 'Foco (só a página)', accelerator: 'CmdOrCtrl+.', click: () => setFocus(!focusMode) },
         { label: 'Procurar seguinte', accelerator: 'CmdOrCtrl+G', click: toUI('find-next') },
         { label: 'Procurar anterior', accelerator: 'CmdOrCtrl+Shift+G', click: toUI('find-prev') }
       ]
