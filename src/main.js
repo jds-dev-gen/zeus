@@ -81,6 +81,7 @@ const DEFAULT_SETTINGS = {
   claudeWidth: 420,
   autoUpdate: true,
   autoPip: true,
+  altMosaic: true,            // manter Option (⌥) premido abre os separadores; desligável (conflito com o atalho do Olimpo)
   teams: [],                  // equipas seguidas no futebol em direto (Sofascore): [{ id, name }]
   goalAlerts: true,           // notificação do Mac quando há golo num desses jogos
   bigGames: true,             // também os jogos grandes das principais ligas europeias
@@ -610,8 +611,9 @@ function wireWeb(wc, kind, ctx = {}) {
   // Option (Mac) / Alt (Windows): a interface decide se é o mosaico ou uma combinação de teclas
   wc.on('before-input-event', (e, input) => {
     if (mgKey(e, input)) return;
+    if (input.key === 'Alt' && S.settings.altMosaic === false) return;
     if (input.key === 'Alt') { lastAltWC = wc; ui && ui.send('alt', input.type === 'keyDown' ? 'down' : 'up'); return; }
-    if (input.type === 'keyDown' && input.alt) ui && ui.send('alt', 'chord');
+    if (input.type === 'keyDown' && input.alt && S.settings.altMosaic !== false) ui && ui.send('alt', 'chord');
     if (input.type === 'keyDown' && (input.meta || input.control) && !input.alt && /^[1-9]$/.test(input.key)) {
       e.preventDefault(); jumpInSpace(+input.key);
     }

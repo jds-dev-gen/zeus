@@ -1743,12 +1743,13 @@ function onBlur() {
   if (altTimer) { clearTimeout(altTimer); altTimer = null; }
   if (ov.open && ov.hold) { ov.hold = false; renderKeys(); $('#mfilter').focus(); }
 }
-Z.on('alt', ev => { if (ev === 'down') altDown(true); else if (ev === 'up') altUp(); else if (ev === 'chord') altChordFn(); else if (ev === 'blur') onBlur(); });
+Z.on('alt', ev => { if (S.settings && S.settings.altMosaic === false && ev !== 'blur') return; if (ev === 'down') altDown(true); else if (ev === 'up') altUp(); else if (ev === 'chord') altChordFn(); else if (ev === 'blur') onBlur(); });
 window.addEventListener('blur', onBlur);
 
 window.addEventListener('keydown', e => {
-  if (e.key === 'Alt') { if (!e.repeat) altDown(false); if (ov.open) e.preventDefault(); return; }
-  if (e.altKey && !ov.open) altChordFn();
+  const altOn = !(S.settings && S.settings.altMosaic === false);
+  if (e.key === 'Alt') { if (!altOn) return; if (!e.repeat) altDown(false); if (ov.open) e.preventDefault(); return; }
+  if (e.altKey && !ov.open && altOn) altChordFn();
   if (modal) { if (e.key === 'Escape') { e.preventDefault(); closeModal(); } return; }
   if (!ov.open) return;
   const f = $('#mfilter'); const empty = !f.value;
@@ -1778,7 +1779,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Backspace' && empty) { e.preventDefault(); if (ov.sel) { const id = ov.sel; selNeighbor(id); Z.invoke('tab:close', id); } return; }
   if (e.code === 'KeyL' && e.altKey && !e.metaKey) { e.preventDefault(); if (ov.sel) { const id = ov.sel; selNeighbor(id); Z.invoke('tab:later', id); toast('Guardado em “Mais tarde”'); } return; }
 });
-window.addEventListener('keyup', e => { if (e.key === 'Alt') { if (ov.open) e.preventDefault(); altUp(); } });
+window.addEventListener('keyup', e => { if (e.key === 'Alt' && !(S.settings && S.settings.altMosaic === false)) { if (ov.open) e.preventDefault(); altUp(); } });
 
 /* ------------------------------------------------------------------ */
 /* Janelas: definições, juntar app, editar app                          */
@@ -2136,8 +2137,9 @@ async function openSettings() {
       <div class="set-row"><span>Ou uma cor à tua escolha <small class="hint" style="margin:0">(para o tema ${curTheme() === 'light' ? 'claro' : 'escuro'})</small></span><label class="barcustom ${st.barColor === 'custom' ? 'on' : ''}"><span id="barSw" style="background:${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></span><span class="linkbtn">Escolher cor…</span><input type="color" id="barCustom" value="${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></label></div>
       <div class="set-row"><span>Com os títulos à direita</span>${segHTML('rightZoom', String(st.rightZoom !== false), [['true', 'Manter aspeto de computador'], ['false', 'Zoom normal']])}</div>
       <div class="set-row"><span>Vídeo ao mudar de separador</span>${segHTML('autoPip', String(st.autoPip !== false), [['true', 'Fica a flutuar'], ['false', 'Não']])}</div>
+      <div class="set-row"><span>Atalho ${esc(KEYNAME)} para os separadores</span>${segHTML('altMosaic', String(st.altMosaic !== false), [['true', 'Ligado'], ['false', 'Desligado']])}</div>
       <div class="set-row"><span>Ao abrir o Zeus</span>${segHTML('restoreTabs', String(st.restoreTabs !== false), [['true', 'Retomar separadores'], ['false', 'Página nova']])}</div>
-      <p class="hint">Mosaico: mantém ${esc(KEYNAME)} premido para ver os separadores e larga para abrir o escolhido. Um toque rápido deixa-o aberto. Também abre com ⌘E.</p>
+      <p class="hint">${st.altMosaic === false ? `O atalho ${esc(KEYNAME)} está desligado (útil se outro programa, como o Olimpo, usar a mesma tecla): os separadores abrem com ⌘E, com o botão Separadores ou com o planeta.` : `Mosaico: mantém ${esc(KEYNAME)} premido para ver os separadores e larga para abrir o escolhido. Um toque rápido deixa-o aberto. Também abre com ⌘E.`}</p>
     </div>
     <div class="set-sec"><h3>Pesquisa</h3>
       <div class="set-row"><span>Motor de pesquisa</span>${segHTML('search', st.search, [['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['startpage', 'Startpage'], ['brave', 'Brave']])}</div>
