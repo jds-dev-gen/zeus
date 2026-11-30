@@ -3447,6 +3447,8 @@ function setupIPC() {
     saveState(); pushState(true); ctxFavicons(); return true;
   });
   handle('ctx:skin', (k, cor) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].skin = cor ? String(cor).replace(/[^a-z]/g, '').slice(0, 20) : null; saveState(); pushState(true); return true; });
+  handle('ctx:order', (k, ids) => { ctxEnsure(); if (!CTX_KEYS.includes(k) || !Array.isArray(ids)) return false; const c = S.ctxs[k]; const set = new Set(c.apps); const nw = ids.map(String).filter(id => set.has(id)); c.apps.forEach(id => { if (!nw.includes(id)) nw.push(id); }); c.apps = nw; saveState(); pushState(true); return true; });
+  handle('url:copy', u => { const url = String(u || ''); if (!/^(https?|file|zeus):/i.test(url)) return ''; clipboard.writeText(url); return url; });
   handle('ctx:feed', (k, feed) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].feed = feed ? String(feed) : null; saveState(); pushState(true); return true; });
   handle('space:kind', (id, k) => { const sp = S.spaces.find(x => x.id === id); if (!sp || !CTX_KEYS.includes(k)) return false; sp.kind = k; saveState(); pushState(true); return true; });
   handle('ctx:pin', (sp, app, on) => ctxPin(String(sp || ''), String(app || ''), !!on));
