@@ -2819,27 +2819,69 @@ function fillSpaces() {
   const box = $('#ctxSpaces'); if (!box) return;
   const sps = S.spaces.filter(sp => spKindUI(sp) === ctxK());
   if (spcOpen && !sps.some(sp => sp.id === spcOpen)) spcOpen = null;
-  const curId = (curTab() || {}).space;
-  const data = sps.map(sp => [sp.id, sp.name, spTabs(sp.id).map(t => [t.id, t.title, t.url, t.favicon || ''])]);
-  const key = JSON.stringify([data, spcOpen, curId, (curTab() || {}).id]);
+  const openSet = new Set(S.tabs.filter(t => spKindUI(S.spaces.find(x => x.id === t.space)) === ctxK()).map(t => lkKey(t.url)));
+  const key = JSON.stringify([sps.map(sp => [sp.id, sp.name, sp.links || []]), [...openSet], spcOpen]);
   if ((key === spcKey && box.childElementCount) || spcEditing || spDrag) return; spcKey = key;
+  const ico = (l, cls) => l.favicon ? `<img src="${esc(l.favicon)}" alt="">` : `<span class="${cls}">${esc((l.title || hostOf(l.url) || '?').charAt(0).toUpperCase())}</span>`;
   box.innerHTML = sps.map(sp => {
-    const tabs = spTabs(sp.id), col = ctxColor(sp);
-    const favs = tabs.slice(0, 7).map(t => t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : `<span class="spc-l">${esc((t.title || hostOf(t.url) || '?').charAt(0).toUpperCase())}</span>`).join('') + (tabs.length > 7 ? `<span class="spc-more">+${tabs.length - 7}</span>` : '');
-    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}" draggable="true"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}" title="Abrir os sites · arrastar para mudar a ordem"><span class="spc-top"><b><i style="background:${col}"></i><span class="spc-nm">${esc(sp.name)}</span><span class="spc-ren" data-sprename="${esc(sp.id)}" role="button" title="Mudar o nome"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span></b><span>${tabs.length} ${tabs.length === 1 ? 'site' : 'sites'}${sp.id === curId ? ' · aqui' : ''}</span></span><span class="spc-favs">${favs || '<em>vazio</em>'}</span></button></div>`;
+    const links = sp.links || [], col = ctxColor(sp), nOpen = links.filter(l => openSet.has(lkKey(l.url))).length;
+    const favs = links.slice(0, 7).map(l => ico(l, 'spc-l')).join('') + (links.length > 7 ? `<span class="spc-more">+${links.length - 7}</span>` : '');
+    return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}" draggable="true"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}" title="Ver os links · arrastar para mudar a ordem"><span class="spc-top"><b><i style="background:${col}"></i><span class="spc-nm">${esc(sp.name)}</span><span class="spc-ren" data-sprename="${esc(sp.id)}" role="button" title="Mudar o nome"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span></b><span>${links.length} ${links.length === 1 ? 'link' : 'links'}${nOpen ? ` · ${nOpen} ${nOpen === 1 ? 'aberto' : 'abertos'}` : ''}</span></span><span class="spc-favs">${favs || '<em>sem links</em>'}</span></button></div>`;
   }).join('') + `<div class="spc-w"><button type="button" class="spc-c add" data-spadd><span class="spc-top"><b>+ Espaço novo</b></span><span class="spc-favs"><em>em ${esc(CTX_INFO[ctxK()].name)}</em></span></button></div>`;
-  // o menu do espaço aberto: um quadrado por site, numa caixa opaca por baixo do retângulo, à largura da grelha
+  // o menu do espaço aberto: um quadrado por link (abre-o; se já está aberto, vai para ele)
   const osp = spcOpen && sps.find(x => x.id === spcOpen);
   if (osp) {
-    const tabs = spTabs(osp.id), cid = (curTab() || {}).id;
+    const links = osp.links || [];
     const pop = document.createElement('div');
     pop.className = 'spc-pop'; pop.setAttribute('role', 'menu');
-    pop.innerHTML = `<div class="spc-ph"><b><i style="background:${ctxColor(osp)}"></i>${esc(osp.name)}</b><span>${tabs.length} ${tabs.length === 1 ? 'site' : 'sites'}</span></div><div class="spc-tiles">${tabs.map(t => `<button type="button" class="spc-tile ${t.id === cid ? 'on' : ''}" data-tabopen="${t.id}" title="${esc(t.title || '')}\n${esc(t.url)}"><span class="spc-ti">${t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : esc((t.title || hostOf(t.url) || '?').charAt(0).toUpperCase())}</span><b>${esc(t.title || hostOf(t.url))}</b><small>${esc(hostOf(t.url))}</small></button>`).join('')}<button type="button" class="spc-tile add" data-spnew="${esc(osp.id)}" title="Separador novo neste espaço"><span class="spc-ti">+</span><b>Separador novo</b><small>neste espaço</small></button></div>`;
+    pop.innerHTML = `<div class="spc-ph"><b><i style="background:${ctxColor(osp)}"></i>${esc(osp.name)}</b><span>${links.length} ${links.length === 1 ? 'link' : 'links'} · carrega para abrir</span>${links.length ? `<button type="button" class="linkbtn" data-lkall="${esc(osp.id)}" style="margin-left:auto">Abrir todos</button>` : ''}</div><div class="spc-tiles">${links.map((l, i) => { const on = openSet.has(lkKey(l.url)); return `<div class="spc-tw" draggable="true" data-lki="${i}"><button type="button" class="spc-tile ${on ? 'on' : ''}" data-lkopen="${i}" title="${esc(l.title)}\n${esc(l.url)}"><span class="spc-ti">${ico(l, '')}</span><b>${esc(l.title)}</b><small>${on ? '<i class="spc-dot"></i>aberto' : esc(hostOf(l.url))}</small></button><button type="button" class="spc-x" data-lkdel="${i}" title="Tirar do espaço">×</button></div>`; }).join('')}<button type="button" class="spc-tile add" data-lkadd="${esc(osp.id)}" title="Juntar um link a este espaço"><span class="spc-ti">+</span><b>Juntar link</b><small>nome e endereço</small></button></div>`;
     box.appendChild(pop);
     const w = box.querySelector(`[data-spw="${CSS.escape(osp.id)}"]`);
     if (w) pop.style.top = (w.offsetTop + w.offsetHeight + 8) + 'px';
   }
 }
+const lkKey = u => String(u || '').replace(/#.*$/, '').replace(/\/$/, '');
+const spLinks = id => ((S.spaces.find(x => x.id === id) || {}).links || []).slice();
+function openLinkAdd(spId) {
+  const sp = S.spaces.find(x => x.id === spId); if (!sp) return;
+  const have = new Set((sp.links || []).map(l => lkKey(l.url)));
+  const ids = new Set(rtSpaces().map(x => x.id));
+  const sugg = S.tabs.filter(t => ids.has(t.space) && /^https?:/.test(t.url || '') && !have.has(lkKey(t.url))).slice(0, 12);
+  openModal('lkadd', `${modalHead('Juntar link — ' + esc(sp.name))}<form id="lkForm"><label class="field"><span class="lab">Nome</span><input class="inp" id="lkName" maxlength="80" placeholder="Ex.: Grelha da manhã"></label><label class="field"><span class="lab">Endereço</span><input class="inp" id="lkUrl" placeholder="Ex.: observador.pt/programas" required spellcheck="false"></label>${sugg.length ? `<p class="hint" style="margin-top:12px">Ou junta um dos separadores abertos:</p><div class="lk-sugg">${sugg.map(t => `<button type="button" class="chip" data-lksug="${t.id}" title="${esc(t.url)}">${t.favicon ? `<img src="${esc(t.favicon)}" alt="">` : ''}${esc(t.title || hostOf(t.url))}</button>`).join('')}</div>` : ''}<div class="row-btns"><button class="btn" type="submit">Juntar</button></div></form>`);
+  setTimeout(() => { const n = $('#lkName'); if (n) n.focus(); }, 30);
+  const add = async l => { await Z.invoke('space:links', spId, [...spLinks(spId), l]); };
+  $('#lkForm').addEventListener('submit', async ev => {
+    ev.preventDefault(); const url = $('#lkUrl').value.trim(); if (!url) return;
+    await add({ title: $('#lkName').value.trim(), url }); closeModal();
+  });
+  $('#lkForm').addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-lksug]'); if (!b) return;
+    const t = S.tabs.find(x => x.id === +b.dataset.lksug); if (!t) return;
+    await add({ title: t.title, url: t.url, favicon: t.favicon }); b.remove(); toast('Juntado a ' + sp.name);
+  });
+}
+$('#pageSlot').addEventListener('click', e => {
+  if (!$('#ctxSpaces')) return;
+  const sid = spcOpen;
+  const o = e.target.closest('[data-lkopen]');
+  if (o && sid) { e.stopPropagation(); const l = spLinks(sid)[+o.dataset.lkopen]; if (l) { spcOpen = null; Z.invoke('link:open', l.url, sid); } return; }
+  const d = e.target.closest('[data-lkdel]');
+  if (d && sid) { e.stopPropagation(); const ls = spLinks(sid); ls.splice(+d.dataset.lkdel, 1); Z.invoke('space:links', sid, ls); return; }
+  const a = e.target.closest('[data-lkadd]');
+  if (a) { e.stopPropagation(); openLinkAdd(a.dataset.lkadd); return; }
+  const all = e.target.closest('[data-lkall]');
+  if (all) { e.stopPropagation(); const ls = spLinks(all.dataset.lkall); spcOpen = null; ls.forEach(l => Z.invoke('link:open', l.url, all.dataset.lkall)); return; }
+}, true);
+// arrastar para mudar a ordem dos links dentro do menu do espaço
+let lkDrag = -1;
+$('#pageSlot').addEventListener('dragstart', e => { const t = e.target.closest && e.target.closest('.spc-pop [data-lki]'); if (!t) return; e.stopPropagation(); lkDrag = +t.dataset.lki; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'lk'); }, true);
+$('#pageSlot').addEventListener('dragover', e => { if (lkDrag >= 0 && e.target.closest('.spc-pop [data-lki]')) { e.preventDefault(); e.stopPropagation(); } }, true);
+$('#pageSlot').addEventListener('drop', e => {
+  if (lkDrag < 0) return; const t = e.target.closest('.spc-pop [data-lki]'); e.preventDefault(); e.stopPropagation();
+  const from = lkDrag; lkDrag = -1; if (!t || !spcOpen) return;
+  const ls = spLinks(spcOpen); const [m] = ls.splice(from, 1); ls.splice(+t.dataset.lki, 0, m); Z.invoke('space:links', spcOpen, ls);
+}, true);
+$('#pageSlot').addEventListener('dragend', () => { lkDrag = -1; }, true);
 $('#pageSlot').addEventListener('click', e => {
   if (!$('#ctxSpaces')) return;
   const o = e.target.closest('[data-spopen]');

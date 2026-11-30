@@ -628,14 +628,34 @@ function ctxEnsure() {
       ch = true;
     }
   });
+  // layout simples: cada espaço guarda links (sites à mão). Da primeira vez, ficam os sites que lá estão abertos.
+  S.spaces.forEach(sp => {
+    if (Array.isArray(sp.links)) return;
+    const seen = new Set();
+    sp.links = S.tabs.filter(t => t.space === sp.id && /^https?:/.test(t.url || '')).filter(t => { const u = t.url.split('#')[0]; if (seen.has(u)) return false; seen.add(u); return true; })
+      .slice(0, 40).map(t => ({ title: String(t.title || hostOfTab(t.url)).slice(0, 80), url: t.url, favicon: /^data:/.test(t.favicon || '') ? t.favicon : '' }));
+    ch = true;
+  });
   if (ch) { saveState(); ctxFavicons(); }
+}
+const linkKey = u => String(u || '').replace(/#.*$/, '').replace(/\/$/, '');
+// abrir um link de um espaço: se já está aberto, vai para esse separador; senão abre-o nesse espaço
+function linkOpen(url, spaceId) {
+  url = toURL(String(url || '')); if (!/^https?:/.test(url)) return false;
+  const t = S.tabs.find(x => linkKey(x.url) === linkKey(url) && kindOfSpace(x.space) === kindOfSpace(spaceId));
+  if (fullApp || openPanel) closeAppViews();
+  if (t) openTab(t.id); else newTab({ url, space: S.spaces.some(x => x.id === spaceId) ? spaceId : undefined });
+  return true;
 }
 // ícones das páginas principais (vão buscar-se uma vez, em segundo plano)
 let ctxFavBusy = false;
 async function ctxFavicons() {
   if (ctxFavBusy || !S.ctxs) return; ctxFavBusy = true;
   try {
-    for (const k of CTX_KEYS) for (const p of (S.ctxs[k] && S.ctxs[k].pages) || []) {
+    const all = [];
+    CTX_KEYS.forEach(k => all.push(...((S.ctxs[k] && S.ctxs[k].pages) || [])));
+    S.spaces.forEach(sp => all.push(...(sp.links || [])));
+    for (const p of all) {
       if (p.favicon || p.favTried) continue;
       p.favTried = true;
       try { const f = await siteFavicon(p.url); if (f) p.favicon = f; } catch (e) { /* fica a letra */ }
@@ -3456,6 +3476,13 @@ function setupIPC() {
     ids.forEach(id => { try { closeTab(id); } catch (e) { /* já fechado */ } });
     ctxHome(k); return ids.length;
   });
+  handle('space:links', (id, links) => {
+    const sp = S.spaces.find(x => x.id === id); if (!sp || !Array.isArray(links)) return false;
+    const old = sp.links || [];
+    sp.links = links.slice(0, 60).map(l => { const url = toURL(String(l.url || '')); const was = old.find(o => o.url === url); return { title: String(l.title || '').trim().slice(0, 80) || hostOfTab(url), url, favicon: (was && was.favicon) || (/^data:/.test(l.favicon || '') ? l.favicon : '') }; }).filter(l => /^https?:/.test(l.url));
+    saveState(); pushState(true); ctxFavicons(); return true;
+  });
+  handle('link:open', (url, spaceId) => linkOpen(url, spaceId));
   handle('ctx:feed', (k, feed) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].feed = feed ? String(feed) : null; saveState(); pushState(true); return true; });
   handle('space:kind', (id, k) => { const sp = S.spaces.find(x => x.id === id); if (!sp || !CTX_KEYS.includes(k)) return false; sp.kind = k; saveState(); pushState(true); return true; });
   handle('ctx:pin', (sp, app, on) => ctxPin(String(sp || ''), String(app || ''), !!on));

@@ -827,3 +827,17 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 .spc-w.dragging { opacity: .35; }
 .spc-w.drop-l::before, .spc-w.drop-r::after { content: ''; position: absolute; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--cc); }
 .spc-w.drop-l::before { left: -8px; } .spc-w.drop-r::after { right: -8px; }
+/* links dos espaços (layout simples) */
+.spc-tw { position: relative; display: flex; }
+.spc-tw .spc-tile { width: 100%; }
+.spc-tw[draggable="true"] { cursor: grab; }
+.spc-x { all: unset; cursor: pointer; position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; line-height: 1; color: var(--muted); background: var(--surface); opacity: 0; transition: opacity .12s; }
+.spc-tw:hover .spc-x { opacity: 1; }
+.spc-x:hover { color: #fff; background: #d9443a; }
+.spc-tile small { display: flex; align-items: center; gap: 5px; }
+.spc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cc); display: inline-block; }
+.spc-tile.on small { color: var(--soft); }
+.spc-ph .linkbtn { font-size: 12px; }
+.lk-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; max-height: 160px; overflow: auto; }
+.lk-sugg .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-sugg .chip img { width: 14px; height: 14px; flex: none; }
