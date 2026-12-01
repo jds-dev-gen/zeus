@@ -218,7 +218,7 @@ function renderList() {
   const tasks = S.tasks.filter(matches).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.time || '99').localeCompare(b.time || '99') || ({ alta: 0, media: 1, baixa: 2 }[a.prio] ?? 3) - ({ alta: 0, media: 1, baixa: 2 }[b.prio] ?? 3));
   const groups = [
     ['Atrasadas', tasks.filter(t => t.due && t.due < S.today), 'late'],
-    ['Hoje', tasks.filter(t => t.due === S.today)],
+    ['Hoje', tasks.filter(t => t.due === S.today), 'today'],
     ['Amanhã', tasks.filter(t => t.due === S.tomorrow)],
     ['Próximos 7 dias', tasks.filter(t => t.due > S.tomorrow && t.due <= wk)],
     ['Mais tarde', tasks.filter(t => t.due > wk)],
@@ -232,7 +232,15 @@ function renderList() {
       <div class="rm">${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : t.origin === 'google' ? '<span>Google Tasks</span>' : ''}${t.prio ? `<span class="pr ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}${t.due ? `<span>${esc(t.due < S.today ? 'era para ' + shortDate(t.due) : dueLabel(t))}</span>` : ''}</div></div>`;
   };
   let h = '<div class="list">';
-  for (const [name, tt, cls] of groups) if (tt.length) h += `<div class="sec ${cls || ''}"><span>${name}</span><span>${tt.length}</span></div>${tt.map(row).join('')}`;
+  const longToday = (() => { try { return new Date(S.today + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { return ''; } })();
+  for (const [name, tt, cls] of groups) {
+    if (cls === 'today') {
+      // o bloco de hoje: destacado, e aparece mesmo vazio
+      h += `<section class="grp today"><div class="today-h"><div><b>Hoje</b><span>${esc(longToday)}</span></div><em>${tt.length ? tt.length + (tt.length === 1 ? ' tarefa' : ' tarefas') : ''}</em></div>${tt.length ? tt.map(row).join('') : '<p class="today-empty">Nada marcado para hoje.</p>'}</section>`;
+      continue;
+    }
+    if (tt.length) h += `<section class="grp ${cls || ''}"><div class="sec ${cls || ''}"><span>${name}</span><span>${tt.length}</span></div>${tt.map(row).join('')}</section>`;
+  }
   if (!tasks.length && !(showDone && S.done.length)) h += '<div class="welcome"><p>Não há tarefas por fazer.</p></div>';
   $('#stage').innerHTML = h + '</div>';
 }
