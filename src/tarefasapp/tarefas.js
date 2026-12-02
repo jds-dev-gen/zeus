@@ -740,7 +740,14 @@ function wireNet() {
   });
   svg.addEventListener('pointermove', e => {
     if (NET.link) { const p = netPt(e); NET.link.x = p.x; NET.link.y = p.y; netGhost(); return; }
-    if (NET.drag) { const n = NET.drag, p = netPt(e); if (Math.hypot(e.clientX - n.sx, e.clientY - n.sy) > 3) n.moved = true; n.x = p.x - n.dx; n.y = p.y - n.dy; return; }
+    if (NET.drag) {
+      const n = NET.drag, p = netPt(e); if (Math.hypot(e.clientX - n.sx, e.clientY - n.sy) > 3) n.moved = true;
+      const nx = p.x - n.dx, ny = p.y - n.dy, ddx = nx - n.x, ddy = ny - n.y;
+      n.x = nx; n.y = ny;
+      // as tarefas fixadas (arrastadas antes, ou criadas com Shift) vão com o tema, à mesma distância
+      if (n.kind === 'area') NET.links.forEach(([s, t]) => { if (s === n && t.pin) { t.x += ddx; t.y += ddy; t.movedWith = true; } });
+      return;
+    }
     if (NET.pan) { NET.pan.moved = NET.pan.moved || Math.hypot(e.clientX - NET.pan.x, e.clientY - NET.pan.y) > 3; NET.tx = NET.pan.tx + e.clientX - NET.pan.x; NET.ty = NET.pan.ty + e.clientY - NET.pan.y; netDraw(false); return; }
     const g = e.target.closest('[data-n]'), h = g ? NET.nodes.get(g.dataset.n) : null;
     if (h !== NET.hover) { NET.hover = h; netDraw(false); }
@@ -754,7 +761,7 @@ function wireNet() {
     }
     if (NET.drag) {
       const n = NET.drag; NET.drag = null;
-      if (n.moved) { n.pin = true; saveNetPos(); NET.alpha = Math.max(NET.alpha, 0.4); }
+      if (n.moved) { n.pin = true; NET.nodes.forEach(m => { delete m.movedWith; }); saveNetPos(); NET.alpha = Math.max(NET.alpha, 0.4); }
       else if (n.kind === 'task') openDrawer(n.task.id);
       else { NET.focus = NET.focus === n ? null : n; netDraw(false); }
     } else if (NET.pan) { if (!NET.pan.moved && NET.focus) { NET.focus = null; netDraw(false); } NET.pan = null; }
