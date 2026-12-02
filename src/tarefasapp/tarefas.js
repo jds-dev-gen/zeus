@@ -77,7 +77,7 @@ function cardHTML(t) {
   if (t.link) bits.push(t.link.kind === 'email' ? `<button class="chip lk" type="button" data-openlink title="Abrir o email">✉ email</button>` : `<button class="chip lk" type="button" data-openlink title="${esc(t.link.url)}">🔗 abrir</button>`);
   if (t.origin === 'google') bits.push('<span class="chip g" title="Do Google Tasks — arrasta para um tema para a arrumar aqui">Google</span>');
   if (t.due) bits.push(`<span class="chip ${t.overdue && !t.done ? 'late' : ''}" title="${t.overdue ? 'Atrasada' : 'Data'}">${t.overdue && !t.done ? 'atrasada · ' : ''}${esc(dueLabel(t))}</span>`);
-  return `<div class="card ${a ? '' : 'nocolor'} ${t.done ? 'done' : ''}" data-id="${esc(t.id)}" ${color ? `style="background:${color}"` : ''}>
+  return `<div class="card ${a ? '' : 'nocolor'} ${t.done ? 'done' : ''} ${t.prio ? 'p-' + t.prio : ''}" data-id="${esc(t.id)}" ${color ? `style="--cc:${color}"` : ''}>
     <button class="ck" type="button" data-ck title="${t.done ? 'Voltar a pôr por fazer' : 'Feita'}" aria-label="Feita"></button>
     <div class="tt">${esc(t.title)}</div>
     ${bits.length ? `<div class="mt">${bits.join('')}</div>` : ''}
@@ -85,7 +85,9 @@ function cardHTML(t) {
   </div>`;
 }
 function colTasks(areaId) {
-  const open = S.tasks.filter(t => (t.area || '') === areaId && matches(t)).sort((a, b) => (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0));
+  // a prioridade manda: alta em cima, depois média, baixa e sem prioridade; dentro de cada uma, a ordem que se arrastou
+  const pr = t => ({ alta: 0, media: 1, baixa: 2 }[t.prio] ?? 3);
+  const open = S.tasks.filter(t => (t.area || '') === areaId && matches(t)).sort((a, b) => pr(a) - pr(b) || (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0));
   const done = showDone ? S.done.filter(t => (t.area || '') === areaId && matches(t)) : [];
   return open.concat(done);
 }
@@ -95,7 +97,7 @@ function renderBoard() {
   let h = `<div class="board" id="board" data-n="${cols.length + 1}">`;
   for (const c of cols) {
     const tt = colTasks(c.id), n = tt.filter(t => !t.done).length;
-    h += `<section class="col" data-area="${esc(c.id)}">
+    h += `<section class="col" data-area="${esc(c.id)}" style="--cdc:${c.color ? `var(--c-${c.color})` : 'var(--line2)'}">
       <div class="ch"><span class="cd" style="background:${c.color ? `var(--c-${c.color})` : 'var(--line2)'}"></span><h2 title="${esc(c.name)}">${esc(c.name)}</h2><span class="n">${n}</span>${c.id ? `<button class="more" type="button" data-amenu="${esc(c.id)}" title="Opções do tema" aria-label="Opções do tema">⋯</button>` : ''}</div>
       <div class="cards">${tt.map(cardHTML).join('') || `<div class="empty-col">${$('#q').value ? 'Nada com essas palavras.' : 'Sem tarefas.'}</div>`}</div>
       <label class="add"><span>+</span><input data-addin="${esc(c.id)}" placeholder="Tarefa neste tema" maxlength="300"><select class="adue" data-adue title="Data da tarefa" aria-label="Data da tarefa"><option value="">Sem data</option><option value="today">Hoje</option><option value="tomorrow">Amanhã</option><option value="pick">Outro dia…</option></select><input class="apick" type="date" data-apick hidden></label>
