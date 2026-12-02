@@ -87,7 +87,8 @@ class ApoloSync {
     } catch (e) { return { ok: false, error: netMsg(e) }; }
   }
   disconnect() {
-    this.cfg = {}; this.tok = null; this.store(); clearInterval(this.timer); this.timer = null;
+    // fica a memória de que a 1.ª sincronização desta conta já foi feita (voltar a ligar não volta a limpar o Apolo)
+    this.cfg = { firstDone: this.cfg.firstDone || [] }; this.tok = null; this.store(); clearInterval(this.timer); this.timer = null;
     // as ligações ficam nas tarefas (se voltar a ligar à mesma conta, não se duplica nada)
     this.emit({ on: false, email: '', error: '', last: 0 });
     return { ok: true };
@@ -145,6 +146,22 @@ class ApoloSync {
     let n = 0, zChanged = false;
     const tasks = B.tasks();
     const linked = new Set();
+    // primeira sincronização: o Zeus manda. As tarefas por concluir que já estavam no Apolo saem do Diário
+    // (guardadas numa cópia no Supabase, coll 'zeus', para se poderem recuperar); as que têm o mesmo texto
+    // que uma do Zeus ficam ligadas a ela (sem duplicar) e passam a ter a data e o tema do Zeus.
+    const first = !(this.cfg.firstDone || []).includes(this.cfg.email || '');
+    let backup = null;
+    if (first) {
+      backup = [];
+      const byText = new Map();
+      for (const t of tasks) if (!t.done && !t.ap) byText.set(fold(t.title), t);
+      for (const [id, a] of A) {
+        if (a.t.done || id.startsWith('kz')) continue;
+        const z = byText.get(fold(a.t.text));
+        if (z) { byText.delete(fold(a.t.text)); z.ap = { id, s: { title: null, done: null, due: null, area: null }, a: aState(a) }; continue; }
+        backup.push({ day: a.day, task: a.t }); op(a.day, { op: 'del', id }); A.delete(id); n++;
+      }
+    }
 
     for (const t of tasks) {
       if (!t.ap || !t.ap.id) continue;
@@ -194,6 +211,7 @@ class ApoloSync {
     // tarefas do Apolo por concluir que o Zeus ainda não tem → Zeus
     const gone = new Set(B.tombs());
     for (const [id, a] of A) {
+      if (first) break;
       if (linked.has(id) || a.t.done || gone.has(id) || !String(a.t.text || '').trim()) continue;
       const due = a.day > today ? a.day : today;
       const z = B.addLocal({ title: String(a.t.text).slice(0, 300), due, area: areaFromTags(a.t.tags), source: 'Apolo' });
@@ -203,7 +221,8 @@ class ApoloSync {
     // apagadas no Zeus → apagar no Apolo
     for (const id of gone) { const a = A.get(id); if (a) { op(a.day, { op: 'del', id }); n++; } }
 
-    // escrever: etiquetas primeiro, depois cada dia por cima da versão mais recente
+    // escrever: cópia de segurança (1.ª vez), etiquetas, e depois cada dia por cima da versão mais recente
+    if (backup && backup.length) await this.putDoc('zeus', 'apolo-antes-' + new Date().toISOString().slice(0, 19), { at: Date.now(), tasks: backup });
     if (newTags.length) {
       const m = (await this.getDoc('ws', 'meta')) || {};
       m.tags = Array.isArray(m.tags) ? m.tags : [];
@@ -221,6 +240,7 @@ class ApoloSync {
       await this.putDoc('journal', day, d);
     }
     B.clearTombs([...gone]);
+    if (first) { this.cfg.firstDone = [...(this.cfg.firstDone || []), this.cfg.email || '']; this.store(); }
     if (zChanged || n) { B.save(); }
     if (zChanged) B.changed();
     return n;
