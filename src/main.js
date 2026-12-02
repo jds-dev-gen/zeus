@@ -2784,7 +2784,8 @@ function mgScriptUpdate() {
 let apoloSync = null;
 function setupApolo() {
   if (apoloSync || !mgApp || !mgApp.apoloBridge) return;
-  apoloSync = new ApoloSync({ dir: app.getPath('userData'), safeStorage, bridge: mgApp.apoloBridge, onStatus: st => { if (ui && !ui.isDestroyed()) ui.send('apolo', st); } });
+  apoloSync = new ApoloSync({ dir: app.getPath('userData'), safeStorage, bridge: mgApp.apoloBridge,
+    notes: { get: () => (notasApp && notasApp.sync ? notasApp.sync.get() : null), apply: d => (notasApp && notasApp.sync ? notasApp.sync.apply(d) : null), merge: mergeNotas }, onStatus: st => { if (ui && !ui.isDestroyed()) ui.send('apolo', st); } });
   apoloSync.start();
 }
 function setupMg() {
@@ -3396,7 +3397,7 @@ function setupIPC() {
       return v;
     },
     onStatus: () => pushState(true),
-    onNotasChange: () => { if (sync) sync.touch(); }
+    onNotasChange: () => { if (sync) sync.touch(); if (apoloSync) apoloSync.kick(); }
   });
   orfeuApp = setupOrfeu({
     app, ipcMain, dialog, shell,

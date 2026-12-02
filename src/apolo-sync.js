@@ -111,6 +111,32 @@ class ApoloSync {
 
   /* ---------- a sincronização ---------- */
   async sync() {
+    const n = await this.syncTasks();
+    const m = await this.syncNotes().catch(e => { this.notesErr = e; return 0; });
+    if (this.notesErr) { const e = this.notesErr; this.notesErr = null; throw e; }
+    return n + m;
+  }
+  /* Notas: o mesmo documento das Notas do tablet (notas-core.js) em coll 'zeus', id 'notas' — no Apolo,
+     a secção «Notas» lê e escreve aí. Junta-se nota a nota (ganha a mais recente; apagadas vão para o Lixo do Zeus). */
+  async syncNotes() {
+    const N = this.o.notes; if (!N) return 0;
+    const local = await N.get(); if (!local) return 0;
+    const lh = JSON.stringify(local);
+    const head = await this.rest('GET', '?select=updated_at&coll=eq.zeus&id=eq.notas');
+    const rAt = head[0] ? head[0].updated_at : '';
+    if (lh === this.notesLocal && rAt === this.notesRemoteAt) return 0;   // nada mudou dos dois lados
+    const remote = rAt ? await this.getDoc('zeus', 'notas') : null;
+    const merged = N.merge(local, remote || {});
+    const mh = JSON.stringify(merged);
+    let n = 0;
+    if (!remote || mh !== JSON.stringify(N.merge(remote, {}))) { await this.putDoc('zeus', 'notas', merged); n++; }
+    if (mh !== JSON.stringify(N.merge(local, {}))) { await N.apply(merged); n++; }
+    const now = await this.rest('GET', '?select=updated_at&coll=eq.zeus&id=eq.notas');
+    this.notesRemoteAt = now[0] ? now[0].updated_at : '';
+    this.notesLocal = JSON.stringify(await N.get() || merged);
+    return n;
+  }
+  async syncTasks() {
     const B = this.o.bridge;
     const rows = await this.rest('GET', '?select=id,data&coll=eq.journal');
     const meta = (await this.getDoc('ws', 'meta')) || {};
