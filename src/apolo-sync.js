@@ -20,6 +20,7 @@ const path = require('path');
 
 const SUPA = { url: 'https://lcwqykcsdwlegaknhzvl.supabase.co', key: 'sb_publishable_2UMD-Gb5-apuEJPmDmWpyw_Ms45Op-h' };   // valores públicos do Apolo (site/config.js)
 
+const PRI = ['alta', 'media', 'baixa'];
 class ApoloSync {
   /* opts: { dir, safeStorage, bridge: { tasks(), areas(), addArea(name), save(), changed(), removeLocal(id) }, onStatus(st) } */
   constructor(o) {
@@ -167,8 +168,9 @@ class ApoloSync {
     const areaName = id => ((B.areas().find(a => a.id === id) || {}).name || '');
     const areaFromTags = tg => { for (const id of tg || []) { const n = tagName(id); const a = n && B.areas().find(x => fold(x.name) === fold(n)); if (a) return a.id; } return ''; };
     const dayFor = due => (due && due >= today ? due : today);
-    const zState = t => ({ title: t.title, done: !!t.done, due: t.due || '', area: t.area || '' });
-    const aState = (a) => ({ text: String(a.t.text || ''), done: !!a.t.done, day: a.day, tags: (a.t.tags || []).join(',') });
+    const zState = t => ({ title: t.title, done: !!t.done, due: t.due || '', area: t.area || '', prio: t.prio || '' });
+    const aState = (a) => ({ text: String(a.t.text || ''), done: !!a.t.done, day: a.day, tags: (a.t.tags || []).join(','), pri: PRI.includes(a.t.pri) ? a.t.pri : '' });
+    const PRI_OK = v => (PRI.includes(v) ? v : '');
     let n = 0, zChanged = false;
     const tasks = B.tasks();
     const linked = new Set();
@@ -207,6 +209,10 @@ class ApoloSync {
       // tema ↔ etiquetas
       if (as.tags !== a0.tags) { const na = areaFromTags(a.t.tags); if (na !== (t.area || '') && (na || !(a.t.tags || []).length)) { t.area = na; zChanged = true; } }
       else if (zs.area !== s0.area) { const keep = (a.t.tags || []).filter(id => !B.areas().some(x => fold(x.name) === fold(tagName(id)))); const tg = zs.area ? tagFor(areaName(zs.area)) : null; p.tags = tg ? [tg, ...keep] : keep; }
+      // prioridade (alta/media/baixa): nas ligações antigas, sem prioridade guardada, vale a do Zeus se tiver, senão a do Apolo
+      if (a0.pri === undefined || s0.prio === undefined) { if (zs.prio) { if (as.pri !== zs.prio) p.pri = zs.prio; } else if (as.pri) { t.prio = as.pri; zChanged = true; } }
+      else if (as.pri !== a0.pri) { if ((t.prio || '') !== as.pri) { t.prio = as.pri; zChanged = true; } }
+      else if (zs.prio !== s0.prio) p.pri = zs.prio;
       // dia ↔ data
       let day = a.day;
       const rolled = a0.day && a0.day < today && as.day >= today && as.day <= roll;   // o Apolo passou-a para hoje (não foi o João)
@@ -220,7 +226,7 @@ class ApoloSync {
       }
       if (Object.keys(p).length) { op(day, { op: 'patch', id: a.t.id, p }); n++; }
       const na = Object.assign({}, a.t, p);
-      t.ap = { id: a.t.id, s: zState(t), a: { text: na.text, done: !!na.done, day, tags: (na.tags || []).join(',') } };
+      t.ap = { id: a.t.id, s: zState(t), a: { text: na.text, done: !!na.done, day, tags: (na.tags || []).join(','), pri: PRI_OK(na.pri) } };
     }
     // tarefas do Zeus ainda sem ligação → Apolo
     for (const t of tasks) {
@@ -230,8 +236,9 @@ class ApoloSync {
       const tg = t.area ? tagFor(areaName(t.area)) : null;
       const task = { id, text: t.title, done: false, created: t.created || Date.now(), zid: t.id };
       if (tg) task.tags = [tg];
+      if (PRI_OK(t.prio)) task.pri = t.prio;
       op(day, { op: 'add', task }); linked.add(id); n++;
-      t.ap = { id, s: zState(t), a: { text: task.text, done: false, day, tags: (task.tags || []).join(',') } };
+      t.ap = { id, s: zState(t), a: { text: task.text, done: false, day, tags: (task.tags || []).join(','), pri: PRI_OK(task.pri) } };
       zChanged = true;
     }
     // tarefas do Apolo por concluir que o Zeus ainda não tem → Zeus
@@ -241,6 +248,7 @@ class ApoloSync {
       if (linked.has(id) || a.t.done || gone.has(id) || !String(a.t.text || '').trim()) continue;
       const due = a.day > today ? a.day : today;
       const z = B.addLocal({ title: String(a.t.text).slice(0, 300), due, area: areaFromTags(a.t.tags), source: 'Apolo' });
+      if (PRI_OK(a.t.pri)) z.prio = a.t.pri;
       z.ap = { id, s: zState(z), a: aState(a) };
       linked.add(id); zChanged = true; n++;
     }
