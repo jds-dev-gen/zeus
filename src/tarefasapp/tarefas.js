@@ -212,6 +212,23 @@ function fitCols() {
   b.style.setProperty('--cols', Math.min(n, items));
 }
 window.addEventListener('resize', fitCols);
+// «Por data»: escrever uma tarefa nova diretamente no bloco de Hoje (o tema escolhido fica para a seguinte)
+let todayArea = '';
+try { todayArea = localStorage.getItem('tarefas.todayArea') || ''; } catch (e) { /* ok */ }
+$('#stage').addEventListener('change', e => { const s = e.target.closest('[data-todayarea]'); if (s) { todayArea = s.value; try { localStorage.setItem('tarefas.todayArea', todayArea); } catch (x) { /* ok */ } } });
+$('#stage').addEventListener('keydown', async e => {
+  const i = e.target.closest('[data-todayadd]'); if (!i) return;
+  if (e.key === 'Escape') { i.value = ''; i.blur(); return; }
+  if (e.key !== 'Enter' || !i.value.trim()) return;
+  e.preventDefault();
+  const title = i.value.trim(); i.value = ''; i.disabled = true;
+  const r = await TF.add({ title, due: S.today, area: areaById(todayArea) ? todayArea : '' });
+  i.disabled = false;
+  if (r && r.ok === false) { toast(r.error || 'Não consegui criar a tarefa.'); return; }
+  await load(true);
+  const again = document.querySelector('[data-todayadd]'); if (again) again.focus();
+  toast('Tarefa criada para hoje');
+});
 function renderList() {
   const add = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
   const wk = add(S.today, 7);
@@ -236,13 +253,17 @@ function renderList() {
   for (const [name, tt, cls] of groups) {
     if (cls === 'today') {
       // o bloco de hoje: destacado, e aparece mesmo vazio
-      h += `<section class="grp today"><div class="today-h"><div><b>Hoje</b><span>${esc(longToday)}</span></div><em>${tt.length ? tt.length + (tt.length === 1 ? ' tarefa' : ' tarefas') : ''}</em></div>${tt.length ? tt.map(row).join('') : '<p class="today-empty">Nada marcado para hoje.</p>'}</section>`;
+      h += `<section class="grp today"><div class="today-h"><div><b>Hoje</b><span>${esc(longToday)}</span></div><em>${tt.length ? tt.length + (tt.length === 1 ? ' tarefa' : ' tarefas') : ''}</em></div>${tt.length ? tt.map(row).join('') : '<p class="today-empty">Nada marcado para hoje.</p>'}<label class="today-add"><span>+</span><input data-todayadd placeholder="Nova tarefa para hoje (Enter)" maxlength="300"><select data-todayarea title="Tema" aria-label="Tema"><option value="">Sem tema</option>${S.areas.map(a => `<option value="${esc(a.id)}" ${a.id === todayArea ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label></section>`;
       continue;
     }
     if (tt.length) h += `<section class="grp ${cls || ''}"><div class="sec ${cls || ''}"><span>${name}</span><span>${tt.length}</span></div>${tt.map(row).join('')}</section>`;
   }
   if (!tasks.length && !(showDone && S.done.length)) h += '<div class="welcome"><p>Não há tarefas por fazer.</p></div>';
+  // o que se está a escrever na caixa de Hoje não se perde quando a lista se refaz
+  const ti = document.querySelector('[data-todayadd]'), keep = ti ? { v: ti.value, f: document.activeElement === ti } : null;
   $('#stage').innerHTML = h + '</div>';
+  const ni = document.querySelector('[data-todayadd]');
+  if (ni && keep) { ni.value = keep.v; if (keep.f) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); } }
 }
 
 /* ---------- painel de uma tarefa ---------- */
