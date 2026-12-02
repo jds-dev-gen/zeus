@@ -843,3 +843,19 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 .lk-sugg .chip img { width: 14px; height: 14px; flex: none; }
 .spc-del.arm { opacity: 1; width: auto; padding: 0 7px; font-size: 11px; font-weight: 600; color: #fff; background: #d9443a; }
 .spc-del:hover { color: #fff; background: #d9443a; }
+/* 0.34.3 — espaços com faixa de cor no topo e o nome lá dentro */
+.spc-c:not(.add) { padding: 0; gap: 0; overflow: hidden; }
+.spc-c:not(.add) .spc-top { gap: 0; }
+.spc-c:not(.add) .spc-top b { background: var(--sc); color: color-mix(in srgb, var(--sc) 22%, #000); font-size: 16.5px; font-weight: 600; letter-spacing: -.01em; padding: 10px 10px 10px 14px; min-height: 24px; }
+.spc-c:not(.add) .spc-top b i { display: none; }
+.spc-c:not(.add) .spc-nm { flex: 1; min-width: 0; }
+.spc-c:not(.add) .spc-top > span { padding: 10px 14px 0; }
+.spc-c:not(.add) .spc-favs { padding: 10px 14px 13px; }
+.spc-c:not(.add) .spc-ren { color: inherit; margin-left: 0; }
+.spc-c:not(.add) .spc-ren:hover { color: inherit; background: rgba(0,0,0,.14); }
+.spc-c:not(.add) .spc-del.arm { opacity: 1; width: auto; padding: 0 7px; background: #d9443a; color: #fff; font-size: 11.5px; }
+.spc-c:not(.add) .spc-in { color: #111; background: rgba(255,255,255,.85); border-color: rgba(0,0,0,.25); }
+.spc-c.add .spc-top b { font-size: 16.5px; }
+.spc-c:not(.add):hover, .spc-w.open .spc-c:not(.add) { border-color: color-mix(in srgb, var(--sc) 70%, var(--line2)); }
+.spc-c:not(.add) .spc-top b .spc-nm, .spc-c:not(.add) .spc-top b .spc-ren { font-size: inherit; color: inherit; }
+.spc-c:not(.add) .spc-top b .spc-del.arm { font-size: 11.5px; color: #fff; }
