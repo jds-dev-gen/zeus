@@ -816,7 +816,7 @@ function toURL(input) {
 }
 
 function wireWeb(wc, kind, ctx = {}) {
-  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
+  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); }); wc.on('did-redirect-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
   // Option (Mac) / Alt (Windows): a interface decide se é o mosaico ou uma combinação de teclas
   wc.on('before-input-event', (e, input) => {
     if (mgKey(e, input)) return;
@@ -891,7 +891,7 @@ function wireWeb(wc, kind, ctx = {}) {
       if (/^https?:/.test(url)) { if (op && linkTarget(op, wc, url) === 'app' && !wc.isDestroyed()) wc.loadURL(url).catch(() => {}); else newTab({ url, space: spaceForOpener(kind) }); }
       return { action: 'deny' };
     });
-    cw.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(cw, d.url); });
+    cw.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(cw, d.url); }); cw.on('did-redirect-navigation', d => { if (d.isMainFrame) googleUA(cw, d.url); });
     // janelas de início de sessão que abrem diretamente na Google
     if (details && !details.postBody && GOOGLE_LOGIN.test(details.url || '')) { googleUA(cw, details.url); cw.loadURL(details.url).catch(() => {}); }
   });
@@ -1309,7 +1309,7 @@ function homeSetupOpen(appId, n) {
   const { ses } = sessionForApp(a);
   const w = new BrowserWindow({ width: 1180, height: 820, parent: win, title: 'Apps Script — ' + a.name, autoHideMenuBar: true, backgroundColor: '#ffffff', webPreferences: WEB_PREFS(ses) });
   const wc = w.webContents;
-  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
+  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); }); wc.on('did-redirect-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
   // janelas de autorização da Google abrem como janelas filhas, na mesma conta
   wc.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, parent: w, autoHideMenuBar: true, webPreferences: WEB_PREFS(ses) } }));
   wc.on('did-create-window', child => child.webContents.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(child.webContents, d.url); }));
@@ -1441,7 +1441,7 @@ function composeWindow(a, url) {
     autoHideMenuBar: true, backgroundColor: '#ffffff', webPreferences: WEB_PREFS(ses)
   });
   const wc = w.webContents;
-  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
+  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); }); wc.on('did-redirect-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
   wc.setWindowOpenHandler(({ url: u }) => { if (/^https?:/.test(u)) newTab({ url: u, partition: a.isolated ? appPartition(a.id) : null, sessionLabel: a.isolated ? a.name : null }); return { action: 'deny' }; });
   googleUA(wc, url);
   w.loadURL(url).catch(() => {});
@@ -2764,7 +2764,7 @@ function mgScriptUpdate() {
   const { ses } = sessionForApp(a);
   const w = new BrowserWindow({ width: 1180, height: 820, parent: win, title: 'Apps Script — ' + a.name, autoHideMenuBar: true, backgroundColor: '#ffffff', webPreferences: WEB_PREFS(ses) });
   const wc = w.webContents;
-  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
+  wc.on('did-start-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); }); wc.on('did-redirect-navigation', d => { if (d.isMainFrame) googleUA(wc, d.url); });
   wc.setWindowOpenHandler(() => ({ action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 700, parent: w, autoHideMenuBar: true, webPreferences: WEB_PREFS(ses) } }));
   // com o código v3 o Zeus sabe qual é o projeto: abre-o diretamente (senão, a lista dos projetos)
   const base = f.authuser != null ? `https://script.google.com/u/${f.authuser}` : 'https://script.google.com';
