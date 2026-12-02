@@ -775,15 +775,34 @@ function renderToday(noFeeds) {
   const box = $('#today'); if (!box || !todayData) return;
   if (noFeeds === undefined) noFeeds = !(S.settings.homeFeeds || []).length;
   let multi = (S.settings.homeFeeds || []).length > 1;
-  const full = todayData, cf = simpleLay() && $('#ctxPages') ? ctxObj().feed : null;
-  if (cf && (S.settings.homeFeeds || []).some(f => f.id === cf)) {
-    // layout simples: só a conta Google deste contexto (as tarefas do MacGyver aparecem nos dois)
-    todayData = Object.assign({}, full, { events: full.events.filter(e => e.feed === cf), tasks: full.tasks.filter(t => !t.feed || t.feed === cf) });
+  const full = todayData, inCtx = simpleLay() && $('#ctxPages');
+  let ctxMiss = false;
+  if (inCtx) {
+    // layout simples: só a conta Google deste contexto, e as tarefas do Zeus dos temas deste contexto
+    const k = ctxK(), cf = ctxFeedFor(k);
+    ctxMiss = !noFeeds && !cf;
+    todayData = Object.assign({}, full, { events: full.events.filter(e => e.feed === cf), tasks: full.tasks.filter(t => t.feed === 'mg' || t.mg ? taskCtx(t) === k : t.feed === cf) });
     multi = false;
   }
-  try { renderTodayIn(box, noFeeds, multi); } finally { todayData = full; }
+  try { renderTodayIn(box, noFeeds, multi, ctxMiss); } finally { todayData = full; }
 }
-function renderTodayIn(box, noFeeds, multi) {
+// conta Google de cada contexto: a escolhida nas Definições; senão, a do Gmail pessoal (gmail.com) vai para Pessoal e a outra (a do trabalho) para Observador
+function ctxFeedFor(k) {
+  const fs = S.settings.homeFeeds || [], set = ((S.ctxs || {})[k] || {}).feed;
+  if (set && fs.some(f => f.id === set)) return set;
+  const taken = new Set(['obs', 'pes'].filter(x => x !== k).map(x => ((S.ctxs || {})[x] || {}).feed).filter(Boolean));
+  const free = fs.filter(f => !taken.has(f.id));
+  const gm = f => /@(gmail|googlemail)\.com$/i.test(f.account || '');
+  const hit = k === 'pes' ? free.find(gm) : free.find(f => f.account && !gm(f));
+  return hit ? hit.id : null;
+}
+// tema das Tarefas → contexto: o escolhido nas Definições; senão, temas com "pessoal", "casa" ou "família" no nome vão para Pessoal, os outros para Observador
+function taskCtx(t) {
+  const m = S.settings.ctxThemes || {};
+  if (t.area && m[t.area]) return m[t.area];
+  return /pessoa|casa|fam[ií]lia/i.test(t.areaName || '') ? 'pes' : 'obs';
+}
+function renderTodayIn(box, noFeeds, multi, ctxMiss) {
   const now = Date.now();
   const tag = x => multi && x.label ? `<em class="acc">${esc(x.label)}</em>` : '';
   const ev = todayData.events.map(e => {
@@ -795,7 +814,7 @@ function renderTodayIn(box, noFeeds, multi) {
   const tk = todayData.tasks.map(t => (t.overdue && !lateHead && (lateHead = true) ? '<li class="tkh">Atrasadas</li>' : '') + `<li class="tk ${t.overdue ? 'late' : ''}"><button class="chk" type="button" data-taskdone="${esc(t.feed)}|${esc(t.list)}|${esc(t.id)}" aria-label="Marcar “${esc(t.title)}” como feita"></button><span class="what"><b>${esc(t.title)}</b>${(() => { const bits = [t.overdue ? 'Era para ' + t.due.split('-').reverse().slice(0, 2).join('/') : '', t.listName || ''].filter(Boolean); return bits.length ? `<small>${esc(bits.join(' · '))}</small>` : ''; })()}${tag(t)}</span></li>`).join('');
   const errs = (todayData.errors || []).map(e => `<p class="err">${esc(e.label)}: ${esc(e.error)}</p>`).join('');
   box.innerHTML = `<div class="today-grid">
-    <section><span class="lbl-mono">Agenda de hoje ${noFeeds ? '' : '<button class="linkbtn" type="button" data-todayreload title="Atualizar">↻</button>'}</span>${noFeeds ? '<p class="hint">Liga as contas Google para ver a agenda. <button class="linkbtn" type="button" data-todaysetup>Ligar contas</button></p>' : ev ? `<ul class="today-list">${ev}</ul>` : '<p class="hint">Nada marcado para hoje.</p>'}</section>
+    <section><span class="lbl-mono">Agenda de hoje ${noFeeds ? '' : '<button class="linkbtn" type="button" data-todayreload title="Atualizar">↻</button>'}</span>${noFeeds ? '<p class="hint">Liga as contas Google para ver a agenda. <button class="linkbtn" type="button" data-todaysetup>Ligar contas</button></p>' : ctxMiss ? `<p class="hint">Ainda não há uma conta Google ligada a ${esc(CTX_INFO[ctxK()].name)}. <button class="linkbtn" type="button" data-todaysetup>Ligar a conta</button> ou escolhe-a nas Definições, em Contextos.</p>` : ev ? `<ul class="today-list">${ev}</ul>` : '<p class="hint">Nada marcado para hoje.</p>'}</section>
     <section><span class="lbl-mono">Tarefas de hoje</span>${tk ? `<ul class="today-list">${tk}</ul>` : '<p class="hint">Sem tarefas para hoje.</p>'}</section>
   </div>${errs}`;
 }
@@ -2186,6 +2205,20 @@ const foldC = () => '</div></details>';
 document.addEventListener('toggle', e => { const d = e.target; if (d && d.classList && d.classList.contains('set-fold')) { if (d.open) SET_FOLDS.add(d.dataset.fold); else SET_FOLDS.delete(d.dataset.fold); } }, true);
 function setFoldVals() { document.querySelectorAll('#modal .set-fold').forEach(d => { const on = d.querySelector('.barpick button.on, .seg button.on'); const v = d.querySelector('.set-fold-v'); if (on && v && d.querySelector('.barpick')) v.textContent = on.textContent.trim(); }); }
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#modal .set-fold .barpick button')) setTimeout(setFoldVals, 0); });
+async function fillCtxThemes() {
+  const box = $('#setCtxThemes'); if (!box) return;
+  let ar = []; try { ar = await Z.invoke('ctx:themes'); } catch (e) {}
+  if (!ar.length) { box.innerHTML = '<p class="hint">Ainda não há temas nas Tarefas.</p>'; return; }
+  box.innerHTML = ar.map(a => { const cur = taskCtx({ area: a.id, areaName: a.name }); return `<div class="set-row"><span>${esc(a.name)}</span><div class="seg">${['obs', 'pes'].map(k => `<button type="button" data-ctxtheme="${esc(a.id)}:${k}" class="${cur === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`; }).join('');
+  const d = box.closest('.set-fold'); const v = d && d.querySelector('.set-fold-v'); if (v) v.textContent = ar.length + ' temas';
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-ctxtheme]'); if (!b) return;
+  const [id, k] = b.dataset.ctxtheme.split(':');
+  b.parentElement.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  const m = Object.assign({}, S.settings.ctxThemes || {}, { [id]: k });
+  S.settings.ctxThemes = m; Z.invoke('settings:set', { ctxThemes: m }); renderToday();
+});
 function setNav() {
   const m = $('#modal'); const secs = [...m.querySelectorAll('.set-sec')]; if (!secs.length || m.querySelector('.set-nav')) return;
   const nav = document.createElement('nav'); nav.className = 'set-nav';
@@ -2215,10 +2248,11 @@ async function openSettings() {
       <p class="hint">${st.altMosaic === false ? `O atalho ${esc(KEYNAME)} está desligado (útil se outro programa, como o Olimpo, usar a mesma tecla): os separadores abrem com ⌘E, com o botão Separadores ou com o planeta.` : `Mosaico: mantém ${esc(KEYNAME)} premido para ver os separadores e larga para abrir o escolhido. Um toque rápido deixa-o aberto. Também abre com ⌘E.`}</p>
     </div>
     ${simpleLay() ? `<div class="set-sec" id="setCtx"><h3>Contextos</h3><p class="hint">No layout simples há dois contextos — Observador e Pessoal — que se trocam no topo, à esquerda (⌘1 e ⌘2). Cada um tem as suas apps na lateral, as suas páginas principais e a agenda e as tarefas de uma conta Google.</p>
-      ${['obs', 'pes'].map(k => { const fs = S.settings.homeFeeds || [], cur = ((S.ctxs || {})[k] || {}).feed || ''; return `<div class="set-row"><span><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CTX_INFO[k].color};margin-right:6px"></i>Conta Google de ${CTX_INFO[k].name}</span>${fs.length ? `<select class="inp" data-ctxfeed="${k}" style="max-width:260px"><option value="">Todas as contas</option>${fs.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.account || f.label)}</option>`).join('')}</select>` : '<button class="btn ghost" type="button" data-todaysetup>Ligar contas</button>'}</div>`; }).join('')}
+      ${['obs', 'pes'].map(k => { const fs = S.settings.homeFeeds || [], cur = ((S.ctxs || {})[k] || {}).feed || ''; return `<div class="set-row"><span><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CTX_INFO[k].color};margin-right:6px"></i>Conta Google de ${CTX_INFO[k].name}</span>${fs.length ? `<select class="inp" data-ctxfeed="${k}" style="max-width:260px"><option value="">Automática (pelo endereço)</option>${fs.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.account || f.label)}</option>`).join('')}</select>` : '<button class="btn ghost" type="button" data-todaysetup>Ligar contas</button>'}</div>`; }).join('')}
       ${['obs', 'pes'].map(k => { const cur = ((S.ctxs || {})[k] || {}).skin || ''; return `${foldO('ctxcor' + k, 'Cor de ' + CTX_INFO[k].name)}<div class="barpick skinpick">${[['', 'Sem cor', null]].concat(Object.entries(SKIN_CORES).map(([id, [n, l, ac]]) => [id, n, [l, ac]])).map(([id, n, p]) => `<button type="button" data-ctxskin="${k}:${id}" class="${cur === id ? 'on' : ''}" title="${id ? esc(n) + ' — o estilo Olimpo com esta cor, só em ' + CTX_INFO[k].name : 'Usa o estilo geral do Zeus'}"><span style="background:${p ? `radial-gradient(circle at 30% 30%, rgb(${p[0][0]}) 0, transparent 70%), radial-gradient(circle at 75% 75%, rgb(${p[0][1]}) 0, transparent 70%), #04060a` : 'var(--surface2)'}">${p ? `<b style="background:rgb(${p[1]})"></b>` : ''}</span>${esc(n)}</button>`).join('')}</div>${foldC()}`; }).join('')}
       ${foldO('spkind', 'A que contexto pertence cada espaço', S.spaces.length + ' espaços')}
       ${S.spaces.map(sp => `<div class="set-row"><span>${esc(sp.name)}</span><div class="seg">${['obs', 'pes'].map(k => `<button type="button" data-spkind="${esc(sp.id)}:${k}" class="${spKindUI(sp) === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`).join('')}${foldC()}
+      ${foldO('ctxthemes', 'A que contexto pertence cada tema das Tarefas')}<p class="hint" style="margin:0">As tarefas de hoje do Zeus aparecem no contexto do seu tema.</p><div id="setCtxThemes"><p class="hint">A carregar…</p></div>${foldC()}
     </div>` : ''}
     <div class="set-sec"><h3>Pesquisa</h3>
       <div class="set-row"><span>Motor de pesquisa</span>${segHTML('search', st.search, [['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['startpage', 'Startpage'], ['brave', 'Brave']])}</div>
@@ -2256,7 +2290,7 @@ async function openSettings() {
       <div class="row-btns"><button class="btn ghost" type="button" id="updCheck">Procurar agora</button><button class="btn" type="button" id="updInstall" hidden>Reiniciar e instalar</button></div>
     </div>
     <div class="set-sec"><h3>Acerca</h3><p class="hint">Zeus ${esc(S.versions.zeus)} · Electron ${esc(S.versions.electron)} · Chromium ${esc(S.versions.chrome)}</p></div>`, 'wide');
-  setNav(); setFoldVals();
+  setNav(); setFoldVals(); fillCtxThemes();
   refreshSettingsApps();
   $('#modal').querySelectorAll('[data-setting]').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -2849,7 +2883,7 @@ $('#pageSlot').addEventListener('keydown', e => {
 $('#pageSlot').addEventListener('submit', e => { if (e.target.id === 'hsForm') e.preventDefault(); }, true);
 $('#pageSlot').addEventListener('mousemove', e => { const r = e.target.closest('#hsList [data-ck]'); if (ck && ck.home && r && +r.dataset.ck !== ck.sel) { ck.sel = +r.dataset.ck; $('#hsList').querySelectorAll('.ck-r').forEach((b, i) => b.classList.toggle('on', i === ck.sel)); } });
 $('#pageSlot').addEventListener('focusout', e => { if (e.target.id === 'hsIn') setTimeout(() => { if (ck && ck.home && document.activeElement !== $('#hsIn')) closeCmdk(); }, 150); });
-document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('[data-ctxfeed]'); if (f) { Z.invoke('ctx:feed', f.dataset.ctxfeed, f.value); toast('Conta de ' + CTX_INFO[f.dataset.ctxfeed].name + ' guardada'); } });
+document.addEventListener('change', e => { const f = e.target.closest && e.target.closest('[data-ctxfeed]'); if (f) { Z.invoke('ctx:feed', f.dataset.ctxfeed, f.value).then(() => setTimeout(renderToday, 200)); toast('Conta de ' + CTX_INFO[f.dataset.ctxfeed].name + ' guardada'); } });
 document.addEventListener('click', e => {
   if (e.target.closest && e.target.closest('#setCtx [data-todaysetup]')) { openHomeSetup(); return; }
   const sk = e.target.closest && e.target.closest('[data-ctxskin]');

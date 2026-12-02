@@ -312,7 +312,7 @@ function setupMacGyver(x) {
 
   /* ---------- a página principal do Zeus mostra também as tarefas do MacGyver ---------- */
   function homeTasks(today = ymd()) {
-    return D.tasks.filter(t => !t.done && t.due && t.due <= today).map(t => ({ id: t.id, list: 'mg', feed: 'mg', title: t.time ? `${t.time} · ${t.title}` : t.title, due: t.due, overdue: t.due < today, listName: '', label: '', mg: true, g: t.g ? t.g.id : '' }));
+    return D.tasks.filter(t => !t.done && t.due && t.due <= today).map(t => ({ id: t.id, list: 'mg', feed: 'mg', title: t.time ? `${t.time} · ${t.title}` : t.title, due: t.due, overdue: t.due < today, listName: '', label: '', mg: true, g: t.g ? t.g.id : '', area: t.area || '', areaName: ((D.areas.find(a => a.id === t.area) || {}).name) || '' }));
   }
 
   /* ---------- conversas: a atual e o histórico ---------- */

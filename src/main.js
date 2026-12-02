@@ -88,6 +88,7 @@ const DEFAULT_SETTINGS = {
   teams: [],                  // equipas seguidas no futebol em direto (Sofascore): [{ id, name }]
   goalAlerts: true,           // notificação do Mac quando há golo num desses jogos
   bigGames: true,             // também os jogos grandes das principais ligas europeias
+  ctxThemes: {},              // layout simples: a que contexto (obs/pes) pertence cada tema das Tarefas
   homeFeeds: [],              // contas Google ligadas à página principal (agenda e tarefas do dia)              // ao sair de um separador com vídeo a tocar, o vídeo fica a flutuar
   updateRepo: ''              // utilizador/repositório no GitHub com as versões do Zeus
 };
@@ -3529,6 +3530,7 @@ function setupIPC() {
     saveState(); pushState(true); ctxFavicons(); return true;
   });
   handle('link:open', (url, spaceId) => linkOpen(url, spaceId));
+  handle('ctx:themes', () => (mgApp && mgApp.apoloBridge ? mgApp.apoloBridge.areas() : []).map(a => ({ id: a.id, name: a.name })));
   handle('ctx:feed', (k, feed) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].feed = feed ? String(feed) : null; saveState(); pushState(true); return true; });
   handle('space:kind', (id, k) => { const sp = S.spaces.find(x => x.id === id); if (!sp || !CTX_KEYS.includes(k)) return false; sp.kind = k; saveState(); pushState(true); return true; });
   handle('ctx:pin', (sp, app, on) => ctxPin(String(sp || ''), String(app || ''), !!on));
@@ -3619,6 +3621,7 @@ function setupIPC() {
     for (const k of Object.keys(patch)) if (ALLOWED.includes(k)) clean[k] = patch[k];
     if ('skin' in clean && !['classico', 'olimpo'].includes(clean.skin)) delete clean.skin;
     if ('skinCor' in clean && !['olimpo', 'oceano', 'lavanda', 'aurora', 'floresta', 'poente', 'rubi', 'areia', 'grafite'].includes(clean.skinCor)) delete clean.skinCor;
+    if ('ctxThemes' in clean) { const o = {}; const v = clean.ctxThemes; if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (['obs', 'pes'].includes(x)) o[String(k).slice(0, 40)] = x; clean.ctxThemes = o; }
     if ('notasTema' in clean && !['zeus', 'claro', 'escuro'].includes(clean.notasTema)) delete clean.notasTema;
     if ('skin' in clean && !('theme' in clean)) clean.theme = S.settings.theme;   // a skin muda o tema das apps internas (escuro)
     if ('barColor' in clean && !['neutro', 'cinza', 'ardosia', 'salva', 'areia', 'noite', 'vinho', 'custom'].includes(clean.barColor)) delete clean.barColor;
