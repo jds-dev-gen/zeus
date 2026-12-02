@@ -41,6 +41,7 @@ const I = {
   back: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 5-7 7 7 7"/></svg>',
   reload: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>',
   mark: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  tasks: ICON_TASKS,
   x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6 6 18"/></svg>'
 };
 /* meteorologia: os mesmos ícones e nomes do Mac */
@@ -81,7 +82,10 @@ const S = {
   reader: { size: 20, theme: 'claro' },
   city: null, macTop: [], wx: null, wxAt: 0, visits: {}, closeAll: false,
   apolo: null, apoloUrl: APOLO,
-  notesFolder: 'all', notesQ: '', noteOpen: null, macMt: null
+  notesFolder: 'all', notesQ: '', noteOpen: null, macMt: null,
+  // 0.6.0 (zeus6.js): contextos, Tarefas, agenda de hoje, estilo
+  ctx: 'obs', ctxSpace: {}, macCfg: null, skinPref: 'mac', corPref: 'mac', themeCtx: {},
+  tfView: 'board', tfCtx: 'all', tfDone: false, tfQ: '', tfTodayArea: '', taskOpen: null, areaOpen: null
 };
 const spaceTabs = () => S.tabs.filter(t => t.space === S.space);
 const spaceName = id => (S.spaces.find(x => x.id === id) || {}).name || '';
@@ -179,6 +183,7 @@ const Sync = {
       try {
         await this.doc('zoom', () => zoom.data(), mergeZoom, d => zoom.replace(d));
         await this.doc('notas', notesGet, window.NotasCore.mergeNotas, notesApply);
+        await this.doc('tarefas', tfGet, window.TarefasCore.mergeTarefas, tfApply);
         // separadores abertos no Mac (só leitura)
         try {
           const f = await D('find', { name: 'mac-tabs.json' });
@@ -187,6 +192,9 @@ const Sync = {
             S.macMt = f.mt;
             S.macTabs = Array.isArray(j.tabs) ? j.tabs : []; S.macAt = j.at || 0;
             S.macTop = Array.isArray(j.top) ? j.top : [];
+            // contextos, temas das Tarefas por contexto e estilo (Zeus do Mac 0.35 ou mais recente)
+            S.macCfg = { ctxs: j.ctxs || null, ctxThemes: j.ctxThemes || {}, skin: j.skin || '', skinCor: j.skinCor || '', layout: j.layout || '' };
+            if (S.view === 'home') setTimeout(() => loadAgenda(), 50);
             if (j.city && j.city.lat != null && (!S.city || S.city.lat !== j.city.lat || S.city.lon !== j.city.lon)) { S.city = j.city; S.wx = null; S.wxAt = 0; loadWeather(); }
             savePrefs();
           }
@@ -220,6 +228,7 @@ async function restoreTabs() {
   try { const t = await ZN.call('storeRead', { name: 'tabs.json' }); if (t) j = JSON.parse(t); } catch (e) { /* ok */ }
   if (!j || !Array.isArray(j.tabs)) return;
   if (Array.isArray(j.spaces) && j.spaces.length) S.spaces = j.spaces.filter(x => x && x.id && x.name);
+  ensureCtxSpaces();
   if (j.reader) S.reader = Object.assign(S.reader, j.reader);
   const first = S.spaces[0].id;
   S.space = S.spaces.some(x => x.id === j.space) ? j.space : first;
@@ -249,7 +258,7 @@ async function openTab(id) {
   if (S.view === 'tab' && S.current !== id) await thumbNow();
   S.current = id;
   S.view = 'tab';
-  const tt = cur(); if (tt && tt.space) S.space = tt.space;
+  const tt = cur(); if (tt && tt.space) { S.space = tt.space; const k = kindOfSpace(tt.space); if (k !== S.ctx) { S.ctx = k; S.ctxSpace = Object.assign({}, S.ctxSpace, { [k]: tt.space }); savePrefs(); } }
   render();
   const info = await ZN.call('tabOpen', { id }).catch(() => null);
   const t = cur();
@@ -290,6 +299,7 @@ async function go(view) {
   if (S.view === 'tab' && view !== 'tab') await thumbNow();
   S.view = view; S.overlay = null;
   if (view === 'tab') return openTab(S.current);
+  if (view === 'home') loadAgenda();
   render();
   $('#screen').scrollTop = 0;
 }
@@ -324,7 +334,7 @@ ZN.on('tabCreated', async d => {
 });
 ZN.on('tabClosedByPage', d => closeTab(d.id));
 ZN.on('openUrl', d => newTab(d.url));
-ZN.on('resume', () => { Sync.now(); renderSoon(); });
+ZN.on('resume', () => { Sync.now(); renderSoon(); if (S.view === 'home') loadAgenda(); });
 ZN.on('pause', () => { if (S.view === 'notas') flushEditor(); });
 
 /* ---------- desenho ---------- */
@@ -335,6 +345,7 @@ function render(force) {
   // não apagar o que se está a escrever numa caixa do ecrã (a não ser a pedido)
   const ae = document.activeElement;
   const typing = !force && ae && (ae.tagName === 'INPUT' || ae.isContentEditable) && $('#screen').contains(ae);
+  applySkin();
   app.className = 'v-' + S.view + (S.view === 'tab' && S.hl ? ' hl' : '');
   document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === S.view));
   document.querySelectorAll('.tabsN').forEach(el => el.dataset.n = S.tabs.length);
@@ -533,15 +544,19 @@ document.addEventListener('click', e => {
 
 const SCREENS = {
   notas: notesScreen,
+  tarefas: tarefasScreen,
   home() {
     const now = new Date();
     const items = zoom.data().items.slice(0, 6);
     return `<div class="scr">
       ${S.update ? `<div class="banner"><span>Há uma versão nova do Zeus para Android: ${esc(S.update.version)}</span><button class="btn" data-act="update">Descarregar</button></div>` : ''}
-      <div class="home-head"><div><div class="clock" id="clock">${fmtTime(now)}</div><div class="date">${esc(now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div></div>${wxNow()}</div>
+      ${ctxSeg()}
+      <div class="home-head"><div><div class="clock" id="clock">${fmtTime(now)}</div><div class="date"><i class="cdot" style="background:${ctxColor(ctxK())}"></i>${esc(CTX[ctxK()].name)} · ${esc(now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div></div>${wxNow()}</div>
       ${wxForecast()}
       <form id="homeSearch" autocomplete="off"><input class="inp" id="homeQ" type="text" enterkeyhint="go" placeholder="Pesquisar ou escrever um endereço" autocapitalize="off" spellcheck="false"></form>
-      <div class="sites">${topSites().map(s => { const h = hostOf(s.url); return `<button class="site" data-act="openUrl" data-url="${esc(s.url)}"><span class="sq">${esc((siteName(s)[0] || '·').toUpperCase())}<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=128" alt="" onerror="this.remove()"></span><em>${esc(siteName(s))}</em></button>`; }).join('')}</div>
+      ${ctxPagesHTML()}
+      ${agendaHTML()}
+      <div class="sect"><div class="lbl">Mais visitados</div><div class="sites">${topSites().map(s => { const h = hostOf(s.url); return `<button class="site" data-act="openUrl" data-url="${esc(s.url)}"><span class="sq">${esc((siteName(s)[0] || '·').toUpperCase())}<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=128" alt="" onerror="this.remove()"></span><em>${esc(siteName(s))}</em></button>`; }).join('')}</div></div>
       <div style="display:flex;flex-direction:column;gap:12px"><div class="lbl">Continuar a ler · Zoom<button data-go="zoom">Ver tudo</button></div>
         ${items.length ? `<div class="cards">${items.map(articleCard).join('')}</div>` : '<p class="empty">Os artigos que guardares (ou destacares) aparecem aqui — também os do Mac.</p>'}</div>
       ${syncLine()}
@@ -565,16 +580,17 @@ const SCREENS = {
     </div>`;
   },
   tabs() {
-    const mac = S.macTabs || [], list = spaceTabs();
+    const k = ctxK(), allMac = S.macTabs || [], mac = allMac.filter(t => !t.ctx || t.ctx === k), other = allMac.length - mac.length, list = spaceTabs();
     const macBy = {}; mac.forEach(t => { (macBy[t.space || ''] = macBy[t.space || ''] || []).push(t); });
     return `<div class="scr">
+      ${ctxSeg()}
       <div class="tabs-head"><h1>Separadores</h1>${S.tabs.length ? `<button class="btn ${S.closeAll ? 'armed' : 'ghost'}" data-act="closeAll">${S.closeAll ? `Fechar os ${S.tabs.length}?` : 'Fechar todos'}</button>` : ''}<button class="btn" data-act="newTab">+ Novo separador</button></div>
-      <div class="sp-chips">${S.spaces.map(x => `<button class="chip ${x.id === S.space ? 'on' : ''}" data-act="space" data-s="${esc(x.id)}">${esc(x.name)} · ${S.tabs.filter(t => t.space === x.id).length}</button>`).join('')}<button class="chip add" data-act="spaceAdd">+ Espaço</button>${S.spaces.length > 1 ? `<button class="chip add" data-act="spaceEdit">Mudar o nome…</button>` : ''}</div>
+      <div class="sp-chips">${ctxSpaces().map(x => `<button class="chip ${x.id === S.space ? 'on' : ''}" data-act="space" data-s="${esc(x.id)}">${esc(x.name)} · ${S.tabs.filter(t => t.space === x.id).length}</button>`).join('')}<button class="chip add" data-act="spaceAdd">+ Espaço</button><button class="chip add" data-act="spaceEdit">Mudar o nome…</button></div>
       ${list.length ? `<div class="tgrid" id="tgrid">${list.map(t => `<div class="tcard ${t.id === S.current ? 'cur' : ''}" data-tab="${t.id}">
         <button class="th" data-act="openTab" data-id="${t.id}" style="${t.thumb ? `background-image:url('${t.thumb}')` : ''}">${t.thumb ? '' : esc((hostOf(t.url)[0] || '·').toUpperCase())}</button>
         <div class="cap"><span>${esc(t.title || hostOf(t.url) || 'Página nova')}</span><button data-act="closeTab" data-id="${t.id}" aria-label="Fechar">${I.x}</button></div></div>`).join('')}</div>
         <p class="hint">Desliza um cartão para o lado para o fechar · toca sem largar para o mudar de espaço.</p>` : `<p class="empty">Não há separadores em ${esc(spaceName(S.space))}.</p>`}
-      <div class="mac"><div class="lbl" style="margin-bottom:4px">Do Mac${S.macAt ? ' · ' + fmtDay(S.macAt) + ' ' + fmtTime(S.macAt) : ''}</div>
+      <div class="mac"><div class="lbl" style="margin-bottom:4px">Do Mac · ${esc(CTX[k].name)}${other ? `<button data-act="ctx" data-k="${k === 'obs' ? 'pes' : 'obs'}">+ ${other} em ${esc(CTX[k === 'obs' ? 'pes' : 'obs'].name)}</button>` : ''}</div>
         ${mac.length ? Object.keys(macBy).map(sp => `${sp ? `<div class="mac-sp">${esc(sp)}</div>` : ''}${macBy[sp].map(t => `<button data-act="openUrl" data-url="${esc(t.url)}"><span>${esc(t.title || hostOf(t.url))}</span><small>${esc(hostOf(t.url))}</small></button>`).join('')}`).join('') : `<p class="empty">${Sync.st.connected ? 'Ainda não chegaram os separadores do Mac (precisa do Zeus 0.24 ou mais recente no Mac).' : 'Liga a Drive nas Definições para ver aqui os separadores abertos no Mac.'}</p>`}</div>
     </div>`;
   },
@@ -585,12 +601,13 @@ const SCREENS = {
       <div class="card-box"><div class="lbl">Sincronização com o Zeus do Mac</div>
         ${s.connected ? `<div class="set-row"><span>Ligado à Drive${s.email ? ' de <b>' + esc(s.email) + '</b>' : ''}</span><small class="hint">${esc(s.state === 'syncing' ? 'A sincronizar…' : s.lastOk ? 'Última sincronização às ' + fmtTime(s.lastOk) : '')}</small></div>
           ${s.state === 'error' ? `<p class="err">${esc(s.error)}</p>` : ''}
-          <p class="hint">O Zoom (artigos, coleções e destaques) e as Notas sincronizam de 2 em 2 minutos, logo a seguir a cada alteração e ao voltares à app.</p>
+          <p class="hint">O Zoom (artigos, coleções e destaques), as Notas e as Tarefas sincronizam de 2 em 2 minutos, logo a seguir a cada alteração e ao voltares à app. Os contextos, a agenda de hoje e o estilo vêm do Zeus do Mac.</p>
           <div class="row-btns"><button class="btn ghost" data-act="syncNow">Sincronizar agora</button><button class="btn danger" data-act="signout">${S.delArmed === 'signout' ? 'Confirmar: desligar' : 'Desligar'}</button></div>`
         : `<p class="hint">Entra com a mesma conta Google que ligaste no Zeus do Mac. O Zeus só tem acesso à sua pasta escondida na Drive.</p>
           ${s.error ? `<p class="err">${esc(s.error)}</p>` : ''}
           <div class="row-btns"><button class="btn" data-act="signin">Entrar com o Google</button></div>`}
       </div>
+      ${skinSettingsHTML()}
       <div class="card-box"><div class="lbl">Atualizações</div>
         <div class="set-row"><span>Versão instalada: ${esc(S.version)}</span><button class="btn ghost" data-act="checkUpdate">Procurar agora</button></div>
         ${S.update ? `<div class="banner"><span>Versão nova: ${esc(S.update.version)}</span><button class="btn" data-act="update">Descarregar</button></div><p class="hint">Depois de descarregar, abre o ficheiro e carrega em "Atualizar".</p>` : ''}
@@ -623,8 +640,20 @@ function renderHlPanel() {
       : '<p class="hint">Seleciona texto na página e escolhe uma cor para criar um destaque.</p>'}</div>
     ${hs.length ? `<div class="hp-foot"><button class="btn ghost" data-act="hlCopyAll">Copiar todos</button></div>` : ''}`;
 }
-function renderOverlay() {
+function renderOverlay(force) {
   const ov = $('#overlay');
+  if (S.overlay === 'task' || S.overlay === 'area') {
+    const key = S.overlay + ':' + (S.overlay === 'task' ? S.taskOpen : S.areaOpen);
+    // não apagar o que se está a escrever (a sincronização pode chegar a meio)
+    if (ov.classList.contains('on') && ov.dataset.k === key && ov.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'date' && document.activeElement.type !== 'time') return;
+    const h = S.overlay === 'task' ? taskSheet() : areaSheet();
+    if (!h) { S.overlay = null; ov.classList.remove('on'); ov.innerHTML = ''; return; }
+    const sc = ov.querySelector('.sheet') ? ov.querySelector('.sheet').scrollTop : 0;
+    ov.innerHTML = h; ov.dataset.k = key; ov.classList.add('on');
+    if (ov.dataset.k === key && ov.querySelector('.sheet')) ov.querySelector('.sheet').scrollTop = sc;
+    return;
+  }
+  ov.dataset.k = '';
   if (S.overlay === 'reader') {
     const r = S.reader, th = [['claro', 'Claro', '#fff', '#1d1d20'], ['sepia', 'Sépia', '#f6efe1', '#3b3127'], ['escuro', 'Escuro', '#141416', '#e4e4e6']];
     ov.innerHTML = `<div class="sheet" role="dialog" aria-label="Modo de leitura"><h2>Modo de leitura</h2>
@@ -637,7 +666,7 @@ function renderOverlay() {
     const t = S.tabs.find(x => x.id === S.moveTab);
     if (!t) { S.overlay = null; ov.classList.remove('on'); return; }
     ov.innerHTML = `<div class="sheet" role="dialog" aria-label="Mudar de espaço"><h2>Mover para…</h2><p class="hint">${esc(t.title || hostOf(t.url))}</p>
-      <div class="list">${S.spaces.map(x => `<button class="${t.space === x.id ? 'on' : ''}" data-act="moveTo" data-s="${esc(x.id)}">${esc(x.name)}${t.space === x.id ? '<span>✓</span>' : ''}</button>`).join('')}<button data-act="moveNew">+ Espaço novo…</button></div>
+      <div class="list">${CTXS.map(k => `<div class="mv-ctx"><i class="cdot" style="background:${ctxColor(k)}"></i>${CTX[k].name}</div>` + ctxSpaces(k).map(x => `<button class="${t.space === x.id ? 'on' : ''}" data-act="moveTo" data-s="${esc(x.id)}">${esc(x.name)}${t.space === x.id ? '<span>✓</span>' : ''}</button>`).join('')).join('')}<button data-act="moveNew">+ Espaço novo em ${esc(CTX[ctxK()].name)}…</button></div>
       <div class="row-btns"><button class="btn ghost" data-act="sclose">Cancelar</button></div></div>`;
     ov.classList.add('on'); return;
   }
@@ -656,10 +685,11 @@ function renderOverlay() {
 /* ---------- toques ---------- */
 document.addEventListener('click', async e => {
   if (Date.now() - (S.longAt || 0) < 800 && !e.target.closest('#overlay .sheet')) return;   // o toque longo não abre o separador
+  if (zeus6Click(e)) return;
   const g = e.target.closest('[data-go]');
   if (g) { go(g.dataset.go); return; }
   const b = e.target.closest('[data-act]');
-  if (!b) { if (e.target === $('#overlay')) { S.overlay = null; S.delArmed = null; render(); } return; }
+  if (!b) { if (e.target === $('#overlay')) { flushTaskSheet(); S.overlay = null; S.delArmed = null; render(); } return; }
   const act = b.dataset.act;
   if (act !== 'zdel' && act !== 'signout' && act !== 'sremove') S.delArmed = null;
   switch (act) {
@@ -695,7 +725,7 @@ document.addEventListener('click', async e => {
     case 'hlCopyAll': { const t = cur(), it = zoom.byUrl(t.url); if (it) { await ZN.call('copy', { text: `${it.title}\n${it.url}\n\n` + it.highlights.map(h => `“${h.text}”${h.comment ? '\n— ' + h.comment : ''}`).join('\n\n') }); toast('Destaques copiados'); } break; }
     case 'scol': { const it = zoom.byUrl(cur().url); if (it) zoom.update(it.id, { col: b.dataset.c }); break; }
     case 'snewcol': { const name = prompt('Nome da coleção nova'); if (name) { const c = zoom.addCol(name); const it = zoom.byUrl(cur().url); if (c && it) zoom.update(it.id, { col: c.id }); } break; }
-    case 'sclose': S.overlay = null; S.moveTab = null; render(); break;
+    case 'sclose': flushTaskSheet(); S.overlay = null; S.moveTab = null; S.taskOpen = null; S.areaOpen = null; render(); break;
     case 'nnew': flushEditor(); newNote(); break;
     case 'nopen': flushEditor(); S.noteOpen = b.dataset.id; S.delArmed = null; render(true); break;
     case 'nclose': closeNote(); break;
@@ -718,17 +748,18 @@ document.addEventListener('click', async e => {
       editedSoon(); break;
     }
     case 'space': S.space = b.dataset.s; render(); break;
-    case 'spaceAdd': { const n = prompt('Nome do espaço novo'); if (n && n.trim()) { const x = { id: uid(), name: n.trim().slice(0, 40) }; S.spaces.push(x); S.space = x.id; saveTabs(); render(); } break; }
+    case 'spaceAdd': { const n = prompt('Nome do espaço novo em ' + CTX[ctxK()].name); if (n && n.trim()) { const x = { id: uid(), name: n.trim().slice(0, 40), kind: ctxK() }; S.spaces.push(x); S.space = x.id; S.ctxSpace = Object.assign({}, S.ctxSpace, { [ctxK()]: x.id }); saveTabs(); savePrefs(); render(); } break; }
     case 'spaceEdit': {
       const x = S.spaces.find(y => y.id === S.space); if (!x) break;
-      const n = prompt(`Novo nome para "${x.name}" (deixa vazio para apagar o espaço; os separadores passam para "${S.spaces.find(y => y.id !== x.id).name}")`, x.name);
+      const other = ctxSpaces(spKind(x)).find(y => y.id !== x.id);
+      const n = prompt(other ? `Novo nome para "${x.name}" (deixa vazio para apagar o espaço; os separadores passam para "${other.name}")` : `Novo nome para "${x.name}"`, x.name);
       if (n === null) break;
       if (n.trim()) x.name = n.trim().slice(0, 40);
-      else if (S.spaces.length > 1) { const to = S.spaces.find(y => y.id !== x.id).id; S.tabs.forEach(t => { if (t.space === x.id) t.space = to; }); S.spaces = S.spaces.filter(y => y.id !== x.id); S.space = to; }
+      else if (other) { const to = other.id; S.tabs.forEach(t => { if (t.space === x.id) t.space = to; }); S.spaces = S.spaces.filter(y => y.id !== x.id); S.space = to; }
       saveTabs(); render(); break;
     }
     case 'moveTo': { const t = S.tabs.find(x => x.id === S.moveTab); if (t) { t.space = b.dataset.s; toast('Movido para ' + spaceName(t.space)); } S.overlay = null; S.moveTab = null; saveTabs(); render(); break; }
-    case 'moveNew': { const n = prompt('Nome do espaço novo'); const t = S.tabs.find(x => x.id === S.moveTab); if (n && n.trim() && t) { const x = { id: uid(), name: n.trim().slice(0, 40) }; S.spaces.push(x); t.space = x.id; toast('Movido para ' + x.name); } S.overlay = null; S.moveTab = null; saveTabs(); render(); break; }
+    case 'moveNew': { const n = prompt('Nome do espaço novo'); const t = S.tabs.find(x => x.id === S.moveTab); if (n && n.trim() && t) { const x = { id: uid(), name: n.trim().slice(0, 40), kind: ctxK() }; S.spaces.push(x); t.space = x.id; toast('Movido para ' + x.name); } S.overlay = null; S.moveTab = null; saveTabs(); render(); break; }
     case 'rsize': S.reader.size = Math.max(14, Math.min(30, S.reader.size + (+b.dataset.d) * 2)); readerStyle(); render(); break;
     case 'rtheme': S.reader.theme = b.dataset.t; readerStyle(); render(); break;
     case 'rexit': { const t = cur(); S.overlay = null; if (t) { t.reader = false; ZN.call('tabDo', { id: t.id, what: 'reload' }); } render(); break; }
@@ -834,7 +865,7 @@ $('#bSave').addEventListener('click', async () => {
 
 /* voltar atrás (botão do Android) */
 function onBack() {
-  if (S.overlay) { S.overlay = null; render(); return 'handled'; }
+  if (S.overlay) { flushTaskSheet(); S.overlay = null; S.taskOpen = null; S.areaOpen = null; render(); return 'handled'; }
   if (document.activeElement && document.activeElement.tagName === 'INPUT') { document.activeElement.blur(); return 'handled'; }
   if (S.view === 'tab') {
     if (S.hl) { S.hl = false; render(); return 'handled'; }
@@ -923,10 +954,10 @@ function topSites() {
 let prefsT = null;
 function savePrefs() {
   clearTimeout(prefsT);
-  prefsT = setTimeout(() => ZN.call('storeWrite', { name: 'prefs.json', text: JSON.stringify({ city: S.city, macTop: S.macTop, visits: S.visits, wx: S.wx, wxAt: S.wxAt, apoloUrl: S.apoloUrl }) }).catch(() => {}), 800);
+  prefsT = setTimeout(() => ZN.call('storeWrite', { name: 'prefs.json', text: JSON.stringify({ city: S.city, macTop: S.macTop, visits: S.visits, wx: S.wx, wxAt: S.wxAt, apoloUrl: S.apoloUrl, ctx: S.ctx, ctxSpace: S.ctxSpace, macCfg: S.macCfg, skinPref: S.skinPref, corPref: S.corPref, themeCtx: S.themeCtx, tfView: S.tfView, tfCtx: S.tfCtx, macTabs: S.macTabs }) }).catch(() => {}), 800);
 }
 async function loadPrefs() {
-  try { const t = await ZN.call('storeRead', { name: 'prefs.json' }); if (t) { const j = JSON.parse(t); Object.assign(S, { city: j.city || null, macTop: j.macTop || [], visits: j.visits || {}, wx: j.wx || null, wxAt: j.wxAt || 0, apoloUrl: j.apoloUrl || APOLO }); } } catch (e) { /* ok */ }
+  try { const t = await ZN.call('storeRead', { name: 'prefs.json' }); if (t) { const j = JSON.parse(t); Object.assign(S, { city: j.city || null, macTop: j.macTop || [], visits: j.visits || {}, wx: j.wx || null, wxAt: j.wxAt || 0, apoloUrl: j.apoloUrl || APOLO, ctx: CTXS.includes(j.ctx) ? j.ctx : 'obs', ctxSpace: j.ctxSpace || {}, macCfg: j.macCfg || null, skinPref: j.skinPref || 'mac', corPref: j.corPref || 'mac', themeCtx: j.themeCtx || {}, tfView: j.tfView || 'board', tfCtx: j.tfCtx || 'all', macTabs: Array.isArray(j.macTabs) ? j.macTabs : [] }); } } catch (e) { /* ok */ }
 }
 
 /* ---------- atualizações (versões android-v… no GitHub) ---------- */
@@ -950,11 +981,16 @@ async function checkUpdate(manual) {
   S.version = (info && info.version) || '';
   await loadZoom();
   await loadNotes();
-  await restoreTabs();
-  await Sync.init();
+  await loadTarefas();
   await loadPrefs();
+  await restoreTabs();
+  ensureCtxSpaces();
+  { const sp = S.spaces.find(x => x.id === S.space); if (!sp || spKind(sp) !== S.ctx) setCtx(S.ctx, true); }
+  await Sync.init();
   render();
   loadWeather();
+  loadAgenda();
+  setInterval(() => { if (S.view === 'home') loadAgenda(); }, 5 * 60 * 1000);
   setInterval(() => loadWeather(), 30 * 60 * 1000);
   setTimeout(() => checkUpdate(false), 4000);
   setInterval(() => { const c = $('#clock'); if (c) c.textContent = fmtTime(new Date()); }, 15000);

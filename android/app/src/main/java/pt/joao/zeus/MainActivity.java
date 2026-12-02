@@ -183,6 +183,22 @@ public class MainActivity extends Activity {
                 reply(id, true, obj("version", appVersion()));
                 return;
             }
+            case "chrome": {
+                // estilo Olimpo (escuro) ou clássico (branco): as barras do Android acompanham
+                boolean dark = a.optBoolean("dark");
+                int bg = dark ? Color.rgb(4, 6, 10) : Color.WHITE;
+                getWindow().setStatusBarColor(bg);
+                getWindow().setNavigationBarColor(dark ? Color.rgb(4, 6, 10) : Color.rgb(247, 247, 247));
+                root.setBackgroundColor(bg);
+                shell.setBackgroundColor(bg);
+                View dv = getWindow().getDecorView();
+                int f = dv.getSystemUiVisibility();
+                if (dark) f &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                else f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                dv.setSystemUiVisibility(f);
+                reply(id, true, null);
+                return;
+            }
             case "layout": {
                 float d = getResources().getDisplayMetrics().density;
                 px = Math.round((float) a.optDouble("x") * d); py = Math.round((float) a.optDouble("y") * d);
@@ -279,7 +295,9 @@ public class MainActivity extends Activity {
             case "drive": { driveCall(id, a, true); return; }
             case "httpGet": {
                 final String url = a.optString("url");
-                if (!url.startsWith("https://api.github.com/") && !url.startsWith("https://api.open-meteo.com/")) { reply(id, false, "endereço não permitido"); return; }
+                // GitHub (atualizações), Open-Meteo (meteorologia) e os Apps Script das contas Google (agenda e tarefas de hoje,
+                // com a chave secreta que o Zeus do Mac sincroniza; o Google redireciona para script.googleusercontent.com)
+                if (!url.startsWith("https://api.github.com/") && !url.startsWith("https://api.open-meteo.com/") && !url.matches("^https://script\\.google\\.com/(a/macros/[^/]+|macros)/(u/\\d+/)?s/[\\w-]+/exec\\?.*")) { reply(id, false, "endereço não permitido"); return; }
                 io.execute(() -> { try { reply(id, true, http("GET", url, null, null, null)); } catch (Exception e) { reply(id, false, String.valueOf(e.getMessage())); } });
                 return;
             }

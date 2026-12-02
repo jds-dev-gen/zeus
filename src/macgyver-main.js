@@ -943,8 +943,96 @@ Páginas (o Zeus é um browser):
     save: () => save(),
     changed: () => x.tasksChanged()
   };
+  /* ---------- sincronização com o Zeus do tablet (desde a 0.35.0; ver tarefas-core.js e sync.js) ----------
+     As tarefas e os temas do Zeus vão para tarefas.json na pasta escondida da app na Drive. Um espelho
+     (tarefas-sync.json) guarda, para cada tarefa e tema, a sua forma na última sincronização e a hora da
+     alteração: assim sabe-se o que mudou no Mac e o que foi apagado, sem mexer no formato do macgyver.json.
+     O que vem do tablet entra pelas mesmas portas que as mudanças feitas aqui (Google Tasks e Apolo incluídos). */
+  const { mergeTarefas } = require('./tarefas-core');
+  const TS_FILE = path.join(UD, 'tarefas-sync.json');
+  let TS = null;
+  try { TS = JSON.parse(fs.readFileSync(TS_FILE, 'utf8')); } catch (e) { TS = null; }
+  if (!TS || typeof TS !== 'object' || !TS.t) TS = { t: {}, a: {}, del: {}, adel: {} };
+  const saveTS = () => { try { const tmp = TS_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(TS)); fs.renameSync(tmp, TS_FILE); } catch (e) { /* ok */ } };
+  const tForm = t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, done: !!t.done, doneAt: t.doneAt || 0, created: t.created || 0, link: t.link && t.link.url ? { url: t.link.url, title: t.link.title || '' } : null, gid: t.g && t.g.id ? String(t.g.id) : '' });
+  const aForm = a => ({ id: a.id, name: a.name, color: a.color, order: a.order || 0 });
+  const tarefasSync = {
+    get() {
+      const now = Date.now(), tasks = [], areas = [], liveT = new Set(), liveA = new Set();
+      for (const t of D.tasks) {
+        const o = tForm(t), sg = JSON.stringify(o), m = TS.t[t.id];
+        const u = m && m.s === sg ? m.u : now; TS.t[t.id] = { s: sg, u };
+        tasks.push(Object.assign(o, { updated: u })); liveT.add(t.id);
+      }
+      for (const a of D.areas) {
+        const o = aForm(a), sg = JSON.stringify(o), m = TS.a[a.id];
+        const u = m && m.s === sg ? m.u : now; TS.a[a.id] = { s: sg, u };
+        areas.push(Object.assign(o, { updated: u })); liveA.add(a.id);
+      }
+      for (const id of Object.keys(TS.t)) if (!liveT.has(id)) { TS.del[id] = Math.max(+TS.del[id] || 0, now); delete TS.t[id]; }
+      for (const id of Object.keys(TS.a)) if (!liveA.has(id)) { TS.adel[id] = Math.max(+TS.adel[id] || 0, now); delete TS.a[id]; }
+      const doc = mergeTarefas({ tasks, areas, del: TS.del, adel: TS.adel }, {});
+      TS.del = doc.del; TS.adel = doc.adel;
+      saveTS();
+      return doc;
+    },
+    apply(d) {
+      d = mergeTarefas(d, {});
+      let changed = false;
+      // temas
+      for (const a of d.areas) {
+        let l = D.areas.find(z => z.id === a.id);
+        const mu = TS.a[a.id] ? TS.a[a.id].u : 0;
+        if (!l) { l = { id: a.id, name: a.name, color: a.color, order: a.order }; D.areas.push(l); changed = true; }
+        else if (a.updated > mu) {
+          const renamed = l.name !== a.name;
+          l.name = a.name; l.color = a.color; l.order = a.order; changed = true;
+          if (renamed) { try { renameGoogleList(l); } catch (e) { /* ok */ } }
+        } else continue;
+        TS.a[a.id] = { s: JSON.stringify(aForm(l)), u: a.updated };
+      }
+      for (const [id, at] of Object.entries(d.adel)) {
+        TS.adel[id] = Math.max(+TS.adel[id] || 0, at);
+        if (D.areas.some(z => z.id === id) && at >= (TS.a[id] ? TS.a[id].u : 0)) { removeArea(id); delete TS.a[id]; changed = true; }
+      }
+      // tarefas
+      for (const t of d.tasks) {
+        let l = findLocal(t.id);
+        const mu = TS.t[t.id] ? TS.t[t.id].u : 0;
+        if (!l) {
+          l = { id: t.id, title: t.title, due: t.due, time: t.time, notes: t.notes, link: t.link, source: 'Zeus (tablet)', created: t.created || Date.now(), done: t.done, doneAt: t.doneAt, area: areaOk(t.area), prio: t.prio, order: t.order };
+          D.tasks.push(l); changed = true;
+          if (!l.done) { try { pushToGoogle(l); } catch (e) { /* ok */ } }
+        } else if (t.updated > mu) {
+          const wasDone = !!l.done, wasArea = l.area || '';
+          Object.assign(l, { title: t.title, due: t.due, time: t.time, notes: t.notes, area: areaOk(t.area), prio: t.prio, order: t.order, link: t.link || l.link || null });
+          if (t.done !== wasDone) { l.done = t.done; l.doneAt = t.done ? (t.doneAt || Date.now()) : 0; }
+          delete l.notified; changed = true;
+          try {
+            if (t.done !== wasDone) syncGoogle(l, t.done ? 'done' : 'undo');
+            else { if ((l.area || '') !== wasArea) placeInGoogle(l); syncGoogle(l, 'update'); }
+          } catch (e) { /* ok */ }
+        } else continue;
+        TS.t[t.id] = { s: JSON.stringify(tForm(l)), u: t.updated };
+      }
+      for (const [id, at] of Object.entries(d.del)) {
+        TS.del[id] = Math.max(+TS.del[id] || 0, at);
+        const i = D.tasks.findIndex(z => z.id === id);
+        if (i > -1 && at >= (TS.t[id] ? TS.t[id].u : 0)) {
+          const [t] = D.tasks.splice(i, 1);
+          if (t.ap && t.ap.id) (D.apDel = D.apDel || []).push(t.ap.id);
+          try { syncGoogle(t, 'delete'); } catch (e) { /* ok */ }
+          delete TS.t[id]; changed = true;
+        }
+      }
+      saveTS();
+      if (changed) { save(); x.tasksChanged(); }
+    }
+  };
+
   return {
     apoloBridge,
+    tarefasSync,
     listenKey,
     homeTasks,
     searchTasks: (q, n) => {

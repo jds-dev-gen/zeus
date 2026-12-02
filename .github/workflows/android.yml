@@ -1,6 +1,6 @@
 # Zeus para Android: compila o .apk e publica-o como versão "android-v<versão>".
 #
-# Quando corre: sempre que muda alguma coisa em android/ (ou o núcleo do Zoom, src/zoom-core.js)
+# Quando corre: sempre que muda alguma coisa em android/ (ou os núcleos partilhados: src/zoom-core.js, notas-core.js, tarefas-core.js)
 # no ramo main, ou à mão no separador Actions ("Run workflow").
 # A versão está em android/version.txt. Uma versão só é publicada uma vez.
 # As versões Android são publicadas sem passarem a "Latest", para não baralharem as
@@ -15,7 +15,7 @@ name: Zeus Android
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'src/zoom-core.js', 'src/notas-core.js', '.github/workflows/android.yml']
+    paths: ['android/**', 'src/zoom-core.js', 'src/notas-core.js', 'src/tarefas-core.js', 'src/ui/fonts/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -45,8 +45,9 @@ jobs:
         run: |
           cp src/zoom-core.js android/app/src/main/assets/app/zoom-core.js
           cp src/notas-core.js android/app/src/main/assets/app/notas-core.js
+          cp src/tarefas-core.js android/app/src/main/assets/app/tarefas-core.js
           mkdir -p android/app/src/main/assets/app/fonts
-          cp src/ui/fonts/Geist-Variable.woff2 android/app/src/main/assets/app/fonts/
+          cp src/ui/fonts/Geist-Variable.woff2 src/ui/fonts/Inter.woff2 src/ui/fonts/SpaceGrotesk.woff2 android/app/src/main/assets/app/fonts/
 
       - name: Chave de assinatura
         id: key

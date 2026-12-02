@@ -27,6 +27,7 @@ const { Zoom, mergeZoom } = require('./zoom');
 const { Sync } = require('./sync');
 const { ApoloSync } = require('./apolo-sync');
 const { mergeNotas } = require('./notas-core');
+const { mergeTarefas } = require('./tarefas-core');
 const PKG = require('../package.json');
 
 const isMac = process.platform === 'darwin';
@@ -1839,6 +1840,40 @@ function refreshHighlights() {
   const all = [...tabViews.values(), ...[...appViews.values()].filter(v => !v.__internal), ...(radarPrev ? [radarPrev] : [])];
   all.forEach(v => { try { if (!v.webContents.isDestroyed()) v.webContents.send('zh:refresh'); } catch (e) { /* ok */ } });
 }
+/* o que o tablet precisa de saber do Mac (mac-tabs.json; só o Mac escreve): separadores abertos (com o contexto),
+   cidade da meteorologia, sites mais visitados e, desde a 0.35.0, os contextos (nome, cor, páginas principais e a
+   conta Google da agenda — o endereço do Apps Script e a chave dele), a que contexto pertence cada tema das Tarefas
+   e o estilo (clássico/Olimpo). Tudo fica na pasta escondida da app na Drive do João. */
+const CTX_COLOR = { obs: '#D85A30', pes: '#1D9E75' };
+function macConfig() {
+  const feeds = S.settings.homeFeeds || [];
+  const feedOut = id => { const f = feeds.find(z => z.id === id); return f && f.key ? { id: f.id, url: f.url, key: f.key, label: f.label || '', account: f.account || '' } : null; };
+  // a conta Google de cada contexto, como na página principal do Mac (ui.js, ctxFeedFor)
+  const gm = f => /@(gmail|googlemail)\.com$/i.test(f.account || '');
+  const feedFor = k => {
+    const set = ((S.ctxs || {})[k] || {}).feed;
+    if (set && feeds.some(f => f.id === set)) return set;
+    const taken = new Set(CTX_KEYS.filter(x => x !== k).map(x => ((S.ctxs || {})[x] || {}).feed).filter(Boolean));
+    const free = feeds.filter(f => !taken.has(f.id));
+    const hit = k === 'pes' ? free.find(gm) : free.find(f => f.account && !gm(f));
+    return hit ? hit.id : null;
+  };
+  let ctxs = null;
+  try {
+    ctxEnsure();
+    ctxs = {};
+    for (const k of CTX_KEYS) {
+      const c = S.ctxs[k] || {};
+      ctxs[k] = { name: CTX_NAME[k], color: CTX_COLOR[k], skin: c.skin || null, pages: (c.pages || []).filter(p => /^https?:/.test(p.url || '')).slice(0, 12).map(p => ({ title: String(p.title || '').slice(0, 60), url: p.url })), feed: feedOut(feedFor(k)) };
+    }
+  } catch (e) { ctxs = null; }
+  return {
+    tabs: S.tabs.filter(t => /^https?:/.test(t.url || '')).slice(0, 80).map(t => ({ url: t.url, title: t.title || '', space: ((S.spaces || []).find(x => x.id === t.space) || {}).name || '', ctx: kindOfSpace(t.space) })),
+    city: S.settings.city || null, top: topSites(),
+    ctxs, ctxThemes: S.settings.ctxThemes || {},
+    skin: S.settings.skin === 'olimpo' ? 'olimpo' : 'classico', skinCor: S.settings.skinCor || 'olimpo', layout: S.settings.layout || ''
+  };
+}
 /* Sincronização com a Drive (ver sync.js): para já, o Zoom */
 function setupSync() {
   sync = new Sync({
@@ -1857,9 +1892,15 @@ function setupSync() {
     apply: d => (notasApp && notasApp.sync ? notasApp.sync.apply(d) : null)
   });
   // separadores abertos no Mac, para o tablet os mostrar em "Do Mac" (só o Mac escreve; o tablet só lê)
+  // Tarefas e temas (macgyver.json ⇄ tarefas.json na Drive ⇄ tablet); ver macgyver-main.js
+  sync.register('tarefas', {
+    get: () => (mgApp && mgApp.tarefasSync ? mgApp.tarefasSync.get() : null),
+    merge: mergeTarefas,
+    apply: d => (mgApp && mgApp.tarefasSync ? mgApp.tarefasSync.apply(d) : null)
+  });
   sync.register('mac-tabs', {
     // + a cidade da meteorologia e os sites mais visitados, para a página inicial do tablet
-    get: () => ({ tabs: S.tabs.filter(t => /^https?:/.test(t.url || '')).slice(0, 80).map(t => ({ url: t.url, title: t.title || '', space: ((S.spaces || []).find(x => x.id === t.space) || {}).name || '' })), city: S.settings.city || null, top: topSites() }),
+    get: () => macConfig(),
     merge: local => local,
     apply: () => {}
   });
@@ -2800,7 +2841,7 @@ function setupMg() {
     noteFeed,
     getTarefasWC: () => tarefasWC,
     toggleMg: () => mgToggle(),
-    tasksChanged: () => { if (apoloSync) apoloSync.kick(); mgSend('changed', true); if (tarefasWC && !tarefasWC.isDestroyed()) tarefasWC.send('tarefas:changed', true); todayCache.t = 0; if (ui && !ui.isDestroyed()) ui.send('ui-command', { cmd: 'today-refresh' }); },
+    tasksChanged: () => { if (apoloSync) apoloSync.kick(); if (sync) sync.touch(); mgSend('changed', true); if (tarefasWC && !tarefasWC.isDestroyed()) tarefasWC.send('tarefas:changed', true); todayCache.t = 0; if (ui && !ui.isDestroyed()) ui.send('ui-command', { cmd: 'today-refresh' }); },
     notas: () => notasApp && notasApp.notas,
     getKey: () => (notasApp ? notasApp.getKey() : ''),
     keyState: () => (notasApp && notasApp.keyState ? notasApp.keyState() : 'none'),

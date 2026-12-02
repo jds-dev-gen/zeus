@@ -1,0 +1,411 @@
+'use strict';
+/*
+ * Zeus para Android 0.6.0 — o que veio do Zeus do Mac 0.35:
+ *   · contextos Observador / Pessoal (cada espaço pertence a um; a cor do contexto; páginas principais do Mac)
+ *   · Tarefas (as mesmas do Mac: tarefas.json na Drive, tarefas-core.js) — por temas ou por data
+ *   · agenda e tarefas de hoje na página inicial (o Apps Script da conta Google de cada contexto, como no Mac)
+ *   · estilo Olimpo (fundo escuro com luzes, vidro, Inter / Space Grotesk), igual ao do Mac ou escolhido aqui
+ * Carregado antes de app.js: aqui só há funções e constantes (usam o estado S e as funções de app.js quando são chamadas).
+ */
+const CTX = { obs: { name: 'Observador', color: '#D85A30' }, pes: { name: 'Pessoal', color: '#1D9E75' } };
+const CTXS = ['obs', 'pes'];
+const SKIN_CORES = {
+  oceano: ['Oceano', [[32, 128, 170], [88, 82, 170], [40, 140, 110]], [124, 200, 245]],
+  lavanda: ['Lavanda', [[110, 80, 190], [170, 90, 180], [70, 100, 190]], [185, 163, 247]],
+  aurora: ['Aurora', [[30, 150, 120], [30, 110, 150], [110, 180, 80]], [127, 224, 181]],
+  floresta: ['Floresta', [[40, 110, 60], [90, 120, 40], [30, 100, 100]], [159, 213, 138]],
+  poente: ['Poente', [[200, 90, 60], [170, 60, 120], [220, 150, 60]], [245, 169, 124]],
+  rubi: ['Rubi', [[170, 40, 70], [120, 40, 140], [200, 90, 60]], [245, 138, 160]],
+  areia: ['Areia', [[170, 130, 70], [140, 100, 60], [110, 120, 90]], [230, 201, 138]],
+  grafite: ['Grafite', [[90, 100, 115], [70, 75, 90], [110, 110, 120]], [201, 210, 222]]
+};
+const T_COLOR_NAMES = { ouro: 'Ouro', salva: 'Salva', azul: 'Azul', rosa: 'Rosa', lavanda: 'Lavanda', terracota: 'Terracota', petroleo: 'Petróleo', grafite: 'Grafite' };
+const PRIO_LABEL = { alta: 'ALTA', media: 'MÉDIA', baixa: 'BAIXA' };
+const PRIO_N = p => ({ alta: 0, media: 1, baixa: 2 }[p] ?? 3);
+const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const ymd = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const addDays = (s, n) => { const x = new Date(s + 'T12:00:00'); x.setDate(x.getDate() + n); return ymd(x); };
+const shortDate = s => { const [, m, d] = s.split('-').map(Number); return `${d} ${MES[m - 1]}`; };
+const ICON_TASKS = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4" width="7" height="7" rx="2"/><path d="m5.6 7.6 1.3 1.3 2.2-2.4"/><path d="M14 6h6.5M14 9h4"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="M14 15.5h6.5M14 18.5h4"/></svg>';
+
+/* ================= contextos ================= */
+const macCfg = () => S.macCfg || {};
+const ctxK = () => (CTXS.includes(S.ctx) ? S.ctx : 'obs');
+const spKind = sp => !sp ? 'obs' : CTXS.includes(sp.kind) ? sp.kind : /pessoal|casa|fam[ií]lia|personal|lazer|privad/i.test(sp.name || '') ? 'pes' : 'obs';
+const kindOfSpace = id => spKind(S.spaces.find(x => x.id === id));
+// cor própria do contexto (no Mac, com o layout simples, cada contexto pode ter a sua cor do Olimpo)
+function ctxSkin(k) { const m = macCfg(), c = m.layout === 'simple' && m.ctxs && m.ctxs[k] && m.ctxs[k].skin; return c && SKIN_CORES[c] ? c : null; }
+const ctxColor = k => { const c = ctxSkin(k); return c ? `rgb(${SKIN_CORES[c][2]})` : CTX[k].color; };
+const ctxSpaces = k => S.spaces.filter(x => spKind(x) === (k || ctxK()));
+function ensureCtxSpaces() {
+  S.spaces.forEach(x => { if (!CTXS.includes(x.kind)) x.kind = spKind(x); });
+  CTXS.forEach(k => { if (!S.spaces.some(x => x.kind === k)) S.spaces.push({ id: k === 'obs' ? 'obs' : 'pessoal', name: CTX[k].name, kind: k }); });
+}
+function setCtx(k, quiet) {
+  if (!CTXS.includes(k)) return;
+  const was = ctxK();
+  S.ctx = k;
+  ensureCtxSpaces();
+  if (kindOfSpace(S.space) !== k) {
+    const keep = (S.ctxSpace || {})[k];
+    S.space = ctxSpaces(k).some(x => x.id === keep) ? keep : ctxSpaces(k)[0].id;
+  }
+  S.ctxSpace = Object.assign({}, S.ctxSpace, { [k]: S.space });
+  savePrefs(); saveTabs();
+  if (quiet || was === k) return;
+  // estava numa página: vai para a última página aberta deste contexto (ou para o Início)
+  if (S.view === 'tab') { const t = spaceTabs()[0]; if (t) { openTab(t.id); return; } S.view = 'home'; }
+  render(true);
+  if (S.view === 'home') loadAgenda();
+}
+const ctxSeg = () => `<div class="ctxseg" role="tablist" aria-label="Contexto">${CTXS.map(k => `<button class="${k === ctxK() ? 'on' : ''}" data-act="ctx" data-k="${k}" style="--c:${ctxColor(k)}" role="tab" aria-selected="${k === ctxK()}"><i></i>${CTX[k].name}</button>`).join('')}</div>`;
+// páginas principais do contexto (as do Início do Mac, no layout simples)
+function ctxPagesHTML() {
+  const k = ctxK(), m = macCfg(), pages = (m.ctxs && m.ctxs[k] && m.ctxs[k].pages) || [];
+  if (!pages.length) return '';
+  return `<div class="sect"><div class="lbl">Páginas principais · ${esc(CTX[k].name)}</div><div class="sites">${pages.map(p => { const h = hostOf(p.url); return `<button class="site" data-act="openUrl" data-url="${esc(p.url)}"><span class="sq">${esc(((p.title || h)[0] || '·').toUpperCase())}<img src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=128" alt="" onerror="this.remove()"></span><em>${esc(p.title || h)}</em></button>`; }).join('')}</div></div>`;
+}
+
+/* ================= estilo (clássico / Olimpo) ================= */
+function olimpoOn() {
+  const p = S.skinPref || 'mac';
+  if (p === 'olimpo') return true;
+  if (p === 'classico') return false;
+  return macCfg().skin === 'olimpo' || !!ctxSkin(ctxK());
+}
+function olimpoCor() {
+  if (S.corPref && S.corPref !== 'mac' && SKIN_CORES[S.corPref]) return S.corPref;
+  const c = ctxSkin(ctxK()) || macCfg().skinCor;
+  return SKIN_CORES[c] ? c : 'oceano';
+}
+let skinKey = '';
+function applySkin() {
+  const on = olimpoOn(), cor = on ? olimpoCor() : '', k = ctxK();
+  const key = [on, cor, k, ctxColor(k)].join('|');
+  if (key === skinKey) return;
+  skinKey = key;
+  const root = document.documentElement;
+  root.style.setProperty('--ctx', ctxColor(k));
+  if (on) {
+    const [, [a, b, c], ac] = SKIN_CORES[cor];
+    root.setAttribute('data-skin', 'olimpo');
+    root.style.setProperty('--luz1', `rgba(${a},.5)`);
+    root.style.setProperty('--luz1b', `rgba(${a.map(v => Math.round(v * 0.62))},.2)`);
+    root.style.setProperty('--luz2', `rgba(${b},.4)`);
+    root.style.setProperty('--luz3', `rgba(${c},.3)`);
+    root.style.setProperty('--acento', `rgb(${ac})`);
+    root.style.setProperty('--acento-rgb', ac.join(','));
+  } else root.removeAttribute('data-skin');
+  ZN.call('chrome', { dark: on }).catch(() => {});
+}
+
+/* ================= Tarefas (as mesmas do Mac; tarefas-core.js) ================= */
+const TC = window.TarefasCore;
+let tf = TC.normalizeTarefas({}), tfT = null;
+const tfGet = () => TC.mergeTarefas(tf, {});
+async function loadTarefas() {
+  try { const t = await ZN.call('storeRead', { name: 'tarefas.json' }); if (t) tf = TC.normalizeTarefas(JSON.parse(t)); } catch (e) { /* primeira vez */ }
+}
+function saveTarefas(fromSync) {
+  clearTimeout(tfT);
+  tfT = setTimeout(() => ZN.call('storeWrite', { name: 'tarefas.json', text: JSON.stringify(tf) }).catch(() => {}), 300);
+  if (!fromSync) Sync.touch();
+}
+function tfApply(d) {
+  tf = TC.normalizeTarefas(d);
+  saveTarefas(true);
+  if (S.taskOpen && !tf.tasks.some(t => t.id === S.taskOpen)) { S.taskOpen = null; if (S.overlay === 'task') S.overlay = null; }
+  if (S.view === 'tarefas' || S.view === 'home' || S.overlay) renderSoon();
+}
+const taskById = id => tf.tasks.find(t => t.id === id) || null;
+const areaById = id => tf.areas.find(a => a.id === id) || null;
+function taskSet(id, patch) {
+  const t = taskById(id); if (!t) return;
+  Object.assign(t, patch, { updated: Date.now() });
+  saveTarefas(); renderSoon();
+}
+function taskAdd(title, o) {
+  title = String(title || '').trim().slice(0, 300); if (!title) return null;
+  const t = Object.assign({ id: 't' + uid(), title, due: '', time: '', notes: '', area: '', prio: '', order: 0, done: false, doneAt: 0, created: Date.now(), link: null, gid: '' }, o || {}, { updated: Date.now() });
+  if (t.area && !areaById(t.area)) t.area = '';
+  tf.tasks.push(t); saveTarefas(); renderSoon();
+  return t;
+}
+function taskDone(id, done) { const t = taskById(id); if (!t) return; taskSet(id, { done, doneAt: done ? Date.now() : 0 }); toast(done ? 'Tarefa feita' : 'Voltou a estar por fazer'); }
+function taskDel(id) { tf.tasks = tf.tasks.filter(t => t.id !== id); tf.del[id] = Date.now(); saveTarefas(); renderSoon(); }
+function areaAdd(name) {
+  name = String(name || '').trim().slice(0, 60); if (!name) return null;
+  const used = new Set(tf.areas.map(a => a.color));
+  const color = TC.COLORS.find(c => !used.has(c)) || TC.COLORS[tf.areas.length % TC.COLORS.length];
+  const a = { id: 'a' + uid(), name, color, order: tf.areas.reduce((m, x) => Math.max(m, x.order), 0) + 1, updated: Date.now() };
+  tf.areas.push(a); saveTarefas(); renderSoon();
+  return a;
+}
+function areaDel(id) {
+  const now = Date.now();
+  tf.areas = tf.areas.filter(a => a.id !== id); tf.adel[id] = now;
+  tf.tasks.forEach(t => { if (t.area === id) { t.area = ''; t.updated = now; } });
+  saveTarefas(); renderSoon();
+}
+// a que contexto pertence um tema: o escolhido no Mac (Definições › Contextos), o escolhido aqui, ou pelo nome (como no Mac)
+function themeCtx(areaId) {
+  const m = macCfg().ctxThemes || {};
+  if (areaId && m[areaId]) return m[areaId];
+  if (areaId && (S.themeCtx || {})[areaId]) return S.themeCtx[areaId];
+  return /pessoa|casa|fam[ií]lia/i.test((areaById(areaId) || {}).name || '') ? 'pes' : 'obs';
+}
+function dueLabel(t, today) {
+  if (!t.due) return '';
+  const day = t.due === today ? 'hoje' : t.due === addDays(today, 1) ? 'amanhã' : shortDate(t.due);
+  return day + (t.time ? ' ' + t.time : '');
+}
+function tfVisible(t, showDone, cutoff) {
+  if (t.done && !(showDone && t.doneAt >= cutoff)) return false;
+  const f = S.tfCtx || 'all';
+  if (f !== 'all' && themeCtx(t.area) !== f) return false;
+  const q = (S.tfQ || '').toLowerCase().trim();
+  if (q && !(t.title + ' ' + t.notes + ' ' + ((areaById(t.area) || {}).name || '')).toLowerCase().includes(q)) return false;
+  return true;
+}
+function taskCard(t, today) {
+  const a = areaById(t.area);
+  const late = t.due && t.due < today && !t.done;
+  return `<div class="tcd ${a ? '' : 'nocolor'} ${t.done ? 'done' : ''}" data-act="topen" data-id="${esc(t.id)}" ${a ? `style="--cc:var(--c-${a.color})"` : ''}>
+    <button class="ck" data-act="tdone" data-id="${esc(t.id)}" aria-label="${t.done ? 'Voltar a pôr por fazer' : 'Marcar como feita'}"></button>
+    <div class="tt">${esc(t.title)}</div>
+    ${t.notes || t.due || t.link || t.prio ? `<div class="mt">${t.notes ? '<span class="ic">📝</span>' : ''}${t.link ? '<span class="chp">🔗</span>' : ''}${t.due ? `<span class="chp ${late ? 'late' : ''}">${late ? 'atrasada · ' : ''}${esc(dueLabel(t, today))}</span>` : ''}${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}</div>` : ''}
+  </div>`;
+}
+function tarefasScreen() {
+  const today = ymd(), showDone = !!S.tfDone, cutoff = Date.now() - 30 * 864e5;
+  const vis = tf.tasks.filter(t => tfVisible(t, showDone, cutoff));
+  const open = tf.tasks.filter(t => !t.done), nToday = open.filter(t => t.due && t.due <= today).length, nLate = open.filter(t => t.due && t.due < today).length;
+  const f = S.tfCtx || 'all', view = S.tfView || 'board';
+  const chip = (id, name, col) => `<button class="chip ${f === id ? 'on' : ''}" data-act="tfctx" data-f="${id}">${col ? `<i class="cdot" style="background:${col}"></i>` : ''}${name}</button>`;
+  let body = '';
+  if (!tf.tasks.length && !tf.areas.length) {
+    body = `<div class="card-box"><b>As tuas tarefas, por temas</b><p class="hint">${Sync.st.connected ? 'Ainda não há tarefas. Cria um tema e põe lá as tarefas — aparecem também nas Tarefas do Zeus do Mac (precisa da versão 0.35 ou mais recente no Mac).' : 'Liga a Drive nas Definições para trazer as Tarefas do Zeus do Mac.'}</p><div class="row-btns"><button class="btn" data-act="tfarea">+ Criar um tema</button></div></div>`;
+  } else if (view === 'board') {
+    const areas = tf.areas.filter(a => f === 'all' || themeCtx(a.id) === f);
+    const cols = areas.map(a => ({ id: a.id, name: a.name, color: a.color }));
+    if (vis.some(t => !t.area) || (f === 'all' || f === 'obs')) cols.push({ id: '', name: 'Sem tema', color: '' });
+    body = `<div class="board">${cols.map(c => {
+      const tt = vis.filter(t => (t.area || '') === c.id).sort((x, y) => (x.done - y.done) || PRIO_N(x.prio) - PRIO_N(y.prio) || x.order - y.order || x.created - y.created);
+      return `<section class="col" ${c.color ? `style="--cc:var(--c-${c.color})"` : ''}>
+        <div class="ch"><span class="cd"></span><h2>${esc(c.name)}</h2><span class="n">${tt.filter(t => !t.done).length}</span>${c.id ? `<button class="more" data-act="tfareaedit" data-id="${esc(c.id)}" aria-label="Opções do tema">⋯</button>` : ''}</div>
+        <div class="cards2">${tt.map(t => taskCard(t, today)).join('') || '<p class="hint" style="padding:10px 4px">Sem tarefas.</p>'}</div>
+        <form class="tadd" data-area="${esc(c.id)}" autocomplete="off"><span>+</span><input class="inp" name="t" enterkeyhint="done" placeholder="Tarefa neste tema" maxlength="300"></form>
+      </section>`;
+    }).join('')}<div class="newcol"><button class="btn ghost" data-act="tfarea">+ Tema novo</button></div></div>`;
+  } else {
+    const wk = addDays(today, 7), tom = addDays(today, 1);
+    const tasks = vis.filter(t => !t.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.time || '99').localeCompare(b.time || '99') || PRIO_N(a.prio) - PRIO_N(b.prio));
+    const groups = [
+      ['Atrasadas', tasks.filter(t => t.due && t.due < today), 'late'],
+      ['Hoje', tasks.filter(t => t.due === today), 'today'],
+      ['Amanhã', tasks.filter(t => t.due === tom)],
+      ['Próximos 7 dias', tasks.filter(t => t.due > tom && t.due <= wk)],
+      ['Mais tarde', tasks.filter(t => t.due > wk)],
+      ['Sem data', tasks.filter(t => !t.due)]
+    ];
+    if (showDone) groups.push(['Feitas (últimos 30 dias)', vis.filter(t => t.done)]);
+    const row = t => { const a = areaById(t.area); return `<div class="trow ${t.done ? 'done' : ''}" data-act="topen" data-id="${esc(t.id)}"><button class="ck" data-act="tdone" data-id="${esc(t.id)}" aria-label="Feita"></button>
+      <div class="tt">${t.time ? `<span class="tm">${esc(t.time)}</span>` : ''}${esc(t.title)}</div>
+      <div class="rm">${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}${t.due && t.due !== today ? `<span>${esc(t.due < today ? 'era para ' + shortDate(t.due) : dueLabel(t, today))}</span>` : ''}</div></div>`; };
+    const longToday = new Date().toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
+    body = '<div class="tlist">' + groups.map(([name, tt, cls]) => {
+      if (cls === 'today') return `<section class="grp today"><div class="today-h"><div><b>Hoje</b><span>${esc(longToday)}</span></div><em>${tt.length ? tt.length + (tt.length === 1 ? ' tarefa' : ' tarefas') : ''}</em></div>${tt.length ? tt.map(row).join('') : '<p class="hint" style="padding:6px 0 10px">Nada marcado para hoje.</p>'}
+        <form class="tadd today" data-due="${today}" autocomplete="off"><span>+</span><input class="inp" name="t" enterkeyhint="done" placeholder="Nova tarefa para hoje" maxlength="300"><select name="a" aria-label="Tema"><option value="">Sem tema</option>${tf.areas.map(a => `<option value="${esc(a.id)}" ${a.id === S.tfTodayArea ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></form></section>`;
+      return tt.length ? `<section class="grp ${cls || ''}"><div class="sec"><span>${name}</span><span>${tt.length}</span></div>${tt.map(row).join('')}</section>` : '';
+    }).join('') + '</div>';
+  }
+  return `<div class="scr wide">
+    <div class="tf-head"><h1>Tarefas</h1><small class="hint">${open.length} por fazer${nToday ? ` · ${nToday} para hoje` : ''}${nLate ? ` · <b class="late">${nLate} atrasada${nLate > 1 ? 's' : ''}</b>` : ''}</small><span class="grow"></span>
+      <div class="seg2"><button class="${view === 'board' ? 'on' : ''}" data-act="tfview" data-v="board">Temas</button><button class="${view === 'list' ? 'on' : ''}" data-act="tfview" data-v="list">Por data</button></div></div>
+    <div class="chips">${chip('all', 'Todos')}${CTXS.map(k => chip(k, CTX[k].name, ctxColor(k))).join('')}<button class="chip ${showDone ? 'on' : ''}" data-act="tfshowdone">Mostrar feitas</button></div>
+    <input class="inp" id="tfq" type="search" placeholder="Procurar nas tarefas" value="${esc(S.tfQ || '')}">
+    ${body}
+  </div>`;
+}
+/* folha de uma tarefa (por cima) */
+function taskSheet() {
+  const t = taskById(S.taskOpen); if (!t) return '';
+  const a = areaById(t.area), today = ymd(), tom = addDays(today, 1);
+  return `<div class="sheet tsheet" role="dialog" aria-label="Tarefa">
+    <div class="tsh-h"><span class="bar" style="background:${a ? `var(--c-${a.color})` : 'var(--line2)'}"></span><span>${a ? esc(a.name) : 'Sem tema'}${t.done ? ' · feita' : ''}</span><span class="grow"></span><button class="tb" data-act="sclose" aria-label="Fechar">${I.x}</button></div>
+    <textarea class="tsh-title" id="tTitle" rows="2" maxlength="300">${esc(t.title)}</textarea>
+    <div class="f"><span>Tema</span><select id="tArea"><option value="">Sem tema</option>${tf.areas.map(x => `<option value="${esc(x.id)}" ${x.id === t.area ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+    <div class="f"><span>Prioridade</span><div class="pseg">${['alta', 'media', 'baixa', ''].map(p => `<button data-act="tprio" data-p="${p}" class="${p || 'none'} ${(t.prio || '') === p ? 'on' : ''}">${p ? PRIO_LABEL[p] : '—'}</button>`).join('')}</div></div>
+    <div class="f"><span>Data</span><div class="two"><input type="date" id="tDue" value="${esc(t.due)}"><input type="time" id="tTime" value="${esc(t.time)}"></div></div>
+    <div class="f"><span></span><div class="qd">${[['', 'Sem data'], [today, 'Hoje'], [tom, 'Amanhã']].map(([v, l]) => `<button data-act="tqd" data-v="${v}" class="${(t.due || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <textarea class="tsh-notes" id="tNotes" placeholder="Notas…">${esc(t.notes)}</textarea>
+    ${t.link ? `<button class="tsh-link" data-act="openUrl" data-url="${esc(t.link.url)}">🔗 ${esc(t.link.title || t.link.url)}</button>` : ''}
+    <p class="hint">${t.created ? 'Criada a ' + new Date(t.created).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }) : ''}${t.gid ? ' · também no Google Tasks' : ''}</p>
+    <div class="row-btns"><button class="btn" data-act="tsheetdone">${t.done ? 'Voltar a pôr por fazer' : '✓ Feita'}</button><span class="grow"></span><button class="btn danger ${S.delArmed === 'task' ? 'armed' : ''}" data-act="tdel">${S.delArmed === 'task' ? 'Apagar mesmo?' : 'Apagar'}</button></div>
+  </div>`;
+}
+function areaSheet() {
+  const a = areaById(S.areaOpen); if (!a) return '';
+  const k = themeCtx(a.id), fromMac = !!(macCfg().ctxThemes || {})[a.id];
+  return `<div class="sheet" role="dialog" aria-label="Tema"><h2>Tema</h2>
+    <input class="inp" id="aName" value="${esc(a.name)}" maxlength="60" aria-label="Nome do tema">
+    <div class="lbl">Cor</div>
+    <div class="aswatch">${TC.COLORS.map(c => `<button class="${a.color === c ? 'on' : ''}" data-act="acolor" data-c="${c}" style="background:var(--c-${c})" aria-label="${T_COLOR_NAMES[c]}"></button>`).join('')}</div>
+    <div class="lbl">Contexto</div>
+    <div class="chips">${CTXS.map(x => `<button class="chip ${k === x ? 'on' : ''}" data-act="actx" data-k="${x}"><i class="cdot" style="background:${ctxColor(x)}"></i>${CTX[x].name}</button>`).join('')}</div>
+    ${fromMac ? '<p class="hint">Escolhido no Zeus do Mac (Definições › Contextos). Mudar aqui só vale para o tablet.</p>' : ''}
+    <div class="row-btns"><button class="btn" data-act="sclose">Feito</button><span class="grow"></span><button class="btn danger ${S.delArmed === 'area' ? 'armed' : ''}" data-act="adel">${S.delArmed === 'area' ? 'Apagar? As tarefas ficam sem tema' : 'Apagar o tema'}</button></div>
+  </div>`;
+}
+
+/* ================= agenda e tarefas de hoje (Apps Script da conta Google do contexto) ================= */
+const AG = {};
+const feedOf = k => { const m = macCfg(); const f = m.ctxs && m.ctxs[k] && m.ctxs[k].feed; return f && f.url && f.key ? f : null; };
+function feedUrl(f, params) {
+  const u = new URL(f.url);
+  Object.entries(params || {}).forEach(([k, v]) => u.searchParams.set(k, v));
+  u.searchParams.set('k', f.key);
+  return u.toString();
+}
+async function feedCall(f, params) {
+  const txt = await ZN.call('httpGet', { url: feedUrl(f, params) });
+  let j = null; try { j = JSON.parse(txt); } catch (e) { throw new Error('A conta Google não respondeu como esperado.'); }
+  if (!j.ok) throw new Error(j.error || 'Erro no Apps Script.');
+  return j;
+}
+async function loadAgenda(force) {
+  const k = ctxK(), f = feedOf(k); if (!f) return;
+  const a = AG[k] || (AG[k] = {}), date = ymd();
+  if (!force && a.data && a.date === date && Date.now() - a.at < 5 * 60 * 1000) return;
+  if (a.busy) return;
+  a.busy = true;
+  try { a.data = await feedCall(f, { date }); a.at = Date.now(); a.date = date; a.err = ''; }
+  catch (e) { a.err = e.message; }
+  a.busy = false;
+  if (S.view === 'home') render();
+}
+const hhmm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function agendaHTML() {
+  const k = ctxK(), f = feedOf(k), a = AG[k] || {}, today = ymd(), now = Date.now();
+  const d = f && a.date === today ? a.data : null;
+  // tarefas do Zeus (as das Tarefas) dos temas deste contexto, com data até hoje
+  const mine = tf.tasks.filter(t => !t.done && t.due && t.due <= today && themeCtx(t.area) === k)
+    .map(t => ({ src: 'z', id: t.id, title: t.time ? `${t.time} · ${t.title}` : t.title, due: t.due, overdue: t.due < today, sub: (areaById(t.area) || {}).name || '' }));
+  const gids = new Set(tf.tasks.map(t => t.gid).filter(Boolean));
+  const gt = d ? (d.tasks || []).filter(t => !gids.has(t.id)).map(t => ({ src: 'g', id: t.id, list: t.list, title: t.title, due: t.due || today, overdue: !!t.overdue, sub: t.listName || '' })) : [];
+  const tasks = mine.concat(gt).sort((x, y) => (x.overdue - y.overdue) || (x.overdue ? y.due.localeCompare(x.due) : 0) || x.title.localeCompare(y.title));
+  let ev = '';
+  if (!f) ev = `<p class="hint">Ainda não chegou a conta Google de ${esc(CTX[k].name)}. No Zeus do Mac (0.35 ou mais recente): Definições › Página principal › Ligar contas, e em Contextos escolhe a conta de cada contexto.</p>`;
+  else if (!d) ev = `<p class="hint">${a.err ? `<span class="err">${esc(a.err)}</span>` : 'A carregar…'}</p>`;
+  else {
+    const evs = (d.events || []).slice().sort((x, y) => (y.allDay - x.allDay) || String(x.start).localeCompare(String(y.start)));
+    ev = evs.length ? `<ul class="today-list">${evs.map(e => {
+      const st = new Date(e.start).getTime(), en = new Date(e.end).getTime();
+      const state = e.allDay ? '' : en < now ? 'past' : st <= now ? 'now' : '';
+      return `<li class="ev ${state}"><span class="when">${e.allDay ? 'Todo o dia' : hhmm(e.start) + '<small>' + hhmm(e.end) + '</small>'}</span><span class="edot" style="background:${esc(e.color || 'var(--fg)')}"></span><span class="what"><b>${esc(e.title)}</b>${e.location ? `<small>${esc(e.location)}</small>` : ''}</span>${e.meet ? `<button class="tbtn" data-act="ext" data-url="${esc(e.meet)}">Meet</button>` : ''}</li>`;
+    }).join('')}</ul>` : '<p class="hint">Nada marcado para hoje.</p>';
+  }
+  let lateHead = false;
+  const tk = tasks.map(t => (t.overdue && !lateHead && (lateHead = true) ? '<li class="tkh">Atrasadas</li>' : '') + `<li class="tk ${t.overdue ? 'late' : ''}"><button class="ck" data-act="agdone" data-src="${t.src}" data-id="${esc(t.id)}" data-list="${esc(t.list || '')}" aria-label="Marcar “${esc(t.title)}” como feita"></button><span class="what" ${t.src === 'z' ? `data-act="topen" data-id="${esc(t.id)}"` : ''}><b>${esc(t.title)}</b>${(() => { const bits = [t.overdue ? 'Era para ' + t.due.split('-').reverse().slice(0, 2).join('/') : '', t.sub].filter(Boolean); return bits.length ? `<small>${esc(bits.join(' · '))}</small>` : ''; })()}</span></li>`).join('');
+  return `<div class="today-grid" style="--cc:${ctxColor(k)}">
+    <section><div class="lbl">Agenda de hoje · ${esc(CTX[k].name)}${f ? '<button data-act="agreload" aria-label="Atualizar">↻</button>' : ''}</div>${ev}</section>
+    <section><div class="lbl">Tarefas de hoje<button data-act="agnew">+ Tarefa</button></div>${tk ? `<ul class="today-list">${tk}</ul>` : `<p class="hint">${f && !d && !a.err ? 'A carregar…' : 'Sem tarefas para hoje.'}</p>`}</section>
+  </div>`;
+}
+async function agendaDone(b) {
+  const src = b.dataset.src, id = b.dataset.id;
+  if (src === 'z') { taskDone(id, true); return; }
+  const k = ctxK(), f = feedOf(k), a = AG[k]; if (!f) return;
+  const li = b.closest('li'); if (li) li.classList.add('done');
+  b.disabled = true;
+  try {
+    await feedCall(f, { action: 'done', list: b.dataset.list, task: id });
+    if (a && a.data) a.data.tasks = (a.data.tasks || []).filter(t => !(t.id === id && t.list === b.dataset.list));
+    toast('Tarefa feita'); setTimeout(render, 400);
+  } catch (e) { if (li) li.classList.remove('done'); b.disabled = false; toast(e.message || 'Não foi possível marcar a tarefa.'); }
+}
+
+/* ================= toques (antes dos de app.js; o que é tratado aqui não segue) ================= */
+const TF_ACTS = new Set(['ctx', 'tfview', 'tfctx', 'tfshowdone', 'tfarea', 'tfareaedit', 'topen', 'tdone', 'tprio', 'tqd', 'tsheetdone', 'tdel', 'acolor', 'actx', 'adel', 'agdone', 'agreload', 'agnew', 'ext', 'skin', 'cor']);
+function zeus6Click(e) {
+  if (Date.now() - (S.longAt || 0) < 800) return false;
+  const b = e.target.closest('[data-act]'); if (!b || !TF_ACTS.has(b.dataset.act)) return false;
+  // a caixa de uma tarefa dentro de um cartão: marca como feita (não abre a tarefa)
+  const act = b.dataset.act;
+  if (!['tdel', 'adel'].includes(act)) S.delArmed = null;
+  switch (act) {
+    case 'ctx': setCtx(b.dataset.k); break;
+    case 'tfview': S.tfView = b.dataset.v; savePrefs(); render(true); break;
+    case 'tfctx': S.tfCtx = b.dataset.f; savePrefs(); render(true); break;
+    case 'tfshowdone': S.tfDone = !S.tfDone; render(true); break;
+    case 'tfarea': { const n = prompt('Nome do tema novo (por exemplo um projeto, um podcast, uma equipa)'); const a = n && areaAdd(n); if (a && S.tfCtx && S.tfCtx !== 'all') { S.themeCtx = Object.assign({}, S.themeCtx, { [a.id]: S.tfCtx }); savePrefs(); } break; }
+    case 'tfareaedit': S.areaOpen = b.dataset.id; S.overlay = 'area'; render(); break;
+    case 'topen': S.taskOpen = b.dataset.id; S.overlay = 'task'; render(); break;
+    case 'tdone': { const t = taskById(b.dataset.id); if (t) taskDone(t.id, !t.done); break; }
+    case 'tprio': taskSet(S.taskOpen, { prio: b.dataset.p }); render(true); break;
+    case 'tqd': taskSet(S.taskOpen, { due: b.dataset.v, time: b.dataset.v ? (taskById(S.taskOpen) || {}).time || '' : '' }); render(true); break;
+    case 'tsheetdone': { const t = taskById(S.taskOpen); if (t) { flushTaskSheet(); taskDone(t.id, !t.done); S.overlay = null; S.taskOpen = null; render(); } break; }
+    case 'tdel': if (S.delArmed !== 'task') { S.delArmed = 'task'; render(true); setTimeout(() => { if (S.delArmed === 'task') { S.delArmed = null; render(true); } }, 4000); } else { S.delArmed = null; taskDel(S.taskOpen); S.overlay = null; S.taskOpen = null; render(); toast('Tarefa apagada'); } break;
+    case 'acolor': { const a = areaById(S.areaOpen); if (a) { a.color = b.dataset.c; a.updated = Date.now(); saveTarefas(); render(true); } break; }
+    case 'actx': S.themeCtx = Object.assign({}, S.themeCtx, { [S.areaOpen]: b.dataset.k }); savePrefs(); render(true); break;
+    case 'adel': if (S.delArmed !== 'area') { S.delArmed = 'area'; render(true); setTimeout(() => { if (S.delArmed === 'area') { S.delArmed = null; render(true); } }, 4000); } else { S.delArmed = null; areaDel(S.areaOpen); S.overlay = null; S.areaOpen = null; render(); toast('Tema apagado'); } break;
+    case 'agdone': agendaDone(b); break;
+    case 'agreload': loadAgenda(true); toast('A atualizar a agenda…'); break;
+    case 'agnew': { const n = prompt('Nova tarefa para hoje'); if (n && n.trim()) { const area = tf.areas.find(a => themeCtx(a.id) === ctxK()); taskAdd(n, { due: ymd(), area: ctxK() === 'obs' ? '' : (area ? area.id : '') }); toast('Tarefa criada para hoje'); } break; }
+    case 'ext': ZN.call('openExternal', { url: b.dataset.url }); break;
+    case 'skin': S.skinPref = b.dataset.v; savePrefs(); render(true); break;
+    case 'cor': S.corPref = b.dataset.v; savePrefs(); render(true); break;
+  }
+  return true;
+}
+// o que se escreve na folha da tarefa / do tema passa para a tarefa (sem esperar pelo "Feito")
+function flushTaskSheet() {
+  const t = taskById(S.taskOpen);
+  if (t && S.overlay === 'task') {
+    const ti = $('#tTitle'), no = $('#tNotes');
+    const p = {};
+    if (ti && ti.value.trim() && ti.value.trim() !== t.title) p.title = ti.value.trim().slice(0, 300);
+    if (no && no.value !== t.notes) p.notes = no.value.slice(0, 4000);
+    if (Object.keys(p).length) taskSet(t.id, p);
+  }
+  const a = areaById(S.areaOpen);
+  if (a && S.overlay === 'area') { const n = $('#aName'); if (n && n.value.trim() && n.value.trim() !== a.name) { a.name = n.value.trim().slice(0, 60); a.updated = Date.now(); saveTarefas(); } }
+}
+document.addEventListener('input', e => {
+  if (['tTitle', 'tNotes', 'aName'].includes(e.target.id)) { clearTimeout(flushTaskSheet.t); flushTaskSheet.t = setTimeout(flushTaskSheet, 700); }
+  if (e.target.id === 'tfq') { S.tfQ = e.target.value; clearTimeout(document.tfqT); document.tfqT = setTimeout(() => { const pos = e.target.selectionStart; render(true); const z = $('#tfq'); if (z) { z.focus(); z.setSelectionRange(pos, pos); } }, 250); }
+});
+document.addEventListener('change', e => {
+  const id = e.target.id;
+  if (id === 'tArea') taskSet(S.taskOpen, { area: e.target.value });
+  else if (id === 'tDue') taskSet(S.taskOpen, { due: e.target.value });
+  else if (id === 'tTime') taskSet(S.taskOpen, { time: e.target.value, due: (taskById(S.taskOpen) || {}).due || (e.target.value ? ymd() : '') });
+  else if (e.target.closest('form.tadd.today') && e.target.name === 'a') S.tfTodayArea = e.target.value;
+  else return;
+  if (S.overlay === 'task') render(true);
+});
+document.addEventListener('submit', e => {
+  const fm = e.target.closest('form.tadd'); if (!fm) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const inp = fm.querySelector('input[name="t"]'), v = inp.value.trim(); if (!v) return;
+  const sel = fm.querySelector('select[name="a"]');
+  const area = sel ? sel.value : (fm.dataset.area || '');
+  taskAdd(v, { area, due: fm.dataset.due || '' });
+  inp.value = '';
+  // continua a escrever a seguinte no mesmo sítio
+  const key = fm.dataset.due ? '[data-due]' : `[data-area="${CSS.escape(area)}"]`;
+  setTimeout(() => { render(true); const n = document.querySelector(`form.tadd${key} input[name="t"]`); if (n) n.focus(); }, 30);
+}, true);
+
+/* ================= definições: estilo ================= */
+function skinSettingsHTML() {
+  const p = S.skinPref || 'mac', c = S.corPref || 'mac', m = macCfg();
+  const macTxt = m.skin ? (m.skin === 'olimpo' || ctxSkin(ctxK()) ? `Olimpo · ${SKIN_CORES[olimpoCorMac()][0]}` : 'Clássico') : 'ainda não chegou do Mac';
+  const opt = (v, l) => `<button class="chip ${p === v ? 'on' : ''}" data-act="skin" data-v="${v}">${l}</button>`;
+  return `<div class="card-box"><div class="lbl">Estilo</div>
+    <div class="chips">${opt('mac', 'Igual ao Mac')}${opt('classico', 'Clássico')}${opt('olimpo', 'Olimpo')}</div>
+    <p class="hint">${p === 'mac' ? 'O mesmo estilo do Zeus do Mac (agora: ' + esc(macTxt) + '). Com o layout simples, cada contexto pode ter a sua cor.' : p === 'olimpo' ? 'Fundo escuro com luzes de cor, como o Olimpo.' : 'Branco e preto.'}</p>
+    ${olimpoOn() ? `<div class="lbl">Cor do Olimpo</div><div class="chips"><button class="chip ${c === 'mac' ? 'on' : ''}" data-act="cor" data-v="mac">Igual ao Mac</button>${Object.entries(SKIN_CORES).map(([k, [n, , ac]]) => `<button class="chip ${c === k ? 'on' : ''}" data-act="cor" data-v="${k}"><i class="cdot" style="background:rgb(${ac})"></i>${n}</button>`).join('')}</div>` : ''}
+  </div>`;
+}
+const olimpoCorMac = () => { const c = ctxSkin(ctxK()) || macCfg().skinCor; return SKIN_CORES[c] ? c : 'oceano'; };
