@@ -296,7 +296,7 @@ function setupMacGyver(x) {
   }
   async function removeTask(id) {
     const i = D.tasks.findIndex(t => t.id === id);
-    if (i > -1) { const [t] = D.tasks.splice(i, 1); save(); syncGoogle(t, 'delete'); x.tasksChanged(); return true; }
+    if (i > -1) { const [t] = D.tasks.splice(i, 1); if (t.ap && t.ap.id) (D.apDel = D.apDel || []).push(t.ap.id); save(); syncGoogle(t, 'delete'); x.tasksChanged(); return true; }
     const g = parseG(id); if (!g) throw new Error('Não encontrei essa tarefa.');
     await gCall(g.feed, { action: 'delete', list: g.list, task: g.id });
     G.tasks = G.tasks.filter(z => z.id !== g.id); x.tasksChanged();
@@ -931,7 +931,20 @@ Páginas (o Zeus é um browser):
   h('openApp', id => { x.openApp(String(id)); return true; });
   h('scriptUpdate', () => x.scriptUpdate());
 
+  // ponte para a sincronização com o Apolo (apolo-sync.js)
+  const apoloBridge = {
+    tasks: () => D.tasks,
+    areas: () => D.areas,
+    addLocal: o => { const t = { id: uid(), title: str(o.title, 300), due: okDate(o.due), time: '', notes: '', link: null, source: str(o.source, 120), created: Date.now(), done: false, area: o.area || '', prio: '', order: nextOrder(o.area || '') }; D.tasks.push(t); pushToGoogle(t); return t; },
+    removeLocal: id => { const i = D.tasks.findIndex(t => t.id === id); if (i > -1) { const [t] = D.tasks.splice(i, 1); syncGoogle(t, 'delete'); } },
+    google: (t, what) => { try { syncGoogle(t, what); } catch (e) { /* ok */ } },
+    tombs: () => (D.apDel || []).slice(),
+    clearTombs: ids => { if (!ids.length) return; D.apDel = (D.apDel || []).filter(i => !ids.includes(i)); },
+    save: () => save(),
+    changed: () => x.tasksChanged()
+  };
   return {
+    apoloBridge,
     listenKey,
     homeTasks,
     searchTasks: (q, n) => {

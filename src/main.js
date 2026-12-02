@@ -25,6 +25,7 @@ const { setupEncaixe } = require('./encaixe');
 const { Scores } = require('./scores');
 const { Zoom, mergeZoom } = require('./zoom');
 const { Sync } = require('./sync');
+const { ApoloSync } = require('./apolo-sync');
 const { mergeNotas } = require('./notas-core');
 const PKG = require('../package.json');
 
@@ -1863,6 +1864,10 @@ function setupSync() {
   });
   sync.start();
   powerMonitor.on('resume', () => setTimeout(() => sync.now(), 8000));
+  handle('apolo:status', () => (apoloSync ? apoloSync.status() : { on: false, unavailable: true }));
+  handle('apolo:connect', (email, pw) => (apoloSync ? apoloSync.connect(email, pw) : { ok: false, error: 'As Tarefas ainda não arrancaram.' }));
+  handle('apolo:disconnect', () => (apoloSync ? apoloSync.disconnect() : { ok: true }));
+  handle('apolo:now', () => { if (apoloSync) apoloSync.run(); return true; });
   handle('sync:status', () => sync.status());
   handle('sync:setClient', (id, secret) => sync.setClient(id, secret));
   handle('sync:connect', () => sync.connect());
@@ -2775,6 +2780,13 @@ function mgScriptUpdate() {
   googleUA(wc, start); w.loadURL(start).catch(() => {});
   return { ok: true, direct: !!f.scriptId };
 }
+// tarefas do Zeus ⇄ Diário do Apolo (apolo-sync.js)
+let apoloSync = null;
+function setupApolo() {
+  if (apoloSync || !mgApp || !mgApp.apoloBridge) return;
+  apoloSync = new ApoloSync({ dir: app.getPath('userData'), safeStorage, bridge: mgApp.apoloBridge, onStatus: st => { if (ui && !ui.isDestroyed()) ui.send('apolo', st); } });
+  apoloSync.start();
+}
 function setupMg() {
   if (mgView || !win) return;
   mgApp = setupMacGyver({
@@ -2786,7 +2798,7 @@ function setupMg() {
     noteFeed,
     getTarefasWC: () => tarefasWC,
     toggleMg: () => mgToggle(),
-    tasksChanged: () => { mgSend('changed', true); if (tarefasWC && !tarefasWC.isDestroyed()) tarefasWC.send('tarefas:changed', true); todayCache.t = 0; if (ui && !ui.isDestroyed()) ui.send('ui-command', { cmd: 'today-refresh' }); },
+    tasksChanged: () => { if (apoloSync) apoloSync.kick(); mgSend('changed', true); if (tarefasWC && !tarefasWC.isDestroyed()) tarefasWC.send('tarefas:changed', true); todayCache.t = 0; if (ui && !ui.isDestroyed()) ui.send('ui-command', { cmd: 'today-refresh' }); },
     notas: () => notasApp && notasApp.notas,
     getKey: () => (notasApp ? notasApp.getKey() : ''),
     keyState: () => (notasApp && notasApp.keyState ? notasApp.keyState() : 'none'),
@@ -2843,6 +2855,7 @@ function setupMg() {
       if (was === 'panel' && mode !== 'panel' && mgWC && mgWC.isFocused()) { const v = fullApp ? appViews.get(fullApp) : tabViews.get(S.currentId); if (v) v.webContents.focus(); else ui.focus(); }
     }
   });
+  setupApolo();
   mgView = new WebContentsView({ webPreferences: {
     partition: 'persist:zeus-macgyver', preload: path.join(__dirname, 'macgyver', 'preload.js'),
     sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, spellcheck: true, backgroundThrottling: false

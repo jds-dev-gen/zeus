@@ -2232,6 +2232,7 @@ async function openSettings() {
       <p class="hint">Apagar todos os dados termina as sessões em todos os sites e apps (WhatsApp, Email, etc.).</p>
       <div class="row-btns"><button class="btn ghost" type="button" id="clrHist">Apagar o histórico</button><button class="btn ghost" type="button" id="clrCache">Limpar a cache</button><button class="btn danger" type="button" id="clrAll">Apagar todos os dados</button></div></div>
     <div class="set-sec"><h3>Sincronização com o tablet</h3><div id="syncBox"><p class="hint">A carregar…</p></div></div>
+    <div class="set-sec"><h3>Tarefas no Apolo</h3><div id="apoloBox"><p class="hint">A carregar…</p></div></div>
     <div class="set-sec"><h3>Atualizações</h3>
       <div class="set-row"><span>Versão instalada: ${esc(S.versions.zeus)}</span>${segHTML('autoUpdate', String(st.autoUpdate !== false), [['true', 'Automáticas'], ['false', 'Desligadas']])}</div>
       <p class="hint" id="updLine"></p>
@@ -2290,6 +2291,7 @@ async function openSettings() {
   Z.invoke('scores:status').then(scStat);
   $('#scRefresh').addEventListener('click', async e => { const b = e.currentTarget; b.textContent = 'A atualizar…'; scStat(await Z.invoke('scores:refresh')); b.textContent = 'Atualizar agora'; });
   Z.invoke('sync:status').then(renderSync);
+  Z.invoke('apolo:status').then(renderApolo);
   renderUpdate();
   $('#updCheck').addEventListener('click', async () => { U = await Z.invoke('update:check'); renderUpdate(); });
   $('#updInstall').addEventListener('click', installUpdate);
@@ -2491,6 +2493,41 @@ function renderSync(st) {
   });
 }
 Z.on('sync', renderSync);
+/* ---------- tarefas ⇄ Diário do Apolo ---------- */
+let AP = null;
+function renderApolo(st) {
+  if (st) AP = st;
+  const box = $('#apoloBox'); if (!box || !AP) return;
+  if (AP.unavailable) { box.innerHTML = '<p class="hint">As Tarefas ainda estão a arrancar. Volta a abrir as Definições daqui a pouco.</p>'; return; }
+  const hm = t => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+  if (!AP.on) {
+    box.innerHTML = `<p class="hint">As tarefas do Zeus passam para o Diário do Apolo e as do Apolo vêm para o Zeus — criar, concluir, mudar o título, a data ou o tema num lado aparece no outro. As tarefas sem data ficam no dia de hoje do Apolo; os temas são etiquetas do Apolo com o mesmo nome. Entra com a conta do Apolo (só é preciso uma vez; a palavra-passe não fica guardada).</p>
+      <form class="field" id="apForm" autocomplete="on">
+        <label for="apEmail">Email do Apolo</label><input class="inp" id="apEmail" type="email" autocomplete="username" value="${esc(AP.email || '')}">
+        <label for="apPass">Palavra-passe</label><input class="inp" id="apPass" type="password" autocomplete="current-password">
+        <div class="row-btns"><button class="btn" type="submit">Ligar ao Apolo</button></div>
+        <p class="err" id="apErr" hidden></p></form>`;
+    $('#apForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'A ligar…';
+      const r = await Z.invoke('apolo:connect', $('#apEmail').value, $('#apPass').value);
+      if (!r || !r.ok) { b.disabled = false; b.textContent = 'Ligar ao Apolo'; const er = $('#apErr'); er.textContent = (r && r.error) || 'Não consegui ligar.'; er.hidden = false; return; }
+      toast('Tarefas ligadas ao Apolo'); renderApolo(await Z.invoke('apolo:status'));
+    });
+    return;
+  }
+  const line = AP.busy ? 'A sincronizar…' : AP.error ? 'Erro: ' + AP.error : AP.last ? `Última sincronização às ${hm(AP.last)}` : 'A preparar a primeira sincronização…';
+  box.innerHTML = `<div class="set-row"><span>Ligado ao Apolo de <b>${esc(AP.email || '')}</b></span><span class="hint" style="margin:0">${esc(line)}</span></div>
+    <p class="hint">Sincroniza de 2 em 2 minutos e logo a seguir a cada alteração no Zeus. No Apolo, as mudanças aparecem sozinhas (também no telemóvel).</p>
+    <div class="row-btns"><button class="btn ghost" type="button" id="apNow">Sincronizar agora</button><button class="btn ghost" type="button" id="apOff">Desligar</button></div>`;
+  $('#apNow').addEventListener('click', () => Z.invoke('apolo:now'));
+  $('#apOff').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Confirmar: desligar do Apolo'; return; }
+    await Z.invoke('apolo:disconnect'); renderApolo(await Z.invoke('apolo:status'));
+  });
+}
+Z.on('apolo', renderApolo);
 async function installUpdate() {
   const r = await Z.invoke('update:install');
   if (r && !r.ok && r.error) toast(r.error);
