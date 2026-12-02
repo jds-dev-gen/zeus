@@ -2179,17 +2179,33 @@ function openCity() {
 }
 
 const segHTML = (key, cur, opts) => `<div class="seg" data-setting="${key}">${opts.map(([v, l]) => `<button type="button" data-v="${v}" class="${cur === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+/* 0.34.5 — Definições: secções em cartões, blocos que se expandem e atalhos no topo */
+const SET_FOLDS = new Set();
+const foldO = (id, label, val) => `<details class="set-fold" data-fold="${id}"${SET_FOLDS.has(id) ? ' open' : ''}><summary><span class="set-fold-l">${label}</span><span class="set-fold-v">${val || ''}</span><svg class="set-fold-c" viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="set-fold-b">`;
+const foldC = () => '</div></details>';
+document.addEventListener('toggle', e => { const d = e.target; if (d && d.classList && d.classList.contains('set-fold')) { if (d.open) SET_FOLDS.add(d.dataset.fold); else SET_FOLDS.delete(d.dataset.fold); } }, true);
+function setFoldVals() { document.querySelectorAll('#modal .set-fold').forEach(d => { const on = d.querySelector('.barpick button.on, .seg button.on'); const v = d.querySelector('.set-fold-v'); if (on && v && d.querySelector('.barpick')) v.textContent = on.textContent.trim(); }); }
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#modal .set-fold .barpick button')) setTimeout(setFoldVals, 0); });
+function setNav() {
+  const m = $('#modal'); const secs = [...m.querySelectorAll('.set-sec')]; if (!secs.length || m.querySelector('.set-nav')) return;
+  const nav = document.createElement('nav'); nav.className = 'set-nav';
+  secs.forEach((sec, i) => { const h = sec.querySelector('h3'); if (!h) return; sec.id = sec.id || 'setS' + i; const b = document.createElement('button'); b.type = 'button'; b.textContent = h.textContent; b.onclick = () => sec.scrollIntoView({ block: 'start', behavior: 'smooth' }); nav.appendChild(b); });
+  secs[0].before(nav);
+}
+
 async function openSettings() {
   const st = S.settings;
   openModal('settings', `${modalHead('Definições')}
-    <div class="set-sec" style="border-top:0;padding-top:0"><h3>Aspeto</h3>
+    <div class="set-sec"><h3>Aspeto</h3>
       <div class="set-row"><span>Separadores</span>${segHTML('tabMode', st.tabMode, [['mosaic', 'Mosaico'], ['top', 'Em cima'], ['right', 'À direita']])}</div>
       <div class="set-row"><span>Estilo</span>${segHTML('skin', st.skin || 'classico', [['classico', 'Clássico (preto e branco)'], ['olimpo', 'Olimpo (vidro e cor)']])}</div>
-      <div class="set-row" style="align-items:flex-start" id="skinRow" ${st.skin === 'olimpo' ? '' : 'hidden'}><span>Cor do Olimpo</span><div class="barpick skinpick" id="skinPick">${[['olimpo', 'Do espaço', null]].concat(Object.entries(SKIN_CORES).map(([id, [n, l, ac]]) => [id, n, [l, ac]])).map(([id, n, p]) => `<button type="button" data-skincor="${id}" class="${(st.skinCor || 'olimpo') === id ? 'on' : ''}" title="${id === 'olimpo' ? 'Segue a cor do espaço atual do Olimpo' : esc(n)}"><span style="background:${p ? `radial-gradient(circle at 30% 30%, rgb(${p[0][0]}) 0, transparent 70%), radial-gradient(circle at 75% 75%, rgb(${p[0][1]}) 0, transparent 70%), #04060a` : 'conic-gradient(from 0deg, #7cc8f5, #b9a3f7, #f5a97c, #7fe0b5, #7cc8f5)'}">${p ? `<b style="background:rgb(${p[1]})"></b>` : ''}</span>${esc(n)}</button>`).join('')}</div></div>
+      <div id="skinRow" ${st.skin === 'olimpo' ? '' : 'hidden'}>${foldO('olimpo', 'Cor do Olimpo')}<div class="barpick skinpick" id="skinPick">${[['olimpo', 'Do espaço', null]].concat(Object.entries(SKIN_CORES).map(([id, [n, l, ac]]) => [id, n, [l, ac]])).map(([id, n, p]) => `<button type="button" data-skincor="${id}" class="${(st.skinCor || 'olimpo') === id ? 'on' : ''}" title="${id === 'olimpo' ? 'Segue a cor do espaço atual do Olimpo' : esc(n)}"><span style="background:${p ? `radial-gradient(circle at 30% 30%, rgb(${p[0][0]}) 0, transparent 70%), radial-gradient(circle at 75% 75%, rgb(${p[0][1]}) 0, transparent 70%), #04060a` : 'conic-gradient(from 0deg, #7cc8f5, #b9a3f7, #f5a97c, #7fe0b5, #7cc8f5)'}">${p ? `<b style="background:rgb(${p[1]})"></b>` : ''}</span>${esc(n)}</button>`).join('')}</div>${foldC()}</div>
       <div class="set-row" id="themeRow" ${st.skin === 'olimpo' ? 'hidden' : ''}><span>Tema</span>${segHTML('theme', st.theme, [['dark', 'Escuro'], ['light', 'Claro'], ['system', 'Sistema']])}</div>
       <div class="set-row"><span>Notas</span>${segHTML('notasTema', st.notasTema || 'zeus', [['zeus', 'Como o Zeus'], ['claro', 'Claro'], ['escuro', 'Escuro']])}</div>
-      <div class="set-row" style="align-items:flex-start"><span>Cor das barras</span><div class="barpick" id="barPick">${BAR_COLORS.map(([id, n, l, d]) => `<button type="button" data-bar="${id}" class="${(st.barColor || 'neutro') === id ? 'on' : ''}" title="${esc(n)}"><span><i style="background:${l || '#ffffff'}"></i><i style="background:${d || '#0b0b0c'}"></i></span>${esc(n)}</button>`).join('')}</div></div>
-      <div class="set-row"><span>Ou uma cor à tua escolha <small class="hint" style="margin:0">(para o tema ${curTheme() === 'light' ? 'claro' : 'escuro'})</small></span><label class="barcustom ${st.barColor === 'custom' ? 'on' : ''}"><span id="barSw" style="background:${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></span><span class="linkbtn">Escolher cor…</span><input type="color" id="barCustom" value="${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></label></div>
+      ${foldO('barras', 'Cor das barras')}<div class="barpick" id="barPick">${BAR_COLORS.map(([id, n, l, d]) => `<button type="button" data-bar="${id}" class="${(st.barColor || 'neutro') === id ? 'on' : ''}" title="${esc(n)}"><span><i style="background:${l || '#ffffff'}"></i><i style="background:${d || '#0b0b0c'}"></i></span>${esc(n)}</button>`).join('')}</div>
+      <div class="set-row"><span>Ou uma cor à tua escolha <small class="hint" style="margin:0">(para o tema ${curTheme() === 'light' ? 'claro' : 'escuro'})</small></span><label class="barcustom ${st.barColor === 'custom' ? 'on' : ''}"><span id="barSw" style="background:${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></span><span class="linkbtn">Escolher cor…</span><input type="color" id="barCustom" value="${esc((st.barCustom || {})[curTheme()] || (curTheme() === 'light' ? '#e8e8eb' : '#1c1c1f'))}"></label></div>${foldC()}
+    </div>
+    <div class="set-sec"><h3>Comportamento</h3>
       <div class="set-row"><span>Com os títulos à direita</span>${segHTML('rightZoom', String(st.rightZoom !== false), [['true', 'Manter aspeto de computador'], ['false', 'Zoom normal']])}</div>
       <div class="set-row"><span>Vídeo ao mudar de separador</span>${segHTML('autoPip', String(st.autoPip !== false), [['true', 'Fica a flutuar'], ['false', 'Não']])}</div>
       <div class="set-row"><span>Layout <small class="hint" style="margin:0">(Simples: contextos, lateral curta, caixa de procurar, Foco)</small></span>${segHTML('layout', st.layout === 'simple' ? 'simple' : 'classic', [['classic', 'Clássico'], ['simple', 'Simples']])}</div>
@@ -2200,22 +2216,21 @@ async function openSettings() {
     </div>
     ${simpleLay() ? `<div class="set-sec" id="setCtx"><h3>Contextos</h3><p class="hint">No layout simples há dois contextos — Observador e Pessoal — que se trocam no topo, à esquerda (⌘1 e ⌘2). Cada um tem as suas apps na lateral, as suas páginas principais e a agenda e as tarefas de uma conta Google.</p>
       ${['obs', 'pes'].map(k => { const fs = S.settings.homeFeeds || [], cur = ((S.ctxs || {})[k] || {}).feed || ''; return `<div class="set-row"><span><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CTX_INFO[k].color};margin-right:6px"></i>Conta Google de ${CTX_INFO[k].name}</span>${fs.length ? `<select class="inp" data-ctxfeed="${k}" style="max-width:260px"><option value="">Todas as contas</option>${fs.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.account || f.label)}</option>`).join('')}</select>` : '<button class="btn ghost" type="button" data-todaysetup>Ligar contas</button>'}</div>`; }).join('')}
-      ${['obs', 'pes'].map(k => { const cur = ((S.ctxs || {})[k] || {}).skin || ''; return `<div class="set-row" style="align-items:flex-start"><span>Cor de ${CTX_INFO[k].name}</span><div class="barpick skinpick">${[['', 'Sem cor', null]].concat(Object.entries(SKIN_CORES).map(([id, [n, l, ac]]) => [id, n, [l, ac]])).map(([id, n, p]) => `<button type="button" data-ctxskin="${k}:${id}" class="${cur === id ? 'on' : ''}" title="${id ? esc(n) + ' — o estilo Olimpo com esta cor, só em ' + CTX_INFO[k].name : 'Usa o estilo geral do Zeus'}"><span style="background:${p ? `radial-gradient(circle at 30% 30%, rgb(${p[0][0]}) 0, transparent 70%), radial-gradient(circle at 75% 75%, rgb(${p[0][1]}) 0, transparent 70%), #04060a` : 'var(--surface2)'}">${p ? `<b style="background:rgb(${p[1]})"></b>` : ''}</span>${esc(n)}</button>`).join('')}</div></div>`; }).join('')}
-      <p class="hint" style="margin-top:12px">A que contexto pertence cada espaço:</p>
-      ${S.spaces.map(sp => `<div class="set-row"><span>${esc(sp.name)}</span><div class="seg">${['obs', 'pes'].map(k => `<button type="button" data-spkind="${esc(sp.id)}:${k}" class="${spKindUI(sp) === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`).join('')}
+      ${['obs', 'pes'].map(k => { const cur = ((S.ctxs || {})[k] || {}).skin || ''; return `${foldO('ctxcor' + k, 'Cor de ' + CTX_INFO[k].name)}<div class="barpick skinpick">${[['', 'Sem cor', null]].concat(Object.entries(SKIN_CORES).map(([id, [n, l, ac]]) => [id, n, [l, ac]])).map(([id, n, p]) => `<button type="button" data-ctxskin="${k}:${id}" class="${cur === id ? 'on' : ''}" title="${id ? esc(n) + ' — o estilo Olimpo com esta cor, só em ' + CTX_INFO[k].name : 'Usa o estilo geral do Zeus'}"><span style="background:${p ? `radial-gradient(circle at 30% 30%, rgb(${p[0][0]}) 0, transparent 70%), radial-gradient(circle at 75% 75%, rgb(${p[0][1]}) 0, transparent 70%), #04060a` : 'var(--surface2)'}">${p ? `<b style="background:rgb(${p[1]})"></b>` : ''}</span>${esc(n)}</button>`).join('')}</div>${foldC()}`; }).join('')}
+      ${foldO('spkind', 'A que contexto pertence cada espaço', S.spaces.length + ' espaços')}
+      ${S.spaces.map(sp => `<div class="set-row"><span>${esc(sp.name)}</span><div class="seg">${['obs', 'pes'].map(k => `<button type="button" data-spkind="${esc(sp.id)}:${k}" class="${spKindUI(sp) === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`).join('')}${foldC()}
     </div>` : ''}
     <div class="set-sec"><h3>Pesquisa</h3>
       <div class="set-row"><span>Motor de pesquisa</span>${segHTML('search', st.search, [['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['startpage', 'Startpage'], ['brave', 'Brave']])}</div>
       <div class="set-row"><span>Meteorologia: ${esc((st.city || {}).name || '—')}</span><button class="linkbtn" type="button" id="setCity">Mudar de cidade</button></div>
     </div>
-    <div class="set-sec"><h3>Grupos de apps</h3><p class="hint">Cada grupo ocupa um lugar na barra e abre um quadrado com as suas apps. Muda aqui as apps de grupo, ou arrasta-as na barra.</p><div class="list" id="setGroups"></div>
-      <div class="row-btns"><button class="btn ghost" type="button" id="setAddGroup">Grupo novo</button></div></div>
+    <div class="set-sec"><h3>Barra lateral</h3>${foldO('grupos', 'Grupos de apps')}<p class="hint">Cada grupo ocupa um lugar na barra e abre um quadrado com as suas apps. Muda aqui as apps de grupo, ou arrasta-as na barra.</p><div class="list" id="setGroups"></div>
+      <div class="row-btns"><button class="btn ghost" type="button" id="setAddGroup">Grupo novo</button></div>${foldC()}</div>
     <div class="set-sec fold" id="setAppsSec"><button type="button" class="fold-h" id="setAppsFold" aria-expanded="false"><h3>Apps na barra</h3><span class="fold-n" id="setAppsN"></span><span class="fold-t">Mostrar todas</span><svg class="fold-c" viewBox="0 0 16 16" width="14" height="14"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><input class="inp fold-q" id="setAppsQ" type="search" placeholder="Procurar uma app…" autocomplete="off"><div class="list" id="setApps"></div>
       <div class="row-btns"><button class="btn ghost" type="button" id="setAddApp">Juntar app</button><button class="btn ghost" type="button" id="setSiteIcons" title="As apps de sites passam a usar o ícone do próprio site (as apps do Zeus, como as Notas, ficam iguais)">Usar o ícone de cada site</button></div><p class="hint" id="setSiteIconsMsg" hidden></p></div>
-    <div class="set-sec"><h3>Extensões do Chrome</h3><div class="list" id="setExt"><p class="hint">A carregar…</p></div>
+    <div class="set-sec"><h3>Extensões e permissões</h3>${foldO('ext', 'Extensões do Chrome')}<div class="list" id="setExt"><p class="hint">A carregar…</p></div>
       <div class="row-btns"><button class="btn ghost" type="button" id="setStore">Abrir a Chrome Web Store</button><button class="btn ghost" type="button" id="setLoadExt">Carregar de uma pasta ou .zip…</button></div>
-      <p class="hint">Para extensões tuas que não estão na loja (como as que usas no modo de programador do Chrome ou do Vivaldi). Ficam ativas nos separadores e em todas as apps da barra.</p></div>
-    <div class="set-sec"><h3>Permissões dadas a sites</h3><div class="list" id="setPerm"><p class="hint">A carregar…</p></div></div>
+      <p class="hint">Para extensões tuas que não estão na loja (como as que usas no modo de programador do Chrome ou do Vivaldi). Ficam ativas nos separadores e em todas as apps da barra.</p>${foldC()}${foldO('perm', 'Permissões dadas a sites')}<div class="list" id="setPerm"><p class="hint">A carregar…</p></div>${foldC()}</div>
     <div class="set-sec"><h3>Página principal</h3>
       <div class="set-row"><span>Agenda e tarefas de hoje: ${(st.homeFeeds || []).length ? esc((st.homeFeeds || []).map(f => f.label).join(', ')) : 'nenhuma conta ligada'}</span><button class="linkbtn" type="button" id="setHome">${(st.homeFeeds || []).length ? 'Gerir contas' : 'Ligar contas'}</button></div></div>
     <div class="set-sec"><h3>Futebol em direto</h3>
@@ -2223,8 +2238,8 @@ async function openSettings() {
       <div class="set-row"><span>Jogos grandes das ligas europeias</span>${segHTML('bigGames', String(st.bigGames !== false), [['true', 'Mostrar'], ['false', 'Não']])}</div>
       <div class="set-row"><span>Aviso quando há golo</span>${segHTML('goalAlerts', String(st.goalAlerts !== false), [['true', 'Notificação'], ['false', 'Não']])}</div>
       <div class="set-row"><span id="scStatus" class="hint" style="margin:0">A ver o estado da ligação ao Sofascore…</span><button class="linkbtn" type="button" id="scRefresh">Atualizar agora</button></div>
-      <p class="hint">Jogos grandes: os dois clubes entre os maiores da Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Liga Portugal, Liga dos Campeões e Liga Europa (ex.: Real Madrid–Barcelona, Arsenal–Chelsea, Benfica–Porto). Aparecem depois das tuas equipas, sem notificações.</p>
-      <p class="hint">Quando uma destas equipas joga, aparece uma barra em baixo com o resultado em direto (dados do Sofascore), durante todo o dia do jogo: a hora prevista antes, o resultado em direto, e o resultado final até à meia-noite (ou até o fechares).</p></div>
+      ${foldO('futinfo', 'Como funciona')}<p class="hint">Jogos grandes: os dois clubes entre os maiores da Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Liga Portugal, Liga dos Campeões e Liga Europa (ex.: Real Madrid–Barcelona, Arsenal–Chelsea, Benfica–Porto). Aparecem depois das tuas equipas, sem notificações.</p>
+      <p class="hint">Quando uma destas equipas joga, aparece uma barra em baixo com o resultado em direto (dados do Sofascore), durante todo o dia do jogo: a hora prevista antes, o resultado em direto, e o resultado final até à meia-noite (ou até o fechares).</p>${foldC()}</div>
     <div class="set-sec"><h3>Histórico</h3>
       <p class="hint" id="histLine">Ao escrever um endereço, o Zeus sugere os sites que já visitaste e os que mais visitas.</p>
       <div class="row-btns" id="histImport"></div></div>
@@ -2232,15 +2247,16 @@ async function openSettings() {
       <p class="hint">Apagar todos os dados termina as sessões em todos os sites e apps (WhatsApp, Email, etc.).</p>
       <div class="row-btns"><button class="btn ghost" type="button" id="clrHist">Apagar o histórico</button><button class="btn ghost" type="button" id="clrCache">Limpar a cache</button><button class="btn danger" type="button" id="clrAll">Apagar todos os dados</button></div></div>
     <div class="set-sec"><h3>Sincronização com o tablet</h3><div id="syncBox"><p class="hint">A carregar…</p></div></div>
-    <div class="set-sec"><h3>Tarefas no Apolo</h3><div id="apoloBox"><p class="hint">A carregar…</p></div></div>
+    <div class="set-sec"><h3>Apolo — tarefas e notas</h3><div id="apoloBox"><p class="hint">A carregar…</p></div></div>
     <div class="set-sec"><h3>Atualizações</h3>
       <div class="set-row"><span>Versão instalada: ${esc(S.versions.zeus)}</span>${segHTML('autoUpdate', String(st.autoUpdate !== false), [['true', 'Automáticas'], ['false', 'Desligadas']])}</div>
       <p class="hint" id="updLine"></p>
-      <form class="field" id="repoForm" autocomplete="off"><label for="repoInput">Repositório das versões (GitHub)</label>
-        <div style="display:flex;gap:8px"><input class="inp" id="repoInput" style="flex:1" placeholder="utilizador/zeus" value="${esc(st.updateRepo || '')}" spellcheck="false"><button class="btn ghost" type="submit">Guardar</button></div></form>
+      ${foldO('repo', 'Avançado', 'repositório das versões')}<form class="field" id="repoForm" autocomplete="off"><label for="repoInput">Repositório das versões (GitHub)</label>
+        <div style="display:flex;gap:8px"><input class="inp" id="repoInput" style="flex:1" placeholder="utilizador/zeus" value="${esc(st.updateRepo || '')}" spellcheck="false"><button class="btn ghost" type="submit">Guardar</button></div></form>${foldC()}
       <div class="row-btns"><button class="btn ghost" type="button" id="updCheck">Procurar agora</button><button class="btn" type="button" id="updInstall" hidden>Reiniciar e instalar</button></div>
     </div>
     <div class="set-sec"><h3>Acerca</h3><p class="hint">Zeus ${esc(S.versions.zeus)} · Electron ${esc(S.versions.electron)} · Chromium ${esc(S.versions.chrome)}</p></div>`, 'wide');
+  setNav(); setFoldVals();
   refreshSettingsApps();
   $('#modal').querySelectorAll('[data-setting]').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -2250,8 +2266,7 @@ async function openSettings() {
     if (seg.dataset.setting === 'skin') {
       $('#skinRow').hidden = v !== 'olimpo'; $('#themeRow').hidden = v === 'olimpo';
       // a cor das barras não se aplica à skin Olimpo
-      const bp = $('#barPick'); if (bp) bp.closest('.set-row').hidden = v === 'olimpo';
-      const bc = $('.barcustom'); if (bc) bc.closest('.set-row').hidden = v === 'olimpo';
+      const bp = $('#barPick'); if (bp) bp.closest('.set-fold').hidden = v === 'olimpo';
     }
   }));
   $('#skinPick').addEventListener('click', e => {
@@ -2260,7 +2275,7 @@ async function openSettings() {
     S.settings.skinCor = b.dataset.skincor; applyTheme();
     Z.invoke('settings:set', { skinCor: b.dataset.skincor });
   });
-  if (st.skin === 'olimpo') { $('#barPick').closest('.set-row').hidden = true; $('.barcustom').closest('.set-row').hidden = true; }
+  if (st.skin === 'olimpo') $('#barPick').closest('.set-fold').hidden = true;
   $('#setCity').addEventListener('click', openCity);
   $('#barPick').addEventListener('click', e => {
     const b = e.target.closest('[data-bar]'); if (!b) return;

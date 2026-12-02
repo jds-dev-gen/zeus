@@ -859,3 +859,28 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 .spc-c:not(.add):hover, .spc-w.open .spc-c:not(.add) { border-color: color-mix(in srgb, var(--sc) 70%, var(--line2)); }
 .spc-c:not(.add) .spc-top b .spc-nm, .spc-c:not(.add) .spc-top b .spc-ren { font-size: inherit; color: inherit; }
 .spc-c:not(.add) .spc-top b .spc-del.arm { font-size: 11.5px; color: #fff; }
+/* 0.34.5 — Definições: cada secção é um cartão, blocos que se expandem, atalhos no topo */
+#modal .set-nav { position: sticky; top: -22px; margin-top: -8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0 12px; margin-bottom: 2px; background: var(--bg); border-bottom: 1px solid var(--line2); }
+[data-skin="olimpo"] #modal .set-nav { background: #0b0f17; }
+#modal .set-nav button { all: unset; cursor: pointer; font-size: 12px; padding: 5px 10px; border-radius: 999px; color: var(--soft, var(--fg)); background: color-mix(in srgb, var(--fg) 6%, transparent); white-space: nowrap; }
+#modal .set-nav button:hover { background: color-mix(in srgb, var(--fg) 12%, transparent); color: var(--fg); }
+#modal .set-sec { gap: 12px; margin-top: 0; padding: 0 18px 18px; border: 1px solid var(--line2); border-radius: 14px; background: color-mix(in srgb, var(--fg) 3%, transparent); scroll-margin-top: 60px; }
+#modal .set-sec > h3, #modal .set-sec.fold .fold-h { margin: 0 -18px 2px; padding: 13px 18px 12px; border-bottom: 1px solid var(--line2); font-family: var(--font, inherit); font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fg); background: color-mix(in srgb, var(--fg) 4%, transparent); border-radius: 14px 14px 0 0; }
+#modal .set-sec.fold .fold-h { width: calc(100% + 36px); }
+#modal .set-sec.fold .fold-h h3 { font-family: inherit; font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fg); }
+#modal .set-sec.fold:not(.open) .fold-h { border-bottom: 0; border-radius: 14px; margin-bottom: -18px; }
+#modal .set-sec.fold:not(.open) .row-btns { margin-top: 26px; }
+.set-fold { border: 1px solid var(--line2); border-radius: 10px; background: color-mix(in srgb, var(--fg) 2.5%, transparent); }
+.set-fold > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; font-size: 13px; color: var(--fg); border-radius: 10px; user-select: none; }
+.set-fold > summary::-webkit-details-marker { display: none; }
+.set-fold > summary:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.set-fold-v { margin-left: auto; font-size: 12px; color: var(--muted); }
+.set-fold-c { color: var(--muted); transition: transform .15s; flex: none; }
+.set-fold[open] > summary .set-fold-c { transform: rotate(90deg); }
+.set-fold[open] > summary { border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; }
+.set-fold-b { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.set-fold-b > .barpick { margin: 0; }
+#modal .set-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#modal .set-nav::-webkit-scrollbar { display: none; }
+#modal .set-sec { scroll-margin-top: 70px; }
+#modal .set-nav { flex: none; }
