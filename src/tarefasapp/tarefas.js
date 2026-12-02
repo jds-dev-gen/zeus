@@ -651,7 +651,7 @@ function renderNet() {
     st.innerHTML = `<div class="net"><svg class="netsvg" id="netsvg"><g id="netg"><g id="netl"></g><g id="netn"></g></g></svg>
       <div class="netlegend"><span><i class="c alta"></i>Alta</span><span><i class="c media"></i>Média</span><span><i class="c baixa"></i>Baixa</span><span><i class="c none"></i>Sem prioridade</span><span><i class="sq"></i>Tema</span></div>
       <div class="nettools"><button type="button" class="btn" data-net="fit" title="Ver tudo">Ver tudo</button><button type="button" class="btn" data-net="relax" title="Soltar os nós fixados e voltar a arrumar">Reorganizar</button></div>
-      <p class="nethint">Arrasta os nós · roda do rato aproxima · clica numa tarefa para a abrir · o + de um tema (ou dois cliques) cria uma tarefa nele</p></div>`;
+      <p class="nethint">Arrasta os nós · roda do rato aproxima · clica numa tarefa para a abrir · o + de um tema (dois cliques, ou Shift + arrastar a partir dele) cria uma tarefa nele</p></div>`;
     NET.fitted = false; wireNet();
   }
   netGraph(); netDraw(true);
@@ -683,6 +683,19 @@ function netDraw(full) {
   NET.links.forEach(([s, t], i) => { const el = lines[i]; if (!el) return; el.setAttribute('x1', s.x); el.setAttribute('y1', s.y); el.setAttribute('x2', t.x); el.setAttribute('y2', t.y); el.classList.toggle('dim', dim(s) || dim(t)); el.classList.toggle('hl', !!focus && (s === focus || t === focus)); });
   gn.querySelectorAll('[data-n]').forEach(g => { const n = NET.nodes.get(g.dataset.n); if (!n) return; g.setAttribute('transform', `translate(${n.x.toFixed(1)},${n.y.toFixed(1)})`); g.classList.toggle('dim', dim(n)); g.classList.toggle('foc', focus === n); });
   $('#netg').setAttribute('transform', `translate(${NET.tx},${NET.ty}) scale(${NET.k})`);
+  if (NET.link || NET.ghost) netGhost();
+}
+// o fio (e a bolinha) da tarefa que está a nascer: enquanto se arrasta com Shift e enquanto a caixa do nome está aberta
+function netGhost() {
+  const g = $('#netg'); if (!g) return;
+  let el = $('#netghost');
+  const L = NET.link || NET.ghost;
+  if (!L) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElementNS('http://www.w3.org/2000/svg', 'g'); el.id = 'netghost'; el.innerHTML = '<line class="gl"/><circle class="gc" r="10"/><path class="gp" d="M-4 0h8M0 -4v8"/>'; g.appendChild(el); }
+  const [ln, c, pl] = el.children;
+  ln.setAttribute('x1', L.from.x); ln.setAttribute('y1', L.from.y); ln.setAttribute('x2', L.x); ln.setAttribute('y2', L.y);
+  c.setAttribute('cx', L.x); c.setAttribute('cy', L.y); pl.setAttribute('transform', `translate(${L.x},${L.y})`);
+  el.style.setProperty('--gc', `var(--c-${L.from.area.color})`);
 }
 function netFit() {
   const svg = $('#netsvg'); if (!svg || !NET.nodes.size) return;
@@ -699,16 +712,25 @@ function wireNet() {
     if (e.button !== 0) return;
     const add = e.target.closest('[data-add]'); if (add) { e.preventDefault(); netAddAt(add.dataset.add); return; }
     const g = e.target.closest('[data-n]'); svg.setPointerCapture(e.pointerId);
+    // Shift + arrastar a partir de um tema: puxa um fio e, onde se largar, nasce uma tarefa nesse tema
+    if (g && e.shiftKey && g.dataset.n.startsWith('A:')) { e.preventDefault(); const n = NET.nodes.get(g.dataset.n), p = netPt(e); NET.link = { from: n, x: p.x, y: p.y, sx: e.clientX, sy: e.clientY }; netGhost(); return; }
     if (g) { const n = NET.nodes.get(g.dataset.n), p = netPt(e); NET.drag = n; n.dx = p.x - n.x; n.dy = p.y - n.y; n.moved = false; n.sx = e.clientX; n.sy = e.clientY; NET.alpha = Math.max(NET.alpha, 0.25); }
     else NET.pan = { x: e.clientX, y: e.clientY, tx: NET.tx, ty: NET.ty, moved: false };
   });
   svg.addEventListener('pointermove', e => {
+    if (NET.link) { const p = netPt(e); NET.link.x = p.x; NET.link.y = p.y; netGhost(); return; }
     if (NET.drag) { const n = NET.drag, p = netPt(e); if (Math.hypot(e.clientX - n.sx, e.clientY - n.sy) > 3) n.moved = true; n.x = p.x - n.dx; n.y = p.y - n.dy; return; }
     if (NET.pan) { NET.pan.moved = NET.pan.moved || Math.hypot(e.clientX - NET.pan.x, e.clientY - NET.pan.y) > 3; NET.tx = NET.pan.tx + e.clientX - NET.pan.x; NET.ty = NET.pan.ty + e.clientY - NET.pan.y; netDraw(false); return; }
     const g = e.target.closest('[data-n]'), h = g ? NET.nodes.get(g.dataset.n) : null;
     if (h !== NET.hover) { NET.hover = h; netDraw(false); }
   });
-  const up = () => {
+  const up = e => {
+    if (NET.link) {
+      const L = NET.link; NET.link = null;
+      if (e && e.type === 'pointerup' && Math.hypot(e.clientX - L.sx, e.clientY - L.sy) > 24) { NET.ghost = { from: L.from, x: L.x, y: L.y }; netGhost(); netAddAt(L.from.id, { x: L.x, y: L.y }); }
+      else { NET.ghost = null; netGhost(); }
+      return;
+    }
     if (NET.drag) {
       const n = NET.drag; NET.drag = null;
       if (n.moved) { n.pin = true; saveNetPos(); NET.alpha = Math.max(NET.alpha, 0.4); }
@@ -735,16 +757,16 @@ $('#stage').addEventListener('click', e => {
 $('#q').addEventListener('input', () => { if (view === 'net') netDraw(false); });
 
 // criar uma tarefa a partir de um tema, na Rede: o «+» do tema (ou dois cliques no tema) abre uma caixa junto dele
-function netAddAt(nid) {
+function netAddAt(nid, at) {
   const n = NET.nodes.get(nid); if (!n || n.kind !== 'area') return;
   document.querySelector('.netadd')?.remove();
   const box = document.createElement('div'); box.className = 'netadd';
   box.innerHTML = `<div class="na-h"><i style="background:var(--c-${n.area.color})"></i>Nova tarefa em <b>${esc(n.label)}</b></div><input type="text" placeholder="O que há a fazer?" maxlength="300"><small>Enter cria (e podes escrever a seguinte) · Esc fecha</small>`;
   $('.net').appendChild(box);
-  const place = () => { const r = $('#netsvg').getBoundingClientRect(), wr = $('.net').getBoundingClientRect(); const x = n.x * NET.k + NET.tx + (r.left - wr.left), y = n.y * NET.k + NET.ty + (r.top - wr.top); box.style.left = Math.max(10, Math.min(wr.width - box.offsetWidth - 10, x + 30)) + 'px'; box.style.top = Math.max(10, Math.min(wr.height - box.offsetHeight - 10, y - 20)) + 'px'; };
+  const place = () => { const r = $('#netsvg').getBoundingClientRect(), wr = $('.net').getBoundingClientRect(), o = at || n; const x = o.x * NET.k + NET.tx + (r.left - wr.left), y = o.y * NET.k + NET.ty + (r.top - wr.top); box.style.left = Math.max(10, Math.min(wr.width - box.offsetWidth - 10, x + 30)) + 'px'; box.style.top = Math.max(10, Math.min(wr.height - box.offsetHeight - 10, y - 20)) + 'px'; };
   place();
   const inp = box.querySelector('input'); inp.focus();
-  const close = () => { box.remove(); document.removeEventListener('pointerdown', outside, true); };
+  const close = () => { box.remove(); document.removeEventListener('pointerdown', outside, true); if (at) { NET.ghost = null; netGhost(); } };
   const outside = e => { if (!box.contains(e.target)) close(); };
   setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
   inp.addEventListener('keydown', async e => {
@@ -755,6 +777,12 @@ function netAddAt(nid) {
     const r = await TF.add({ title, area: n.area.none ? '' : n.area.id });
     inp.disabled = false; inp.focus();
     if (r && r.ok === false) { toast(r.error || 'Não consegui criar a tarefa.'); return; }
+    // criada com Shift + arrastar: a tarefa fica onde se largou (a seguinte, um pouco abaixo)
+    if (at && r && r.id) {
+      netPos['T:' + r.id] = [Math.round(at.x), Math.round(at.y)];
+      try { localStorage.setItem('tarefas.netpos', JSON.stringify(netPos)); } catch (x) { /* ok */ }
+      at = { x: at.x, y: at.y + 46 }; NET.ghost = { from: n, x: at.x, y: at.y };
+    }
     NET.alpha = Math.max(NET.alpha, 0.5);
     await load(true);
     toast('Tarefa criada em ' + n.label);

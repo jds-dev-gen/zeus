@@ -271,3 +271,8 @@ input, textarea, select { font: inherit; color: inherit; }
 .today-empty { color: var(--soft); font-size: 13.5px; padding: 4px 2px 10px; }
 .list .grp.late { border-left: 3px solid var(--alta); padding-left: 12px; margin-left: -15px; }
 .grp.late .row .rm span:last-child { color: var(--alta); }
+/* Rede: Shift + arrastar a partir de um tema */
+#netghost .gl { stroke: var(--gc, var(--muted)); stroke-width: 2; stroke-dasharray: 6 5; opacity: .85; }
+#netghost .gc { fill: var(--panel); stroke: var(--gc, var(--muted)); stroke-width: 2.2; stroke-dasharray: 4 3; }
+#netghost .gp { stroke: var(--gc, var(--muted)); stroke-width: 2; stroke-linecap: round; fill: none; }
+#netghost { pointer-events: none; }
