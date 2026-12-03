@@ -200,7 +200,7 @@ function setupMacGyver(x) {
     for (const t of D.tasks) if (t.g) mine.add(t.g.id);
     for (const t of D.tasks) {
       if (t.done) continue;
-      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, created: t.created || 0 });
+      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, created: t.created || 0 });
     }
     for (const g of G.tasks) {
       if (mine.has(g.id)) continue;
@@ -214,6 +214,30 @@ function setupMacGyver(x) {
   /* ---------- temas (áreas), como no Apolo ---------- */
   const AREA_COLORS = ['ouro', 'salva', 'azul', 'rosa', 'lavanda', 'terracota', 'petroleo', 'grafite'];
   const PRIOS = ['alta', 'media', 'baixa'];
+  /* repetição (como no Apolo): ao concluir uma tarefa que se repete, nasce a seguinte com a próxima data */
+  const REPS = ['dia', 'semana', 'mes', 'ano'];
+  function repStep(s, rep, anchor) {
+    const d = new Date(s + 'T12:00:00');
+    if (rep === 'dia') { d.setDate(d.getDate() + 1); return ymd(d); }
+    if (rep === 'semana') { d.setDate(d.getDate() + 7); return ymd(d); }
+    const y = d.getFullYear() + (rep === 'ano' ? 1 : 0), m = d.getMonth() + (rep === 'mes' ? 1 : 0), last = new Date(y, m + 1, 0).getDate();
+    return ymd(new Date(y, m, Math.min(anchor || d.getDate(), last), 12));
+  }
+  function repeatNext(t) {
+    if (!REPS.includes(t.repeat) || t.repNext) return null;
+    const today = ymd(), base = t.due || today, bd = new Date(base + 'T12:00:00');
+    const anchor = t.repA && bd.getDate() === new Date(bd.getFullYear(), bd.getMonth() + 1, 0).getDate() ? t.repA : bd.getDate();
+    let due = repStep(base, t.repeat, anchor); while (due < today) due = repStep(due, t.repeat, anchor);
+    const n = { id: uid(), title: t.title, due, time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', created: Date.now(), done: false, area: t.area || '', prio: t.prio || '', repeat: t.repeat, repA: anchor, order: nextOrder(t.area || '') };
+    D.tasks.push(n); t.repNext = n.id; pushToGoogle(n);
+    return n;
+  }
+  function repeatUndo(t) {
+    if (!t.repNext) return;
+    const i = D.tasks.findIndex(z => z.id === t.repNext && !z.done);
+    if (i > -1) { const [n] = D.tasks.splice(i, 1); if (n.ap && n.ap.id) (D.apDel = D.apDel || []).push(n.ap.id); syncGoogle(n, 'delete'); }
+    delete t.repNext;
+  }
   const fold = v => String(v || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
   const areaOk = id => (id && D.areas.some(a => a.id === id) ? id : '');
   const areaName = id => { const a = D.areas.find(z => z.id === id); return a ? a.name : ''; };
@@ -263,7 +287,7 @@ function setupMacGyver(x) {
   }
   async function doneTask(id, undo) {
     const t = findLocal(id);
-    if (t) { t.done = !undo; t.doneAt = undo ? 0 : Date.now(); save(); syncGoogle(t, undo ? 'undo' : 'done'); x.tasksChanged(); return true; }
+    if (t) { t.done = !undo; t.doneAt = undo ? 0 : Date.now(); const n = undo ? (repeatUndo(t), null) : repeatNext(t); save(); syncGoogle(t, undo ? 'undo' : 'done'); x.tasksChanged(); return n ? { next: n.due } : true; }
     const g = parseG(id); if (!g) throw new Error('Não encontrei essa tarefa.');
     await gCall(g.feed, undo ? { action: 'update', list: g.list, task: g.id, status: 'needsAction' } : { action: 'done', list: g.list, task: g.id });
     G.tasks = G.tasks.filter(z => z.id !== g.id); G.t = 0; x.tasksChanged();
@@ -276,6 +300,7 @@ function setupMacGyver(x) {
       if (o.area !== undefined) { const a = o.area ? findArea(o.area) || (o.newArea ? addArea(o.area) : null) : null; const na = a ? a.id : ''; if (na !== (t.area || '')) { t.area = na; if (o.order === undefined) t.order = nextOrder(na); } }
       if (o.area !== undefined) placeInGoogle(t);
       if (o.prio !== undefined) t.prio = PRIOS.includes(o.prio) ? o.prio : '';
+      if (o.repeat !== undefined) { t.repeat = REPS.includes(o.repeat) ? o.repeat : ''; if (t.repeat) t.repA = t.due ? new Date(t.due + 'T12:00:00').getDate() : new Date().getDate(); else delete t.repA; }
       if (o.order !== undefined && isFinite(+o.order)) t.order = +o.order;
       if (o.link !== undefined) t.link = o.link && /^https?:/.test(o.link.url || '') ? { url: String(o.link.url).slice(0, 2000), title: str(o.link.title, 200), app: String(o.link.app || ''), kind: o.link.kind === 'email' ? 'email' : '' } : null;
       if (o.title != null && str(o.title)) t.title = str(o.title, 300);
@@ -308,7 +333,7 @@ function setupMacGyver(x) {
     for (const id of ids || []) { let t = findLocal(id) || adopt(id); if (!t) continue; const was = t.area || ''; t.area = areaOk(area); t.order = ++n; if (was !== t.area || t.g) placeInGoogle(t); }
     save(); x.tasksChanged(); return true;
   }
-  const doneRecent = () => D.tasks.filter(t => t.done && (t.doneAt || 0) > Date.now() - 30 * DAY).sort((a, b) => b.doneAt - a.doneAt).map(t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, done: true, doneAt: t.doneAt, area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, created: t.created || 0 }));
+  const doneRecent = () => D.tasks.filter(t => t.done && (t.doneAt || 0) > Date.now() - 30 * DAY).sort((a, b) => b.doneAt - a.doneAt).map(t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, done: true, doneAt: t.doneAt, area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, created: t.created || 0 }));
 
   /* ---------- a página principal do Zeus mostra também as tarefas do MacGyver ---------- */
   function homeTasks(today = ymd()) {
@@ -837,7 +862,7 @@ Páginas (o Zeus é um browser):
     return out;
   });
   ht('change', async (id, o) => { await changeTask(String(id), o || {}); return { ok: true }; });
-  ht('done', async (id, undo) => { await doneTask(String(id), !!undo); return { ok: true }; });
+  ht('done', async (id, undo) => { const r = await doneTask(String(id), !!undo); return { ok: true, next: r && r.next }; });
   ht('remove', async id => { await removeTask(String(id)); return { ok: true }; });
   ht('reorder', (area, ids) => reorder(String(area || ''), (ids || []).map(String)));
   ht('addArea', (name, color) => ({ ok: true, area: addArea(name, color) }));
@@ -881,7 +906,7 @@ Páginas (o Zeus é um browser):
   }
   h('state', force => snapshot(!!force));
   h('ask', (text, opts) => ask(text, opts || {}));
-  h('done', (id, undo) => doneTask(String(id), !!undo).then(() => ({ ok: true }), e => ({ ok: false, error: e.message })));
+  h('done', (id, undo) => doneTask(String(id), !!undo).then(r => ({ ok: true, next: r && r.next }), e => ({ ok: false, error: e.message })));
   h('change', (id, o) => changeTask(String(id), o || {}).then(() => ({ ok: true }), e => ({ ok: false, error: e.message })));
   h('remove', id => removeTask(String(id)).then(() => ({ ok: true }), e => ({ ok: false, error: e.message })));
   h('add', o => { try { const t = addTask(o || {}); return { ok: true, id: t.id }; } catch (e) { return { ok: false, error: e.message }; } });
@@ -935,7 +960,7 @@ Páginas (o Zeus é um browser):
   const apoloBridge = {
     tasks: () => D.tasks,
     areas: () => D.areas,
-    addLocal: o => { const t = { id: uid(), title: str(o.title, 300), due: okDate(o.due), time: '', notes: '', link: null, source: str(o.source, 120), created: Date.now(), done: false, area: o.area || '', prio: '', order: nextOrder(o.area || '') }; D.tasks.push(t); pushToGoogle(t); return t; },
+    addLocal: o => { const t = { id: uid(), title: str(o.title, 300), due: okDate(o.due), time: '', notes: '', link: null, source: str(o.source, 120), created: Date.now(), done: false, area: o.area || '', prio: '', repeat: REPS.includes(o.repeat) ? o.repeat : '', order: nextOrder(o.area || '') }; D.tasks.push(t); pushToGoogle(t); return t; },
     removeLocal: id => { const i = D.tasks.findIndex(t => t.id === id); if (i > -1) { const [t] = D.tasks.splice(i, 1); syncGoogle(t, 'delete'); } },
     google: (t, what) => { try { syncGoogle(t, what); } catch (e) { /* ok */ } },
     tombs: () => (D.apDel || []).slice(),

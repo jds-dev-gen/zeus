@@ -7,6 +7,8 @@ const fold = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowe
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const COLOR_NAMES = { ouro: 'Ouro', salva: 'Salva', azul: 'Azul', rosa: 'Rosa', lavanda: 'Lavanda', terracota: 'Terracota', petroleo: 'Petróleo', grafite: 'Grafite' };
 const PRIO_LABEL = { alta: 'ALTA', media: 'MÉDIA', baixa: 'BAIXA' };
+const REP_NAMES = { dia: 'Todos os dias', semana: 'Todas as semanas', mes: 'Todos os meses', ano: 'Todos os anos' };
+const REP_SHORT = { dia: 'diária', semana: 'semanal', mes: 'mensal', ano: 'anual' };
 
 let S = null;
 let view = 'board';
@@ -92,6 +94,7 @@ function cardHTML(t) {
   if (t.notes) bits.push('<span class="ic" title="Tem notas">📝</span>');
   if (t.link) bits.push(t.link.kind === 'email' ? `<button class="chip lk" type="button" data-openlink title="Abrir o email">✉ email</button>` : `<button class="chip lk" type="button" data-openlink title="${esc(t.link.url)}">🔗 abrir</button>`);
   if (t.origin === 'google') bits.push('<span class="chip g" title="Do Google Tasks — arrasta para um tema para a arrumar aqui">Google</span>');
+  if (REP_NAMES[t.repeat]) bits.push(`<span class="chip rep" title="${REP_NAMES[t.repeat]}">↻ ${REP_SHORT[t.repeat]}</span>`);
   if (t.due) bits.push(`<span class="chip ${t.overdue && !t.done ? 'late' : ''}" title="${t.overdue ? 'Atrasada' : 'Data'}">${t.overdue && !t.done ? 'atrasada · ' : ''}${esc(dueLabel(t))}</span>`);
   return `<div class="card ${a ? '' : 'nocolor'} ${t.done ? 'done' : ''} ${t.prio ? 'p-' + t.prio : ''}" data-id="${esc(t.id)}" ${color ? `style="--cc:${color}"` : ''}>
     <button class="ck" type="button" data-ck title="${t.done ? 'Voltar a pôr por fazer' : 'Feita'}" aria-label="Feita"></button>
@@ -263,7 +266,7 @@ function renderList() {
   const row = t => {
     const a = areaById(t.area);
     return `<div class="row ${t.done ? 'done' : ''}" data-id="${esc(t.id)}"><button class="ck" type="button" data-ck aria-label="Feita"></button>
-      <div class="tt">${t.time ? `<span class="tm">${esc(t.time)}</span>` : ''}${esc(t.title)}</div>
+      <div class="tt">${t.time ? `<span class="tm">${esc(t.time)}</span>` : ''}${esc(t.title)}${REP_NAMES[t.repeat] ? ` <span class="rp" title="${REP_NAMES[t.repeat]}">↻</span>` : ''}</div>
       <div class="rm">${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : t.origin === 'google' ? '<span>Google Tasks</span>' : ''}${t.prio ? `<span class="pr ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}${t.due ? `<span>${esc(t.due < S.today ? 'era para ' + shortDate(t.due) : dueLabel(t))}</span>` : ''}</div></div>`;
   };
   let h = '<div class="list">';
@@ -302,6 +305,7 @@ function renderDrawer() {
       <div class="f"><span>Prioridade</span><div class="pseg" id="dPrio">${['alta', 'media', 'baixa', ''].map(p => `<button type="button" data-p="${p}" class="${p || 'none'} ${(t.prio || '') === p ? 'on' : ''}">${p ? PRIO_LABEL[p] : '—'}</button>`).join('')}</div></div>
       <div class="f"><span>Data</span><div class="two"><input type="date" id="dDue" value="${esc(t.due)}"><input type="time" id="dTime" value="${esc(t.time)}" title="Com hora, o MacGyver avisa-te a essa hora" ${g ? 'disabled' : ''}></div></div>
       <div class="f"><span></span><div class="qd">${[['', 'Sem data'], [S.today, 'Hoje'], [S.tomorrow, 'Amanhã']].map(([v, l]) => `<button type="button" data-qd="${v}" class="${(t.due || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="f"><span>Repetir</span><select id="dRep"><option value="">Não se repete</option>${Object.entries(REP_NAMES).map(([k, l]) => `<option value="${k}" ${t.repeat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <textarea class="dnotes" id="dNotes" placeholder="Notas…" ${g ? 'disabled title="Arruma-a num tema para poderes escrever notas"' : ''}>${esc(t.notes)}</textarea>
       ${t.link ? `<a class="dlink" href="#" data-dlink title="${esc(t.link.url)}">${t.link.kind === 'email' ? '✉' : '🔗'} ${esc(t.link.title || t.link.url)}</a>` : ''}
       <div class="dmeta">${[t.created ? 'Criada a ' + new Date(t.created).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }) : '', t.source ? 'Origem: ' + esc(t.source) : '', t.synced && !g ? 'Também no Google Tasks (telemóvel)' : '', g ? 'Do Google Tasks. Põe-na num tema ou dá-lhe prioridade para passar a ser arrumada aqui (continua ligada à do Google).' : ''].filter(Boolean).join('<br>')}</div>
@@ -325,6 +329,7 @@ $('#drawer').addEventListener('change', e => {
   if (e.target.id === 'dArea') change(t.id, { area: e.target.value });
   if (e.target.id === 'dDue') change(t.id, e.target.value ? { due: e.target.value } : { due: '', time: '' });
   if (e.target.id === 'dTime') change(t.id, { time: e.target.value });
+  if (e.target.id === 'dRep') { change(t.id, { repeat: e.target.value }); if (e.target.value) toast(`${REP_NAMES[e.target.value]}: quando a marcares como feita, aparece a seguinte.`); }
 });
 $('#drawer').addEventListener('focusout', e => {
   const t = byId(openId); if (!t) return;
@@ -374,6 +379,8 @@ async function doneToggle(t) {
   setTimeout(() => { if (!dragging) render(); }, el && !undo ? 260 : 0);
   const r = await TF.done(t.id, undo);
   if (r && r.ok === false) { S.tasks = snapshot.tasks; S.done = snapshot.done; render(); toast(r.error); return; }
+  if (r && r.next) { setTimeout(() => toast(`Repete — a próxima fica para ${r.next === S.today ? 'hoje' : r.next === S.tomorrow ? 'amanhã' : shortDate(r.next)}.`), 300); await load(); }
+  else if (undo && t.repeat) await load();
 }
 const addDue = {};
 async function addIn(input) {

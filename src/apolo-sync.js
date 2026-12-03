@@ -21,6 +21,7 @@ const path = require('path');
 const SUPA = { url: 'https://lcwqykcsdwlegaknhzvl.supabase.co', key: 'sb_publishable_2UMD-Gb5-apuEJPmDmWpyw_Ms45Op-h' };   // valores públicos do Apolo (site/config.js)
 
 const PRI = ['alta', 'media', 'baixa'];
+const REP = ['dia', 'semana', 'mes', 'ano'];   // repetição: Zeus t.repeat ⇄ Apolo t.rep (mesmos valores)
 class ApoloSync {
   /* opts: { dir, safeStorage, bridge: { tasks(), areas(), addArea(name), save(), changed(), removeLocal(id) }, onStatus(st) } */
   constructor(o) {
@@ -168,9 +169,10 @@ class ApoloSync {
     const areaName = id => ((B.areas().find(a => a.id === id) || {}).name || '');
     const areaFromTags = tg => { for (const id of tg || []) { const n = tagName(id); const a = n && B.areas().find(x => fold(x.name) === fold(n)); if (a) return a.id; } return ''; };
     const dayFor = due => (due && due >= today ? due : today);
-    const zState = t => ({ title: t.title, done: !!t.done, due: t.due || '', area: t.area || '', prio: t.prio || '' });
-    const aState = (a) => ({ text: String(a.t.text || ''), done: !!a.t.done, day: a.day, tags: (a.t.tags || []).join(','), pri: PRI.includes(a.t.pri) ? a.t.pri : '' });
+    const zState = t => ({ title: t.title, done: !!t.done, due: t.due || '', area: t.area || '', prio: t.prio || '', rep: REP.includes(t.repeat) ? t.repeat : '' });
+    const aState = (a) => ({ text: String(a.t.text || ''), done: !!a.t.done, day: a.day, tags: (a.t.tags || []).join(','), pri: PRI.includes(a.t.pri) ? a.t.pri : '', rep: REP.includes(a.t.rep) ? a.t.rep : '' });
     const PRI_OK = v => (PRI.includes(v) ? v : '');
+    const REP_OK = v => (REP.includes(v) ? v : '');
     let n = 0, zChanged = false;
     const tasks = B.tasks();
     const linked = new Set();
@@ -213,6 +215,10 @@ class ApoloSync {
       if (a0.pri === undefined || s0.prio === undefined) { if (zs.prio) { if (as.pri !== zs.prio) p.pri = zs.prio; } else if (as.pri) { t.prio = as.pri; zChanged = true; } }
       else if (as.pri !== a0.pri) { if ((t.prio || '') !== as.pri) { t.prio = as.pri; zChanged = true; } }
       else if (zs.prio !== s0.prio) p.pri = zs.prio;
+      // repetição (ligações antigas, sem repetição guardada: vale a de quem a tiver)
+      if (a0.rep === undefined || s0.rep === undefined) { if (zs.rep) { if (as.rep !== zs.rep) p.rep = zs.rep; } else if (as.rep) { t.repeat = as.rep; zChanged = true; } }
+      else if (as.rep !== a0.rep) { if ((REP_OK(t.repeat)) !== as.rep) { t.repeat = as.rep; zChanged = true; } }
+      else if (zs.rep !== s0.rep) p.rep = zs.rep;
       // dia ↔ data
       let day = a.day;
       const rolled = a0.day && a0.day < today && as.day >= today && as.day <= roll;   // o Apolo passou-a para hoje (não foi o João)
@@ -226,7 +232,7 @@ class ApoloSync {
       }
       if (Object.keys(p).length) { op(day, { op: 'patch', id: a.t.id, p }); n++; }
       const na = Object.assign({}, a.t, p);
-      t.ap = { id: a.t.id, s: zState(t), a: { text: na.text, done: !!na.done, day, tags: (na.tags || []).join(','), pri: PRI_OK(na.pri) } };
+      t.ap = { id: a.t.id, s: zState(t), a: { text: na.text, done: !!na.done, day, tags: (na.tags || []).join(','), pri: PRI_OK(na.pri), rep: REP_OK(na.rep) } };
     }
     // tarefas do Zeus ainda sem ligação → Apolo
     for (const t of tasks) {
@@ -237,8 +243,9 @@ class ApoloSync {
       const task = { id, text: t.title, done: false, created: t.created || Date.now(), zid: t.id };
       if (tg) task.tags = [tg];
       if (PRI_OK(t.prio)) task.pri = t.prio;
+      if (REP_OK(t.repeat)) task.rep = t.repeat;
       op(day, { op: 'add', task }); linked.add(id); n++;
-      t.ap = { id, s: zState(t), a: { text: task.text, done: false, day, tags: (task.tags || []).join(','), pri: PRI_OK(task.pri) } };
+      t.ap = { id, s: zState(t), a: { text: task.text, done: false, day, tags: (task.tags || []).join(','), pri: PRI_OK(task.pri), rep: REP_OK(task.rep) } };
       zChanged = true;
     }
     // tarefas do Apolo por concluir que o Zeus ainda não tem → Zeus
@@ -249,6 +256,7 @@ class ApoloSync {
       const due = a.day > today ? a.day : today;
       const z = B.addLocal({ title: String(a.t.text).slice(0, 300), due, area: areaFromTags(a.t.tags), source: 'Apolo' });
       if (PRI_OK(a.t.pri)) z.prio = a.t.pri;
+      if (REP_OK(a.t.rep)) z.repeat = a.t.rep;
       z.ap = { id, s: zState(z), a: aState(a) };
       linked.add(id); zChanged = true; n++;
     }
