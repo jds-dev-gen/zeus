@@ -22,11 +22,19 @@ async function load(force) {
   loading = TF.state(!!force).then(s => {
     S = s;
     document.documentElement.dataset.theme = s.dark ? 'dark' : 'light';
-    if (!dragging) render();
+    // se estiver a escrever (tarefa nova, nome, notas…), não redesenha agora — senão o texto a meio desaparece; redesenha ao sair da caixa
+    if (!dragging) { if (!force && typingNow()) pendingRender = true; else { pendingRender = false; render(); } }
     return s;
   }).finally(() => { loading = null; });
   return loading;
 }
+let pendingRender = false;
+function typingNow() {
+  const a = document.activeElement; if (!a || !a.closest || !(a.closest('#stage') || a.closest('#drawer'))) return false;
+  if (a.isContentEditable) return true;
+  return (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|date|button)$/.test(a.type))) && !!a.value.trim();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender && !typingNow() && !dragging) { pendingRender = false; render(); } }, 80));
 let chT = null;
 TF.onChanged(() => { clearTimeout(chT); chT = setTimeout(() => load(), 200); });
 TF.onTheme(d => { document.documentElement.dataset.theme = d ? 'dark' : 'light'; });
@@ -51,7 +59,15 @@ function dueLabel(t) {
 function createdLabel(t) { if (!t.created) return ''; const d = new Date(t.created); return `de ${d.getDate()} ${MES[d.getMonth()]}`; }
 
 /* ---------- desenhar ---------- */
+// ao redesenhar, a caixa onde se está a escrever (tarefa nova num tema ou em Hoje) mantém o texto, o cursor e o foco
 function render() {
+  const a = document.activeElement, st = $('#stage');
+  const key = a && st && st.contains(a) && a.tagName === 'INPUT' ? ['data-addin', 'data-todayadd'].find(k => a.hasAttribute(k)) : null;
+  const keep = key ? { sel: `[${key}${key === 'data-addin' ? `="${CSS.escape(a.getAttribute(key))}"` : ''}]`, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
+  renderInner();
+  if (keep) { const n = st.querySelector(keep.sel); if (n) { if (keep.v && !n.value) n.value = keep.v; n.focus({ preventScroll: true }); try { n.setSelectionRange(keep.s, keep.e); } catch (x) { /* ok */ } } }
+}
+function renderInner() {
   if (!S) return;
   const open = S.tasks.length, late = S.tasks.filter(t => t.overdue).length, today = S.tasks.filter(t => t.due && t.due <= S.today).length;
   $('#count').innerHTML = `${open} por fazer${today ? ` · ${today} para hoje` : ''}${late ? ` · <span class="late">${late} atrasada${late > 1 ? 's' : ''}</span>` : ''}`;
