@@ -308,7 +308,12 @@ function renderDrawer() {
     </div>
     <div class="dfoot"><button class="btn p" type="button" data-ddone>${t.done ? 'Voltar a pôr por fazer' : '✓ Feita'}</button><span class="spacer"></span><button class="btn del ${delSure ? 'sure' : ''}" type="button" data-ddel>${delSure ? 'Apagar mesmo?' : 'Apagar'}</button></div>`;
   d.hidden = false;
+  fitTitle();
 }
+// o título cresce com o texto (nunca fica cortado)
+function fitTitle() { const ta = $('#dTitle'); if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+$('#drawer').addEventListener('input', e => { if (e.target.id === 'dTitle') fitTitle(); });
+window.addEventListener('resize', fitTitle);
 function openDrawer(id) { openId = id; delSure = false; $('#drawer').dataset.id = ''; renderDrawer(); }
 async function change(id, o) {
   const r = await TF.change(id, o);
