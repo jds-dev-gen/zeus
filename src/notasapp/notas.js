@@ -186,7 +186,11 @@ function toBlocks(root) {
 async function load(keepCur = true) {
   L = (await Z.list()) || L;
   if (cur && !L.notes.some(n => n.id === cur.id)) { cur = null; showNote(null); }
-  else if (cur) { const n = L.notes.find(x => x.id === cur.id); cur.folder = n.folder; cur.fav = n.fav; renderMeta(); }
+  else if (cur) {
+    const n = L.notes.find(x => x.id === cur.id); cur.folder = n.folder; cur.fav = n.fav; renderMeta();
+    // a nota aberta mudou fora daqui (Apolo, tablet) e não há nada por gravar: mostra o que está mesmo guardado
+    if (!dirty && !saving && n.updated && cur.updated && Math.abs(n.updated - cur.updated) > 1500) openNote(cur.id);
+  }
   renderSide(); renderList(); renderSync();
   if (!keepCur && !cur && filtered().length) openNote(filtered()[0].id);
 }

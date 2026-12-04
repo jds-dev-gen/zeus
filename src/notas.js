@@ -290,6 +290,24 @@ ${END}
     }
     await this.scan(); this.onChange(); return true;
   }
+  /* cópia de segurança de uma nota antes de a sincronização (Apolo, tablet) a substituir: vai para o Lixo das Notas
+     como nota à parte, com o título "… (versão do Mac de HH:MM)", e pode ser recuperada de lá durante 30 dias */
+  async backupVersion(id, why) {
+    const n = this.info(id); if (!n) return false;
+    const r = await this.read(id); if (!r) return false;
+    const d = new Date(), p = x => String(x).padStart(2, '0');
+    const title = `${r.title || n.title} (versão do Mac de ${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())})`;
+    const copy = { id: uid(), title, fav: false, created: r.created || n.created || d.toISOString(), audio: '', html: r.html || '' };
+    const key = copy.id + '-v';
+    const dir = path.join(this.trashDir(), key);
+    await fsp.mkdir(dir, { recursive: true });
+    const main = fileBase(title).slice(0, 120) + '.html';
+    await this.writeAtomic(path.join(dir, main), this.render(copy));
+    const list = await this.trashIndex();
+    list.unshift({ key, id: copy.id, title, folder: n.folder || '', created: copy.created, deletedAt: Date.now(), main, files: [main], excerpt: (why || 'Guardada antes de a sincronização substituir a nota.').slice(0, 160), words: n.words || 0, audio: false });
+    await this.trashSave(list);
+    return true;
+  }
   async trashList(trash) {
     let list = await this.trashIndex();
     const old = list.filter(t => Date.now() - t.deletedAt > 30 * 864e5);

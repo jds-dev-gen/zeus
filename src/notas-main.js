@@ -521,7 +521,15 @@ function setupNotas(x) {
           if (!cur) await notas.importNote(n);
           else if (n.updated > localUpdated) {
             const same = m && m.title === n.title && m.html === n.html && m.fav === n.fav && m.folder === n.folder;
-            if (!same) await notas.save(n.id, { title: n.title, html: n.html, fav: n.fav, folder: n.folder });
+            if (!same) {
+              // antes de substituir o texto do Mac pelo que veio de fora, guarda-se uma cópia no Lixo das Notas (nada se perde)
+              if (!m || m.html !== n.html || m.title !== n.title) {
+                const r = await notas.read(n.id);
+                const norm = h => String(h || '').replace(/\s+/g, ' ').trim();
+                if (r && norm(r.html) !== norm(n.html) && norm(r.html)) { try { await notas.backupVersion(n.id, 'Versão do Mac guardada antes de uma alteração vinda do Apolo ou do tablet.'); } catch (e) { /* ok */ } }
+              }
+              await notas.save(n.id, { title: n.title, html: n.html, fav: n.fav, folder: n.folder });
+            }
           } else continue;
         } catch (e) { continue; }
         const i = notas.info(n.id);
