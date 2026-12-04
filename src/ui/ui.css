@@ -884,3 +884,6 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 #modal .set-nav::-webkit-scrollbar { display: none; }
 #modal .set-sec { scroll-margin-top: 70px; }
 #modal .set-nav { flex: none; }
+/* espaços: faixa do título translúcida (cor a 35%), texto claro e linha de cor por baixo */
+.spc-c:not(.add) .spc-top b { background: color-mix(in srgb, var(--sc) 35%, transparent); color: var(--fg); border-bottom: 2px solid var(--sc); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.spc-c:not(.add) .spc-ren:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); }
