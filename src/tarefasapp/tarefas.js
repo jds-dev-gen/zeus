@@ -871,13 +871,15 @@ function renderFirst() {
   const sug = S.tasks.filter(t => !t.done && !inQ.has(t.id) && matches(t) && (t.prio === 'alta' || (t.due && t.due <= S.today) || t.overdue))
     .sort((a, b) => pr(a) - pr(b) || String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 12);
   const keep = $('#fqNew') ? $('#fqNew').value : '', foc = document.activeElement && document.activeElement.id === 'fqNew';
-  $('#stage').innerHTML = `<div class="fqwrap">
+  const html = `<div class="fqwrap">
     <div class="fqh"><span>FAZER PRIMEIRO · ${q.length}</span><span>${q.length > 1 ? 'arrasta ⋮⋮ para mudar a ordem' : ''}</span></div>
     <div class="fqlist" id="fqList">${q.map(fqRow).join('') || '<p class="fqempty">A fila está vazia. Junta tarefas a partir das sugestões, escreve uma nova aqui em baixo, ou abre uma tarefa e carrega em “Fazer primeiro”.</p>'}</div>
     <label class="fqadd"><span>+</span><input id="fqNew" placeholder="Tarefa nova direto para a fila (Enter)" autocomplete="off"></label>
     ${sug.length ? `<div class="fqh sug"><span>SUGESTÕES · HOJE, ATRASADAS E ALTA PRIORIDADE</span><span></span></div>
     <div class="fqsug">${sug.map(t => { const a = areaById(t.area); return `<div class="fs" data-id="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="fm">${a ? `<span class="fa"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.due ? `<span class="${t.overdue ? 'late' : ''}">${esc(dueLabel(t))}</span>` : ''}${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}</div><button class="btn" type="button" data-fqadd="${esc(t.id)}">+ Pôr na fila</button></div>`; }).join('')}</div>` : ''}
   </div>`;
+  // só se mexe no ecrã se a fila mudou — senão um clique a meio de um redesenho perdia-se
+  const st = $('#stage'); if (st.dataset.fq !== html || !st.querySelector('.fqwrap')) { st.innerHTML = html; st.dataset.fq = html; }
   const ni = $('#fqNew'); if (ni) { ni.value = keep; if (foc) { ni.focus(); ni.setSelectionRange(keep.length, keep.length); } }
 }
 async function fqSet(ids) {
@@ -894,7 +896,7 @@ async function fqToggle(id, on) {
 }
 $('#stage').addEventListener('click', e => {
   if (view !== 'first') return;
-  const ad = e.target.closest('[data-fqadd]'); if (ad) { e.stopPropagation(); fqToggle(ad.dataset.fqadd, true); return; }
+  const ad = e.target.closest('[data-fqadd]'); if (ad) { e.stopPropagation(); if (!ad.dataset.done) fqToggle(ad.dataset.fqadd, true); return; }
   const row = e.target.closest('[data-fq]'); if (!row) return;
   const id = row.dataset.fq;
   if (e.target.closest('[data-fqout]')) { e.stopPropagation(); fqToggle(id, false); return; }
@@ -906,6 +908,11 @@ $('#stage').addEventListener('keydown', async e => {
   const title = e.target.value.trim(); e.target.value = '';
   const r = await TF.add({ title, due: '', first: fqNext() }); if (r && r.ok === false) toast(r.error);
   load(true);
+});
+// "+ Pôr na fila" reage logo ao carregar (não espera pelo largar do botão)
+$('#stage').addEventListener('pointerdown', e => {
+  if (view !== 'first' || e.button !== 0) return; const ad = e.target.closest('[data-fqadd]'); if (!ad || ad.dataset.done) return;
+  ad.dataset.done = '1'; ad.textContent = '✓ Na fila'; ad.closest('.fs')?.classList.add('going'); fqToggle(ad.dataset.fqadd, true);
 });
 // arrastar pela pega ⋮⋮ para mudar a ordem
 let fqDrag = null, fqNoClick = false;

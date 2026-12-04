@@ -355,3 +355,4 @@ input, textarea, select { font: inherit; color: inherit; }
 .fq.nocolor .ck { border-color: color-mix(in srgb, var(--fg) 45%, transparent); }
 .fq .ck:hover { background: color-mix(in srgb, var(--fg) 18%, transparent); }
 .fq .ck:hover::after { content: ''; width: 9px; height: 5px; border-left: 2px solid var(--fg); border-bottom: 2px solid var(--fg); transform: rotate(-45deg) translate(1px, -1px); }
+.fs.going { opacity: .5; }
