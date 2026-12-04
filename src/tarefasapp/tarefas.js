@@ -883,9 +883,10 @@ function renderFirst() {
   const ni = $('#fqNew'); if (ni) { ni.value = keep; if (foc) { ni.focus(); ni.setSelectionRange(keep.length, keep.length); } }
 }
 async function fqSet(ids) {
-  // renumera 1..n só as que mudam de lugar
-  const cur = new Map(S.tasks.map(t => [t.id, +t.first || 0]));
-  for (let i = 0; i < ids.length; i++) if (cur.get(ids[i]) !== i + 1) { const t = byId(ids[i]); if (t) t.first = i + 1; await TF.change(ids[i], { first: i + 1 }); }
+  // a ordem nova vê-se logo; depois grava-se tudo de uma vez
+  ids.forEach((id, i) => { const t = byId(id); if (t) t.first = i + 1; });
+  render();
+  await TF.firstOrder(ids);
   load(true);
 }
 async function fqToggle(id, on) {
@@ -914,23 +915,45 @@ $('#stage').addEventListener('pointerdown', e => {
   if (view !== 'first' || e.button !== 0) return; const ad = e.target.closest('[data-fqadd]'); if (!ad || ad.dataset.done) return;
   ad.dataset.done = '1'; ad.textContent = '✓ Na fila'; ad.closest('.fs')?.classList.add('going'); fqToggle(ad.dataset.fqadd, true);
 });
-// arrastar pela pega ⋮⋮ para mudar a ordem
+// arrastar pela pega ⋮⋮ para mudar a ordem: a linha segue o rato, as outras abrem espaço, e a página corre sozinha junto às margens
 let fqDrag = null, fqNoClick = false;
 document.addEventListener('click', e => { if (fqNoClick || (e.target.closest && e.target.closest('.fg'))) { e.stopPropagation(); e.preventDefault(); } }, true);
 $('#stage').addEventListener('pointerdown', e => {
   if (view !== 'first' || e.button !== 0) return; const g = e.target.closest('.fg'); if (!g) return;
-  const row = g.closest('.fq'); e.preventDefault(); row.setPointerCapture(e.pointerId);
-  const r = row.getBoundingClientRect(); fqDrag = { row, id: row.dataset.fq, y0: e.clientY, top: r.top, h: r.height }; row.classList.add('dragging');
+  const row = g.closest('.fq'), list = $('#fqList'); e.preventDefault(); try { row.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
+  const r = row.getBoundingClientRect();
+  const ph = document.createElement('div'); ph.className = 'fqph'; ph.style.height = r.height + 'px';
+  row.before(ph);
+  const L0 = list.getBoundingClientRect();   // a lista tem vidro (backdrop-filter): a linha flutua dentro dela, em posição absoluta
+  Object.assign(row.style, { position: 'absolute', left: (r.left - L0.left) + 'px', top: (r.top - L0.top) + 'px', width: r.width + 'px', zIndex: 50, pointerEvents: 'none' });
+  row.classList.add('dragging');
+  fqDrag = { row, ph, list, id: row.dataset.fq, dy: e.clientY - r.top, y: e.clientY };
+  fqDrag.timer = setInterval(fqAutoScroll, 30);
 });
-$('#stage').addEventListener('pointermove', e => {
-  if (!fqDrag) return; const D = fqDrag; const dy = e.clientY - D.y0; D.row.style.transform = `translateY(${dy}px)`;
-  const rows = [...document.querySelectorAll('#fqList .fq')].filter(x => x !== D.row);
-  let idx = rows.length; for (let i = 0; i < rows.length; i++) { const r = rows[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { idx = i; break; } }
-  rows.forEach((x, i) => x.classList.toggle('gapb', i === idx)); D.idx = idx; D.rows = rows;
-  document.querySelector('#fqList').classList.toggle('gapend', idx === rows.length);
-});
-$('#stage').addEventListener('pointerup', () => {
-  const D = fqDrag; if (!D) return; fqDrag = null; fqNoClick = true; setTimeout(() => { fqNoClick = false; }, 0);
-  D.row.style.transform = ''; D.row.classList.remove('dragging'); document.querySelectorAll('#fqList .gapb').forEach(x => x.classList.remove('gapb')); $('#fqList') && $('#fqList').classList.remove('gapend');
-  if (D.idx == null) return; const ids = D.rows.map(x => x.dataset.fq); ids.splice(D.idx, 0, D.id); fqSet(ids);
-});
+function fqPlace(y) {
+  const D = fqDrag; if (!D) return;
+  D.row.style.top = (y - D.dy - D.list.getBoundingClientRect().top) + 'px';
+  const rows = [...D.list.querySelectorAll('.fq')].filter(x => x !== D.row);
+  let before = null; for (const x of rows) { const r = x.getBoundingClientRect(); if (y < r.top + r.height / 2) { before = x; break; } }
+  if (before) { if (D.ph.nextElementSibling !== before) D.list.insertBefore(D.ph, before); } else if (D.list.lastElementChild !== D.ph) D.list.appendChild(D.ph);
+  // os números acompanham a posição
+  let n = 0; for (const x of D.list.children) { if (x === D.row) continue; n++; if (x === D.ph) { D.row.querySelector('.fn').textContent = n; continue; } const f = x.querySelector('.fn'); if (f) f.textContent = n; }
+}
+function fqAutoScroll() {
+  const D = fqDrag; if (!D) return; const st = $('#stage'), r = st.getBoundingClientRect(), m = 70;
+  let v = 0; if (D.y < r.top + m) v = -Math.ceil((r.top + m - D.y) / 6); else if (D.y > r.bottom - m) v = Math.ceil((D.y - (r.bottom - m)) / 6);
+  if (v) { st.scrollTop += v; fqPlace(D.y); }
+}
+$('#stage').addEventListener('pointermove', e => { if (!fqDrag) return; fqDrag.y = e.clientY; fqPlace(e.clientY); });
+function fqDrop(cancel) {
+  const D = fqDrag; if (!D) return; fqDrag = null; clearInterval(D.timer); fqNoClick = true; setTimeout(() => { fqNoClick = false; }, 0);
+  const ids = []; for (const x of D.list.children) { if (x === D.ph) ids.push(D.id); else if (x !== D.row && x.dataset.fq) ids.push(x.dataset.fq); }
+  D.ph.replaceWith(D.row); D.row.removeAttribute('style'); D.row.classList.remove('dragging');
+  if (D.row.style) { const t = byId(D.id); const a = t && areaById(t.area); if (a) D.row.style.setProperty('--cc', `var(--c-${a.color})`); }
+  const before = fqList().map(t => t.id);
+  if (cancel || ids.join() === before.join()) { render(); return; }
+  fqSet(ids);
+}
+$('#stage').addEventListener('pointerup', () => fqDrop(false));
+$('#stage').addEventListener('pointercancel', () => fqDrop(true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && fqDrag) fqDrop(true); });

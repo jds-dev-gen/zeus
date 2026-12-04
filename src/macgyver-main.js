@@ -335,6 +335,13 @@ function setupMacGyver(x) {
     for (const id of ids || []) { let t = findLocal(id) || adopt(id); if (!t) continue; const was = t.area || ''; t.area = areaOk(area); t.order = ++n; if (was !== t.area || t.g) placeInGoogle(t); }
     save(); x.tasksChanged(); return true;
   }
+  // fila "Fazer primeiro": a ordem toda de uma vez (1, 2, 3…), uma só gravação
+  function firstOrder(ids) {
+    const want = new Set((ids || []).map(String)); let n = 0;
+    for (const id of ids || []) { const t = findLocal(id) || adopt(id); if (t) t.first = ++n; }
+    D.tasks.filter(t => +t.first > 0 && !want.has(t.id) && !t.done).sort((a, b) => a.first - b.first).forEach(t => { t.first = ++n; });   // as que não se viam (procura) ficam no fim, pela ordem que tinham
+    save(); x.tasksChanged(); return true;
+  }
   const doneRecent = () => D.tasks.filter(t => t.done && (t.doneAt || 0) > Date.now() - 30 * DAY).sort((a, b) => b.doneAt - a.doneAt).map(t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, done: true, doneAt: t.doneAt, area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, created: t.created || 0 }));
 
   /* ---------- a página principal do Zeus mostra também as tarefas do MacGyver ---------- */
@@ -867,6 +874,7 @@ Páginas (o Zeus é um browser):
   ht('done', async (id, undo) => { const r = await doneTask(String(id), !!undo); return { ok: true, next: r && r.next }; });
   ht('remove', async id => { await removeTask(String(id)); return { ok: true }; });
   ht('reorder', (area, ids) => reorder(String(area || ''), (ids || []).map(String)));
+  ht('firstOrder', ids => firstOrder((ids || []).map(String)));
   ht('addArea', (name, color) => ({ ok: true, area: addArea(name, color) }));
   ht('changeArea', (id, o) => ({ ok: true, area: changeArea(String(id), o || {}) }));
   ht('removeArea', id => removeArea(String(id)));
