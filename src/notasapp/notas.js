@@ -473,7 +473,7 @@ async function newNote(title, html) {
   if (auto) { titleEl.focus(); const i = titleEl.value.lastIndexOf(NEW_LABEL); if (i > -1) titleEl.setSelectionRange(i, i + NEW_LABEL.length); else titleEl.select(); }
   return id;
 }
-$('#newNote').addEventListener('click', () => newNote());
+$('#newNote').addEventListener('click', e => openNewMenu(e.currentTarget));
 $('#empty').addEventListener('click', e => { const b = e.target.closest('[data-empty]'); if (!b) return; if (b.dataset.empty === 'new') newNote(); else $('#recMeeting').click(); });
 async function setFav(id, on) {
   if (cur && cur.id === id) { await flush(); cur.fav = on; renderMeta(); }
@@ -1179,3 +1179,87 @@ Z.onChanged(() => { clearTimeout(window.__lt); window.__lt = setTimeout(() => lo
   }, true);
   document.getElementById('list').addEventListener('scroll', close);
 })();
+/* ---------- templates: nota nova a partir de um modelo (ex.: Reunião de editores) ---------- */
+let TPL = [];
+async function loadTpl() { try { TPL = (await Z.templates()) || []; } catch (e) { TPL = []; } return TPL; }
+const TPL_WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], TPL_MO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+function tplTitle(t, d = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  const data = `${TPL_WD[d.getDay()]}, ${d.getDate()} ${TPL_MO[d.getMonth()]}`;
+  const pat = (t.title || '').trim() || `${t.name} — {data}`;
+  return pat.replace(/\{data\}/g, data).replace(/\{hora\}/g, `${p(d.getHours())}:${p(d.getMinutes())}`).replace(/\{dd\/mm\/aa\}/g, `${p(d.getDate())}/${p(d.getMonth() + 1)}/${p(d.getFullYear() % 100)}`);
+}
+async function newFromTpl(id) {
+  const t = TPL.find(x => x.id === id); if (!t) return;
+  await flush();
+  let folder = t.folder || '';
+  if (folder && !L.folders.some(f => f.name === folder)) { try { await Z.addFolder(folder); await load(); } catch (e) { folder = ''; } }
+  const nid = await Z.create(folder, tplTitle(t), t.html || '');
+  if (view === 'trash') leaveTrash();
+  view = folder ? 'f:' + folder : 'all';
+  await load(); await openNote(nid);
+  // cursor na primeira linha vazia do template, pronto a escrever
+  setTimeout(() => { const li = doc.querySelector('li'); const el = li || doc.firstChild; if (!el) return; doc.focus(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, 60);
+}
+async function openNewMenu(anchor) {
+  await loadTpl();
+  openPop(anchor, `<div class="temas tplmenu">
+    <button type="button" data-tpl="blank"><i>＋</i>Nota em branco<small>⌘N</small></button>
+    ${TPL.length ? '<div class="tplsep"></div>' + TPL.map(t => `<button type="button" data-tpl="${esc(t.id)}"><i>▤</i><span class="tpln">${esc(t.name)}${t.folder ? `<em>Pasta ${esc(t.folder)}</em>` : ''}</span></button>`).join('') : ''}
+    <div class="tplsep"></div>
+    ${cur ? '<button type="button" data-tpl="save"><i>⇪</i>Guardar esta nota como template</button>' : ''}
+    <button type="button" data-tpl="manage"><i>⚙</i>Gerir templates…</button></div>`, 'tplpop');
+  const r = anchor.getBoundingClientRect(); pop.style.left = Math.max(8, r.right - pop.offsetWidth) + 'px';
+}
+pop.addEventListener('click', e => {
+  const b = e.target.closest('[data-tpl]'); if (!b) return; const k = b.dataset.tpl; closePop();
+  if (k === 'blank') newNote(); else if (k === 'save') openTplSave(); else if (k === 'manage') openTplManage(); else newFromTpl(k);
+});
+function tplFolderSel(v, id) { return `<select id="${id}"><option value="">Sem pasta</option>${L.folders.map(f => `<option${f.name === v ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}${v && !L.folders.some(f => f.name === v) ? `<option selected>${esc(v)}</option>` : ''}</select>`; }
+async function openTplSave() {
+  if (!cur) return; await flush(); await loadTpl();
+  const base = (titleEl.value || '').replace(/^\d\d\/\d\d\/\d\d \d\d:\d\d\s*/, '').replace(/\s+—\s+\S+, \d+ \S+$/, '').trim() || 'Template novo';
+  $('#sheet').innerHTML = `<div class="hd"><h2>Guardar como template</h2><button class="icon" type="button" data-s="close">✕</button></div>
+    <section class="tplf"><label><span class="lbl">Nome do template</span><input id="tpName" value="${esc(base)}" maxlength="80"></label>
+    <label><span class="lbl">Título das notas novas</span><input id="tpTitle" value="${esc(base)} — {data}" maxlength="160"><small>{data} fica com o dia, por exemplo “sex, 4 dez”; também há {hora}.</small></label>
+    <label><span class="lbl">Pasta</span>${tplFolderSel(cur.folder || '', 'tpFolder')}</label>
+    <p>Fica com o conteúdo desta nota tal como está agora (secções, listas, tarefas). ${TPL.length ? 'Se já houver um template com o mesmo nome, é substituído.' : ''}</p>
+    <div class="row"><button class="btn primary" type="button" data-tp="savego">Guardar template</button></div></section>`;
+  $('#modal').hidden = false; setTimeout(() => { const i = $('#tpName'); i.focus(); i.select(); }, 30);
+}
+async function openTplManage(msg) {
+  await loadTpl();
+  $('#sheet').innerHTML = `<div class="hd"><h2>Templates</h2><button class="icon" type="button" data-s="close">✕</button></div>
+    ${msg ? `<p class="okmsg">${esc(msg)}</p>` : ''}
+    <p>Cada template cria uma nota nova já com as secções. Para mudar o conteúdo de um template: cria uma nota a partir dele, altera-a e usa “Substituir pelo conteúdo da nota aberta”.</p>
+    ${TPL.length ? TPL.map(t => `<section class="tpli" data-tpid="${esc(t.id)}">
+      <div class="tplrow"><label><span class="lbl">Nome</span><input data-tpk="name" value="${esc(t.name)}" maxlength="80"></label><label><span class="lbl">Pasta</span>${tplFolderSel(t.folder, 'tpf-' + esc(t.id)).replace('<select ', '<select data-tpk="folder" ')}</label></div>
+      <label><span class="lbl">Título das notas novas</span><input data-tpk="title" value="${esc(t.title || t.name + ' — {data}')}" maxlength="160"></label>
+      <div class="tplprev">${t.html ? sanitize(t.html) : '<p><i>Template vazio</i></p>'}</div>
+      <div class="row"><button class="btn small" type="button" data-tp="use">Criar nota</button>${cur ? '<button class="btn small" type="button" data-tp="replace">Substituir pelo conteúdo da nota aberta</button>' : ''}<span style="flex:1"></span><button class="btn small danger" type="button" data-tp="del">Apagar</button></div></section>`).join('') : '<p><b>Ainda não há templates.</b> Abre uma nota e, no menu de “+ Nova nota”, escolhe “Guardar esta nota como template”.</p>'}`;
+  $('#modal').hidden = false;
+}
+async function tplPut(list, msg) { const r = await Z.setTemplates(list); if (r && r.ok === false) { toastN(r.error); return false; } TPL = r.list; if (msg) toastN(msg); return true; }
+function toastN(m) { const s = $('#saved'); if (s) { s.textContent = m; setTimeout(renderStatus, 2500); } }
+$('#sheet').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tp]'); if (!b) return;
+  const k = b.dataset.tp;
+  if (k === 'savego') {
+    const name = $('#tpName').value.trim(); if (!name) { $('#tpName').focus(); return; }
+    await flush();
+    const t = { id: '', name, title: $('#tpTitle').value.trim(), folder: $('#tpFolder').value, html: sanitize(doc.innerHTML) };
+    const ex = TPL.find(x => x.name.toLowerCase() === name.toLowerCase());
+    const list = ex ? TPL.map(x => (x === ex ? Object.assign({}, t, { id: ex.id }) : x)) : TPL.concat(t);
+    if (await tplPut(list)) openTplManage(ex ? `Template “${name}” substituído.` : `Template “${name}” criado.`);
+    return;
+  }
+  const sec = b.closest('[data-tpid]'); if (!sec) return; const id = sec.dataset.tpid;
+  if (k === 'use') { closeSettings(); newFromTpl(id); return; }
+  if (k === 'replace') { await flush(); const html = sanitize(doc.innerHTML); if (await tplPut(TPL.map(x => (x.id === id ? Object.assign({}, x, { html }) : x)))) openTplManage('Conteúdo do template atualizado.'); return; }
+  if (k === 'del') { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Apagar mesmo?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Apagar'; } }, 4000); return; } if (await tplPut(TPL.filter(x => x.id !== id))) openTplManage('Template apagado.'); }
+});
+$('#sheet').addEventListener('change', async e => {
+  const f = e.target.closest('[data-tpk]'); if (!f) return; const id = f.closest('[data-tpid]').dataset.tpid;
+  await tplPut(TPL.map(x => (x.id === id ? Object.assign({}, x, { [f.dataset.tpk]: f.value.trim() || (f.dataset.tpk === 'name' ? x.name : '') }) : x)));
+});
+$('#sheet').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'tpName' || e.target.id === 'tpTitle')) { e.preventDefault(); $('#sheet [data-tp="savego"]').click(); } });

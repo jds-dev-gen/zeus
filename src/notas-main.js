@@ -33,6 +33,14 @@ function setupNotas(x) {
   const serial = fn => { const r = chain.then(fn, fn); chain = r.catch(() => {}); return r; };
   const str = (v, n = 200) => String(v == null ? '' : v).slice(0, n);
 
+  /* ---------- templates de notas (nota nova a partir de um modelo) ---------- */
+  const TPL_FILE = path.join(UD, 'notas-templates.json');
+  const TPL_SEED = [{ id: 'editores', name: 'Reunião de editores', title: 'Reunião de editores — {data}', folder: 'Observador',
+    html: ['Destaques do dia', 'Política', 'Economia', 'Sociedade', 'Mundo', 'Desporto · Cultura', 'Multimédia · Podcasts · Rádio'].map(h => `<h2>${h}</h2><ul><li><br></li></ul>`).join('') + '<h2>Tarefas saídas da reunião</h2><ul class="todo"><li><br></li></ul>' }];
+  const tplClean = list => (Array.isArray(list) ? list : []).slice(0, 60).map(t => ({ id: str(t && t.id, 40) || ('t' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name: str(t && t.name, 80).trim() || 'Template', title: str(t && t.title, 160), folder: str(t && t.folder, 120), html: str(t && t.html, 400000) }));
+  h('templates', () => { try { return tplClean(JSON.parse(fs.readFileSync(TPL_FILE, 'utf8'))); } catch (e) { return tplClean(TPL_SEED); } });
+  h('setTemplates', list => { const l = tplClean(list); try { fs.writeFileSync(TPL_FILE, JSON.stringify(l, null, 1)); } catch (e) { return { ok: false, error: 'Não consegui guardar os templates.' }; } return { ok: true, list: l }; });
+
   /* ---------- notas e pastas ---------- */
   h('theme', () => (x.notasTheme ? x.notasTheme() : x.isDark() ? 'dark' : 'light'));
   // tema próprio das Notas: 'zeus' (segue o Zeus/skin) | 'claro' | 'escuro'
