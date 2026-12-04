@@ -169,8 +169,8 @@ class ApoloSync {
     const areaName = id => ((B.areas().find(a => a.id === id) || {}).name || '');
     const areaFromTags = tg => { for (const id of tg || []) { const n = tagName(id); const a = n && B.areas().find(x => fold(x.name) === fold(n)); if (a) return a.id; } return ''; };
     const dayFor = due => (due && due >= today ? due : today);
-    const zState = t => ({ title: t.title, done: !!t.done, due: t.due || '', area: t.area || '', prio: t.prio || '', rep: REP.includes(t.repeat) ? t.repeat : '' });
-    const aState = (a) => ({ text: String(a.t.text || ''), done: !!a.t.done, day: a.day, tags: (a.t.tags || []).join(','), pri: PRI.includes(a.t.pri) ? a.t.pri : '', rep: REP.includes(a.t.rep) ? a.t.rep : '' });
+    const zState = t => ({ title: t.title, done: !!t.done, due: t.due || '', area: t.area || '', prio: t.prio || '', rep: REP.includes(t.repeat) ? t.repeat : '', first: +t.first || 0 });
+    const aState = (a) => ({ text: String(a.t.text || ''), done: !!a.t.done, day: a.day, tags: (a.t.tags || []).join(','), pri: PRI.includes(a.t.pri) ? a.t.pri : '', rep: REP.includes(a.t.rep) ? a.t.rep : '', first: +a.t.first || 0 });
     const PRI_OK = v => (PRI.includes(v) ? v : '');
     const REP_OK = v => (REP.includes(v) ? v : '');
     let n = 0, zChanged = false;
@@ -219,6 +219,10 @@ class ApoloSync {
       if (a0.rep === undefined || s0.rep === undefined) { if (zs.rep) { if (as.rep !== zs.rep) p.rep = zs.rep; } else if (as.rep) { t.repeat = as.rep; zChanged = true; } }
       else if (as.rep !== a0.rep) { if ((REP_OK(t.repeat)) !== as.rep) { t.repeat = as.rep; zChanged = true; } }
       else if (zs.rep !== s0.rep) p.rep = zs.rep;
+      // lugar na fila "Fazer primeiro" (0 = fora): nas ligações antigas vale o que houver (Zeus primeiro)
+      if (a0.first === undefined || s0.first === undefined) { if (zs.first) { if (as.first !== zs.first) p.first = zs.first; } else if (as.first) { t.first = as.first; zChanged = true; } }
+      else if (as.first !== a0.first) { if ((+t.first || 0) !== as.first) { if (as.first) t.first = as.first; else delete t.first; zChanged = true; } }
+      else if (zs.first !== s0.first) p.first = zs.first;
       // dia ↔ data
       let day = a.day;
       const rolled = a0.day && a0.day < today && as.day >= today && as.day <= roll;   // o Apolo passou-a para hoje (não foi o João)
@@ -232,7 +236,7 @@ class ApoloSync {
       }
       if (Object.keys(p).length) { op(day, { op: 'patch', id: a.t.id, p }); n++; }
       const na = Object.assign({}, a.t, p);
-      t.ap = { id: a.t.id, s: zState(t), a: { text: na.text, done: !!na.done, day, tags: (na.tags || []).join(','), pri: PRI_OK(na.pri), rep: REP_OK(na.rep) } };
+      t.ap = { id: a.t.id, s: zState(t), a: { text: na.text, done: !!na.done, day, tags: (na.tags || []).join(','), pri: PRI_OK(na.pri), rep: REP_OK(na.rep), first: +na.first || 0 } };
     }
     // tarefas do Zeus ainda sem ligação → Apolo
     for (const t of tasks) {
@@ -243,9 +247,10 @@ class ApoloSync {
       const task = { id, text: t.title, done: false, created: t.created || Date.now(), zid: t.id };
       if (tg) task.tags = [tg];
       if (PRI_OK(t.prio)) task.pri = t.prio;
+      if (+t.first > 0) task.first = +t.first;
       if (REP_OK(t.repeat)) task.rep = t.repeat;
       op(day, { op: 'add', task }); linked.add(id); n++;
-      t.ap = { id, s: zState(t), a: { text: task.text, done: false, day, tags: (task.tags || []).join(','), pri: PRI_OK(task.pri), rep: REP_OK(task.rep) } };
+      t.ap = { id, s: zState(t), a: { text: task.text, done: false, day, tags: (task.tags || []).join(','), pri: PRI_OK(task.pri), rep: REP_OK(task.rep), first: +task.first || 0 } };
       zChanged = true;
     }
     // tarefas do Apolo por concluir que o Zeus ainda não tem → Zeus
@@ -256,6 +261,7 @@ class ApoloSync {
       const due = a.day > today ? a.day : today;
       const z = B.addLocal({ title: String(a.t.text).slice(0, 300), due, area: areaFromTags(a.t.tags), source: 'Apolo' });
       if (PRI_OK(a.t.pri)) z.prio = a.t.pri;
+      if (+a.t.first > 0) z.first = +a.t.first;
       if (REP_OK(a.t.rep)) z.repeat = a.t.rep;
       z.ap = { id, s: zState(z), a: aState(a) };
       linked.add(id); zChanged = true; n++;

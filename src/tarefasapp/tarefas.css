@@ -320,3 +320,34 @@ input, textarea, select { font: inherit; color: inherit; }
 
 /* tarefas que se repetem */
 .row .rp { color: var(--soft); font-size: .9em; margin-left: 4px; }
+/* Fazer primeiro */
+.fqwrap { max-width: 760px; margin: 0 auto; padding: 6px 0 80px; }
+.fqh { display: flex; justify-content: space-between; font: 500 11.5px var(--mono, ui-monospace, Menlo, monospace); letter-spacing: 1.8px; color: var(--muted); margin: 0 0 10px; }
+.fqh.sug { margin-top: 34px; }
+.fqlist { border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); background: color-mix(in srgb, var(--panel) 35%, transparent); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px); }
+.fqlist:empty { display: none; }
+.fq { --cc: var(--c-grafite); display: grid; grid-template-columns: 22px 30px 24px 1fr auto; grid-template-areas: "g n c t o" "g n c m o"; column-gap: 10px; align-items: center; padding: 12px 12px 12px 10px; border-left: 3px solid var(--cc); border-bottom: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); background: color-mix(in srgb, var(--cc) 24%, transparent); position: relative; transition: transform .05s; }
+.fq.nocolor { --cc: var(--line2); background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.fq.first { padding: 18px 12px 18px 10px; background: color-mix(in srgb, var(--cc) 38%, transparent); }
+.fq.first .tt { font-size: 17px; font-weight: 600; }
+.fq .fg { grid-area: g; cursor: grab; color: var(--muted); letter-spacing: -3px; user-select: none; touch-action: none; }
+.fq .fn { grid-area: n; font-size: 20px; font-weight: 600; text-align: center; }
+.fq .ck { grid-area: c; }
+.fq .tt { grid-area: t; font-size: 15px; font-weight: 500; line-height: 1.3; }
+.fq .fm, .fs .fm { grid-area: m; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--soft); margin-top: 4px; }
+.fm .fa { display: inline-flex; align-items: center; gap: 5px; } .fm .fa i { width: 8px; height: 8px; border-radius: 50%; }
+.fm .late { color: var(--alta); } .fm .prio { position: static; border-radius: 3px; }
+.fq .fops { grid-area: o; display: flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+.fq:hover .fops { opacity: 1; }
+.fq.dragging { z-index: 5; box-shadow: 0 14px 34px rgba(0,0,0,.35); cursor: grabbing; background: color-mix(in srgb, var(--cc) 45%, var(--bg)); }
+.fq.gapb { box-shadow: inset 0 3px 0 var(--fg); }
+.fqlist.gapend .fq:last-child:not(.dragging) { box-shadow: inset 0 -3px 0 var(--fg); }
+.fqempty { padding: 22px 18px; color: var(--muted); margin: 0; }
+.fqadd { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px dashed var(--line2); border-top: 0; color: var(--muted); }
+.fqadd input { flex: 1; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 14.5px; }
+.fqadd:focus-within { border-style: solid; background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.fqsug { display: flex; flex-direction: column; gap: 6px; }
+.fs { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "t b" "m b"; column-gap: 12px; padding: 9px 12px; border: 1px dashed var(--line2); }
+.fs .tt { grid-area: t; font-size: 14px; } .fs .fm { grid-area: m; } .fs .btn { grid-area: b; align-self: center; }
+.fqtog { border: 1px solid var(--line2); border-radius: 8px; padding: 6px 12px; background: transparent; color: var(--fg); font: inherit; font-size: 13px; cursor: pointer; }
+.fqtog.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }

@@ -25,7 +25,7 @@ async function load(force) {
     S = s;
     document.documentElement.dataset.theme = s.dark ? 'dark' : 'light';
     // se estiver a escrever (tarefa nova, nome, notas…), não redesenha agora — senão o texto a meio desaparece; redesenha ao sair da caixa
-    if (!dragging) { if (!force && typingNow()) pendingRender = true; else { pendingRender = false; render(); } }
+    if (!dragging && !fqDrag) { if (!force && typingNow()) pendingRender = true; else { pendingRender = false; render(); } }
     return s;
   }).finally(() => { loading = null; });
   return loading;
@@ -78,7 +78,7 @@ function renderInner() {
   $('#addArea').hidden = view !== 'board';
   if (!S.areas.length && !S.tasks.length && !S.done.length) { renderWelcome(); renderDrawer(); return; }
   if (view !== 'net') stopNet();
-  if (view === 'board') renderBoard(); else if (view === 'cal') renderCal(); else if (view === 'net') renderNet(); else renderList();
+  if (view === 'board') renderBoard(); else if (view === 'first') renderFirst(); else if (view === 'cal') renderCal(); else if (view === 'net') renderNet(); else renderList();
   renderDrawer();
 }
 function renderWelcome() {
@@ -303,6 +303,7 @@ function renderDrawer() {
       <textarea class="dtitle" id="dTitle" rows="2" maxlength="300">${esc(t.title)}</textarea>
       <div class="f"><span>Tema</span><select id="dArea"><option value="">Sem tema</option>${S.areas.map(x => `<option value="${esc(x.id)}" ${x.id === t.area ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
       <div class="f"><span>Prioridade</span><div class="pseg" id="dPrio">${['alta', 'media', 'baixa', ''].map(p => `<button type="button" data-p="${p}" class="${p || 'none'} ${(t.prio || '') === p ? 'on' : ''}">${p ? PRIO_LABEL[p] : '—'}</button>`).join('')}</div></div>
+      <div class="f"><span>Fila</span><div><button type="button" class="fqtog ${+t.first > 0 ? 'on' : ''}" data-dfirst>${+t.first > 0 ? `★ Fazer primeiro · n.º ${fqList().findIndex(x => x.id === t.id) + 1 || '—'}` : '☆ Fazer primeiro'}</button></div></div>
       <div class="f"><span>Data</span><div class="two"><input type="date" id="dDue" value="${esc(t.due)}"><input type="time" id="dTime" value="${esc(t.time)}" title="Com hora, o MacGyver avisa-te a essa hora" ${g ? 'disabled' : ''}></div></div>
       <div class="f"><span></span><div class="qd">${[['', 'Sem data'], [S.today, 'Hoje'], [S.tomorrow, 'Amanhã']].map(([v, l]) => `<button type="button" data-qd="${v}" class="${(t.due || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="f"><span>Repetir</span><select id="dRep"><option value="">Não se repete</option>${Object.entries(REP_NAMES).map(([k, l]) => `<option value="${k}" ${t.repeat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -342,6 +343,7 @@ $('#drawer').addEventListener('click', async e => {
   const t = byId(openId); if (!t) return;
   if (e.target.closest('[data-dclose]')) { openId = null; renderDrawer(); return; }
   const p = e.target.closest('[data-p]'); if (p) { change(t.id, { prio: p.dataset.p }); return; }
+  if (e.target.closest('[data-dfirst]')) { fqToggle(t.id, !(+t.first > 0)); return; }
   const qd = e.target.closest('[data-qd]'); if (qd) { const due = qd.dataset.qd; change(t.id, due ? { due } : { due: '', time: '' }); $('#drawer').dataset.id = ''; return; }
   if (e.target.closest('[data-dlink]')) { e.preventDefault(); TF.open(t.id); return; }
   if (e.target.closest('[data-ddone]')) { await doneToggle(t); return; }
@@ -848,3 +850,80 @@ function netAddAt(nid, at) {
 }
 
 if (TF.onCmd) TF.onCmd(c => { if (c && c.cmd === 'open' && c.id) { const go = () => { if (view !== 'board' && view !== 'list') { view = 'board'; } render(); openDrawer(c.id); }; if (S) go(); else load().then(go); } });
+/* ---------- vista "Fazer primeiro": fila numerada que se ordena à mão (sincroniza com o Apolo) ---------- */
+function fqList() { return S.tasks.filter(t => !t.done && +t.first > 0 && matches(t)).sort((a, b) => a.first - b.first || (a.created || 0) - (b.created || 0)); }
+function fqNext() { return S.tasks.reduce((m, t) => Math.max(m, +t.first || 0), 0) + 1; }
+function fqRow(t, i) {
+  const a = areaById(t.area), color = a ? `var(--c-${a.color})` : '';
+  const bits = [];
+  if (a) bits.push(`<span class="fa"><i style="background:${color}"></i>${esc(a.name)}</span>`);
+  if (t.due) bits.push(`<span class="${t.overdue ? 'late' : ''}">${t.overdue ? 'atrasada · ' : ''}${esc(dueLabel(t))}</span>`);
+  if (t.prio) bits.push(`<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>`);
+  return `<div class="fq ${i === 0 ? 'first' : ''} ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" data-fq="${esc(t.id)}" ${color ? `style="--cc:${color}"` : ''}>
+    <span class="fg" title="Arrastar para mudar a ordem">⋮⋮</span><span class="fn">${i + 1}</span>
+    <button class="ck" type="button" data-ck title="Feita" aria-label="Feita"></button>
+    <div class="tt">${esc(t.title)}</div><div class="fm">${bits.join('')}</div>
+    <span class="fops"><button class="ib" type="button" data-fqmove="-1" title="Subir" aria-label="Subir">↑</button><button class="ib" type="button" data-fqmove="1" title="Descer" aria-label="Descer">↓</button><button class="ib" type="button" data-fqout title="Tirar da fila" aria-label="Tirar da fila">✕</button></span></div>`;
+}
+function renderFirst() {
+  const q = fqList(), inQ = new Set(q.map(t => t.id));
+  const pr = t => ({ alta: 0, media: 1, baixa: 2 }[t.prio] ?? 3);
+  const sug = S.tasks.filter(t => !t.done && !inQ.has(t.id) && matches(t) && (t.prio === 'alta' || (t.due && t.due <= S.today) || t.overdue))
+    .sort((a, b) => pr(a) - pr(b) || String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 12);
+  const keep = $('#fqNew') ? $('#fqNew').value : '', foc = document.activeElement && document.activeElement.id === 'fqNew';
+  $('#stage').innerHTML = `<div class="fqwrap">
+    <div class="fqh"><span>FAZER PRIMEIRO · ${q.length}</span><span>${q.length > 1 ? 'arrasta ⋮⋮ para mudar a ordem' : ''}</span></div>
+    <div class="fqlist" id="fqList">${q.map(fqRow).join('') || '<p class="fqempty">A fila está vazia. Junta tarefas a partir das sugestões, escreve uma nova aqui em baixo, ou abre uma tarefa e carrega em “Fazer primeiro”.</p>'}</div>
+    <label class="fqadd"><span>+</span><input id="fqNew" placeholder="Tarefa nova direto para a fila (Enter)" autocomplete="off"></label>
+    ${sug.length ? `<div class="fqh sug"><span>SUGESTÕES · HOJE, ATRASADAS E ALTA PRIORIDADE</span><span></span></div>
+    <div class="fqsug">${sug.map(t => { const a = areaById(t.area); return `<div class="fs" data-id="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="fm">${a ? `<span class="fa"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.due ? `<span class="${t.overdue ? 'late' : ''}">${esc(dueLabel(t))}</span>` : ''}${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}</div><button class="btn" type="button" data-fqadd="${esc(t.id)}">+ Pôr na fila</button></div>`; }).join('')}</div>` : ''}
+  </div>`;
+  const ni = $('#fqNew'); if (ni) { ni.value = keep; if (foc) { ni.focus(); ni.setSelectionRange(keep.length, keep.length); } }
+}
+async function fqSet(ids) {
+  // renumera 1..n só as que mudam de lugar
+  const cur = new Map(S.tasks.map(t => [t.id, +t.first || 0]));
+  for (let i = 0; i < ids.length; i++) if (cur.get(ids[i]) !== i + 1) { const t = byId(ids[i]); if (t) t.first = i + 1; await TF.change(ids[i], { first: i + 1 }); }
+  load(true);
+}
+async function fqToggle(id, on) {
+  const t = byId(id); if (!t) return;
+  if (on) { t.first = fqNext(); await TF.change(id, { first: t.first }); toast('Na fila “Fazer primeiro”.'); }
+  else { t.first = 0; await TF.change(id, { first: 0 }); }
+  load(true);
+}
+$('#stage').addEventListener('click', e => {
+  if (view !== 'first') return;
+  const ad = e.target.closest('[data-fqadd]'); if (ad) { e.stopPropagation(); fqToggle(ad.dataset.fqadd, true); return; }
+  const row = e.target.closest('[data-fq]'); if (!row) return;
+  const id = row.dataset.fq;
+  if (e.target.closest('[data-fqout]')) { e.stopPropagation(); fqToggle(id, false); return; }
+  const mv = e.target.closest('[data-fqmove]');
+  if (mv) { e.stopPropagation(); const ids = fqList().map(t => t.id), i = ids.indexOf(id), j = i + +mv.dataset.fqmove; if (j < 0 || j >= ids.length) return; ids.splice(i, 1); ids.splice(j, 0, id); fqSet(ids); }
+}, true);
+$('#stage').addEventListener('keydown', async e => {
+  if (e.target.id !== 'fqNew' || e.key !== 'Enter' || !e.target.value.trim()) return;
+  const title = e.target.value.trim(); e.target.value = '';
+  const r = await TF.add({ title, due: '', first: fqNext() }); if (r && r.ok === false) toast(r.error);
+  load(true);
+});
+// arrastar pela pega ⋮⋮ para mudar a ordem
+let fqDrag = null, fqNoClick = false;
+document.addEventListener('click', e => { if (fqNoClick || (e.target.closest && e.target.closest('.fg'))) { e.stopPropagation(); e.preventDefault(); } }, true);
+$('#stage').addEventListener('pointerdown', e => {
+  if (view !== 'first' || e.button !== 0) return; const g = e.target.closest('.fg'); if (!g) return;
+  const row = g.closest('.fq'); e.preventDefault(); row.setPointerCapture(e.pointerId);
+  const r = row.getBoundingClientRect(); fqDrag = { row, id: row.dataset.fq, y0: e.clientY, top: r.top, h: r.height }; row.classList.add('dragging');
+});
+$('#stage').addEventListener('pointermove', e => {
+  if (!fqDrag) return; const D = fqDrag; const dy = e.clientY - D.y0; D.row.style.transform = `translateY(${dy}px)`;
+  const rows = [...document.querySelectorAll('#fqList .fq')].filter(x => x !== D.row);
+  let idx = rows.length; for (let i = 0; i < rows.length; i++) { const r = rows[i].getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) { idx = i; break; } }
+  rows.forEach((x, i) => x.classList.toggle('gapb', i === idx)); D.idx = idx; D.rows = rows;
+  document.querySelector('#fqList').classList.toggle('gapend', idx === rows.length);
+});
+$('#stage').addEventListener('pointerup', () => {
+  const D = fqDrag; if (!D) return; fqDrag = null; fqNoClick = true; setTimeout(() => { fqNoClick = false; }, 0);
+  D.row.style.transform = ''; D.row.classList.remove('dragging'); document.querySelectorAll('#fqList .gapb').forEach(x => x.classList.remove('gapb')); $('#fqList') && $('#fqList').classList.remove('gapend');
+  if (D.idx == null) return; const ids = D.rows.map(x => x.dataset.fq); ids.splice(D.idx, 0, D.id); fqSet(ids);
+});

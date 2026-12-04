@@ -200,7 +200,7 @@ function setupMacGyver(x) {
     for (const t of D.tasks) if (t.g) mine.add(t.g.id);
     for (const t of D.tasks) {
       if (t.done) continue;
-      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, created: t.created || 0 });
+      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, first: +t.first || 0, created: t.created || 0 });
     }
     for (const g of G.tasks) {
       if (mine.has(g.id)) continue;
@@ -283,6 +283,7 @@ function setupMacGyver(x) {
     if (t.time && !t.due) t.due = ymd();
     D.tasks.push(t); save(); x.tasksChanged();
     pushToGoogle(t);
+    if (+o.first > 0) { t.first = Math.round(+o.first); save(); x.tasksChanged(); }
     return t;
   }
   async function doneTask(id, undo) {
@@ -295,13 +296,14 @@ function setupMacGyver(x) {
   }
   async function changeTask(id, o) {
     let t = findLocal(id);
-    if (!t && (o.area !== undefined || o.prio !== undefined || o.order !== undefined)) t = adopt(id);
+    if (!t && (o.area !== undefined || o.prio !== undefined || o.order !== undefined || o.first !== undefined)) t = adopt(id);
     if (t) {
       if (o.area !== undefined) { const a = o.area ? findArea(o.area) || (o.newArea ? addArea(o.area) : null) : null; const na = a ? a.id : ''; if (na !== (t.area || '')) { t.area = na; if (o.order === undefined) t.order = nextOrder(na); } }
       if (o.area !== undefined) placeInGoogle(t);
       if (o.prio !== undefined) t.prio = PRIOS.includes(o.prio) ? o.prio : '';
       if (o.repeat !== undefined) { t.repeat = REPS.includes(o.repeat) ? o.repeat : ''; if (t.repeat) t.repA = t.due ? new Date(t.due + 'T12:00:00').getDate() : new Date().getDate(); else delete t.repA; }
       if (o.order !== undefined && isFinite(+o.order)) t.order = +o.order;
+      if (o.first !== undefined && isFinite(+o.first)) { if (+o.first > 0) t.first = Math.round(+o.first); else delete t.first; }   // lugar na fila "Fazer primeiro" (0 = fora)
       if (o.link !== undefined) t.link = o.link && /^https?:/.test(o.link.url || '') ? { url: String(o.link.url).slice(0, 2000), title: str(o.link.title, 200), app: String(o.link.app || ''), kind: o.link.kind === 'email' ? 'email' : '' } : null;
       if (o.title != null && str(o.title)) t.title = str(o.title, 300);
       if (o.due !== undefined) t.due = okDate(o.due);
