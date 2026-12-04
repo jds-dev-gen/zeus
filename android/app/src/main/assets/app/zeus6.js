@@ -126,7 +126,7 @@ function taskSet(id, patch) {
 }
 function taskAdd(title, o) {
   title = String(title || '').trim().slice(0, 300); if (!title) return null;
-  const t = Object.assign({ id: 't' + uid(), title, due: '', time: '', notes: '', area: '', prio: '', order: 0, done: false, doneAt: 0, created: Date.now(), link: null, gid: '' }, o || {}, { updated: Date.now() });
+  const t = Object.assign({ id: 't' + uid(), title, due: '', time: '', notes: '', area: '', prio: '', order: 0, done: false, doneAt: 0, created: Date.now(), link: null, gid: '', first: 0, repeat: '' }, o || {}, { updated: Date.now() });
   if (t.area && !areaById(t.area)) t.area = '';
   tf.tasks.push(t); saveTarefas(); renderSoon();
   return t;
@@ -180,11 +180,13 @@ function tarefasScreen() {
   const today = ymd(), showDone = !!S.tfDone, cutoff = Date.now() - 30 * 864e5;
   const vis = tf.tasks.filter(t => tfVisible(t, showDone, cutoff));
   const open = tf.tasks.filter(t => !t.done), nToday = open.filter(t => t.due && t.due <= today).length, nLate = open.filter(t => t.due && t.due < today).length;
-  const f = S.tfCtx || 'all', view = S.tfView || 'board';
+  const f = S.tfCtx || 'all', view = S.tfView || 'first';
   const chip = (id, name, col) => `<button class="chip ${f === id ? 'on' : ''}" data-act="tfctx" data-f="${id}">${col ? `<i class="cdot" style="background:${col}"></i>` : ''}${name}</button>`;
   let body = '';
   if (!tf.tasks.length && !tf.areas.length) {
     body = `<div class="card-box"><b>As tuas tarefas, por temas</b><p class="hint">${Sync.st.connected ? 'Ainda não há tarefas. Cria um tema e põe lá as tarefas — aparecem também nas Tarefas do Zeus do Mac (precisa da versão 0.35 ou mais recente no Mac).' : 'Liga a Drive nas Definições para trazer as Tarefas do Zeus do Mac.'}</p><div class="row-btns"><button class="btn" data-act="tfarea">+ Criar um tema</button></div></div>`;
+  } else if (view === 'first') {
+    body = firstHTML(vis, today);
   } else if (view === 'board') {
     const areas = tf.areas.filter(a => f === 'all' || themeCtx(a.id) === f);
     const cols = areas.map(a => ({ id: a.id, name: a.name, color: a.color }));
@@ -221,12 +223,74 @@ function tarefasScreen() {
   }
   return `<div class="scr wide">
     <div class="tf-head"><h1>Tarefas</h1><small class="hint">${open.length} por fazer${nToday ? ` · ${nToday} para hoje` : ''}${nLate ? ` · <b class="late">${nLate} atrasada${nLate > 1 ? 's' : ''}</b>` : ''}</small><span class="grow"></span>
-      <div class="seg2"><button class="${view === 'board' ? 'on' : ''}" data-act="tfview" data-v="board">Temas</button><button class="${view === 'list' ? 'on' : ''}" data-act="tfview" data-v="list">Por data</button></div></div>
+      <div class="seg2"><button class="${view === 'first' ? 'on' : ''}" data-act="tfview" data-v="first">Fazer primeiro</button><button class="${view === 'board' ? 'on' : ''}" data-act="tfview" data-v="board">Temas</button><button class="${view === 'list' ? 'on' : ''}" data-act="tfview" data-v="list">Por data</button></div></div>
     <div class="chips">${chip('all', 'Todos')}${CTXS.map(k => chip(k, CTX[k].name, ctxColor(k))).join('')}<button class="chip ${showDone ? 'on' : ''}" data-act="tfshowdone">Mostrar feitas</button></div>
     <input class="inp" id="tfq" type="search" placeholder="Procurar nas tarefas" value="${esc(S.tfQ || '')}">
     ${body}
   </div>`;
 }
+/* ---------- Fazer primeiro: fila numerada, ordenada à mão (a mesma do Mac e do Apolo) ---------- */
+const fqList = () => tf.tasks.filter(t => !t.done && t.first > 0).sort((a, b) => a.first - b.first || a.created - b.created);
+const fqNext = () => tf.tasks.reduce((m, t) => Math.max(m, t.first || 0), 0) + 1;
+function fqSet(ids) {
+  const now = Date.now(); let n = 0;
+  const want = new Set(ids);
+  ids.forEach(id => { const t = taskById(id); if (t) { n++; if (t.first !== n) { t.first = n; t.updated = now; } } });
+  tf.tasks.filter(t => !t.done && t.first > 0 && !want.has(t.id)).sort((a, b) => a.first - b.first).forEach(t => { n++; if (t.first !== n) { t.first = n; t.updated = now; } });
+  saveTarefas(); renderSoon();
+}
+function firstHTML(vis, today) {
+  const visIds = new Set(vis.map(t => t.id));
+  const q = fqList().filter(t => visIds.has(t.id)), inQ = new Set(q.map(t => t.id));
+  const sug = vis.filter(t => !t.done && !inQ.has(t.id) && (t.prio === 'alta' || (t.due && t.due <= today)))
+    .sort((a, b) => PRIO_N(a.prio) - PRIO_N(b.prio) || (a.due || '9').localeCompare(b.due || '9')).slice(0, 12);
+  const meta = t => { const a = areaById(t.area), late = t.due && t.due < today; return `${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.due ? `<span class="${late ? 'late' : ''}">${late ? 'atrasada · ' : ''}${esc(dueLabel(t, today))}</span>` : ''}${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}`; };
+  const row = (t, i) => { const a = areaById(t.area); return `<div class="fq ${i === 0 ? 'first' : ''} ${a ? '' : 'nocolor'}" data-fq="${esc(t.id)}" ${a ? `style="--cc:var(--c-${a.color})"` : ''}>
+    <span class="fg" aria-label="Arrastar para mudar a ordem">⋮⋮</span><span class="fn">${i + 1}</span>
+    <button class="ck" data-act="tdone" data-id="${esc(t.id)}" aria-label="Marcar como feita"></button>
+    <div class="tt" data-act="topen" data-id="${esc(t.id)}">${esc(t.title)}</div><div class="fm">${meta(t)}</div>
+    <span class="fo"><button data-act="fqup" data-id="${esc(t.id)}" aria-label="Subir">↑</button><button data-act="fqdown" data-id="${esc(t.id)}" aria-label="Descer">↓</button><button data-act="fqout" data-id="${esc(t.id)}" aria-label="Tirar da fila">✕</button></span></div>`; };
+  return `<div class="fqw"><div class="fqh"><span>FAZER PRIMEIRO · ${q.length}</span><span>${q.length > 1 ? 'arrasta ⋮⋮ ou usa ↑ ↓' : ''}</span></div>
+    <div class="fql" id="fql">${q.map(row).join('') || '<p class="hint" style="padding:16px">A fila está vazia. Junta tarefas a partir das sugestões, escreve uma nova aqui em baixo, ou abre uma tarefa e carrega em “Fazer primeiro”.</p>'}</div>
+    <form class="tadd fqadd" data-first="1" autocomplete="off"><span>+</span><input class="inp" name="t" enterkeyhint="done" placeholder="Tarefa nova direto para a fila" maxlength="300"></form>
+    ${sug.length ? `<div class="fqh sug"><span>SUGESTÕES · HOJE, ATRASADAS E ALTA PRIORIDADE</span><span></span></div><div class="fqs">${sug.map(t => `<div class="fs"><div class="tt" data-act="topen" data-id="${esc(t.id)}">${esc(t.title)}</div><div class="fm">${meta(t)}</div><button class="btn" data-act="fqadd" data-id="${esc(t.id)}">+ Pôr na fila</button></div>`).join('')}</div>` : ''}</div>`;
+}
+// arrastar pela pega ⋮⋮ (dedo ou rato): a linha segue, abre-se espaço onde vai ficar, a página corre junto às margens
+let fqD = null;
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest && e.target.closest('.fq .fg'); if (!g) return;
+  const row = g.closest('.fq'), list = $('#fql'); if (!list) return;
+  e.preventDefault(); try { g.setPointerCapture(e.pointerId); } catch (x) { /* ok */ }
+  const r = row.getBoundingClientRect(), L0 = list.getBoundingClientRect();
+  const ph = document.createElement('div'); ph.className = 'fqph'; ph.style.height = r.height + 'px'; row.before(ph);
+  Object.assign(row.style, { position: 'absolute', left: (r.left - L0.left) + 'px', top: (r.top - L0.top) + 'px', width: r.width + 'px', zIndex: 50, pointerEvents: 'none' });
+  row.classList.add('dragging');
+  fqD = { row, ph, list, id: row.dataset.fq, dy: e.clientY - r.top, y: e.clientY, g }; fqD.timer = setInterval(fqAuto, 30); S.fqDragging = true;
+}, true);
+function fqPlace(y) {
+  const D = fqD; if (!D) return; D.row.style.top = (y - D.dy - D.list.getBoundingClientRect().top) + 'px';
+  const rows = [...D.list.querySelectorAll('.fq')].filter(x => x !== D.row); let before = null;
+  for (const x of rows) { const r = x.getBoundingClientRect(); if (y < r.top + r.height / 2) { before = x; break; } }
+  if (before) { if (D.ph.nextElementSibling !== before) D.list.insertBefore(D.ph, before); } else if (D.list.lastElementChild !== D.ph) D.list.appendChild(D.ph);
+  let n = 0; for (const x of D.list.children) { if (x === D.row) continue; n++; const f = (x === D.ph ? D.row : x).querySelector('.fn'); if (f) f.textContent = n; }
+}
+function fqAuto() {
+  const D = fqD; if (!D) return; const sc = D.list.closest('.scr') || document.scrollingElement, r = sc.getBoundingClientRect ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight }, m = 80;
+  const top = Math.max(0, r.top), bot = Math.min(innerHeight, r.bottom);
+  let v = 0; if (D.y < top + m) v = -Math.ceil((top + m - D.y) / 5); else if (D.y > bot - m) v = Math.ceil((D.y - (bot - m)) / 5);
+  if (v) { sc.scrollTop += v; fqPlace(D.y); }
+}
+document.addEventListener('pointermove', e => { if (!fqD) return; e.preventDefault(); fqD.y = e.clientY; fqPlace(e.clientY); }, { passive: false });
+function fqDrop(cancel) {
+  const D = fqD; if (!D) return; fqD = null; S.fqDragging = false; clearInterval(D.timer); S.longAt = Date.now() - 500;
+  const ids = []; for (const x of D.list.children) { if (x === D.ph) ids.push(D.id); else if (x !== D.row && x.dataset.fq) ids.push(x.dataset.fq); }
+  D.ph.replaceWith(D.row); D.row.classList.remove('dragging'); ['position', 'left', 'top', 'width', 'zIndex', 'pointerEvents'].forEach(k => { D.row.style[k] = ''; });
+  if (cancel || ids.join() === fqList().map(t => t.id).filter(id => ids.includes(id)).join()) { render(true); return; }
+  fqSet(ids);
+}
+document.addEventListener('pointerup', () => fqDrop(false));
+document.addEventListener('pointercancel', () => fqDrop(true));
+
 /* folha de uma tarefa (por cima) */
 function taskSheet() {
   const t = taskById(S.taskOpen); if (!t) return '';
@@ -236,6 +300,7 @@ function taskSheet() {
     <textarea class="tsh-title" id="tTitle" rows="2" maxlength="300">${esc(t.title)}</textarea>
     <div class="f"><span>Tema</span><select id="tArea"><option value="">Sem tema</option>${tf.areas.map(x => `<option value="${esc(x.id)}" ${x.id === t.area ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
     <div class="f"><span>Prioridade</span><div class="pseg">${['alta', 'media', 'baixa', ''].map(p => `<button data-act="tprio" data-p="${p}" class="${p || 'none'} ${(t.prio || '') === p ? 'on' : ''}">${p ? PRIO_LABEL[p] : '—'}</button>`).join('')}</div></div>
+    <div class="f"><span>Fila</span><div><button class="fqtog ${t.first > 0 && !t.done ? 'on' : ''}" data-act="tfirst">${t.first > 0 && !t.done ? `★ Fazer primeiro · n.º ${fqList().findIndex(x => x.id === t.id) + 1 || '—'}` : '☆ Fazer primeiro'}</button></div></div>
     <div class="f"><span>Data</span><div class="two"><input type="date" id="tDue" value="${esc(t.due)}"><input type="time" id="tTime" value="${esc(t.time)}"></div></div>
     <div class="f"><span></span><div class="qd">${[['', 'Sem data'], [today, 'Hoje'], [tom, 'Amanhã']].map(([v, l]) => `<button data-act="tqd" data-v="${v}" class="${(t.due || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <textarea class="tsh-notes" id="tNotes" placeholder="Notas…">${esc(t.notes)}</textarea>
@@ -326,7 +391,7 @@ async function agendaDone(b) {
 }
 
 /* ================= toques (antes dos de app.js; o que é tratado aqui não segue) ================= */
-const TF_ACTS = new Set(['ctx', 'tfview', 'tfctx', 'tfshowdone', 'tfarea', 'tfareaedit', 'topen', 'tdone', 'tprio', 'tqd', 'tsheetdone', 'tdel', 'acolor', 'actx', 'adel', 'agdone', 'agreload', 'agnew', 'ext', 'skin', 'cor']);
+const TF_ACTS = new Set(['fqup', 'fqdown', 'fqout', 'fqadd', 'tfirst', 'ctx', 'tfview', 'tfctx', 'tfshowdone', 'tfarea', 'tfareaedit', 'topen', 'tdone', 'tprio', 'tqd', 'tsheetdone', 'tdel', 'acolor', 'actx', 'adel', 'agdone', 'agreload', 'agnew', 'ext', 'skin', 'cor']);
 function zeus6Click(e) {
   if (Date.now() - (S.longAt || 0) < 800) return false;
   const b = e.target.closest('[data-act]'); if (!b || !TF_ACTS.has(b.dataset.act)) return false;
@@ -343,6 +408,10 @@ function zeus6Click(e) {
     case 'topen': S.taskOpen = b.dataset.id; S.overlay = 'task'; render(); break;
     case 'tdone': { const t = taskById(b.dataset.id); if (t) taskDone(t.id, !t.done); break; }
     case 'tprio': taskSet(S.taskOpen, { prio: b.dataset.p }); render(true); break;
+    case 'tfirst': { const t = taskById(S.taskOpen); if (t) { taskSet(t.id, { first: t.first > 0 ? 0 : fqNext() }); render(true); } break; }
+    case 'fqadd': taskSet(b.dataset.id, { first: fqNext() }); toast('Na fila “Fazer primeiro”'); break;
+    case 'fqout': taskSet(b.dataset.id, { first: 0 }); break;
+    case 'fqup': case 'fqdown': { const ids = fqList().map(t => t.id), i = ids.indexOf(b.dataset.id), j = i + (act === 'fqup' ? -1 : 1); if (i < 0 || j < 0 || j >= ids.length) break; ids.splice(i, 1); ids.splice(j, 0, b.dataset.id); fqSet(ids); break; }
     case 'tqd': taskSet(S.taskOpen, { due: b.dataset.v, time: b.dataset.v ? (taskById(S.taskOpen) || {}).time || '' : '' }); render(true); break;
     case 'tsheetdone': { const t = taskById(S.taskOpen); if (t) { flushTaskSheet(); taskDone(t.id, !t.done); S.overlay = null; S.taskOpen = null; render(); } break; }
     case 'tdel': if (S.delArmed !== 'task') { S.delArmed = 'task'; render(true); setTimeout(() => { if (S.delArmed === 'task') { S.delArmed = null; render(true); } }, 4000); } else { S.delArmed = null; taskDel(S.taskOpen); S.overlay = null; S.taskOpen = null; render(); toast('Tarefa apagada'); } break;
@@ -390,10 +459,10 @@ document.addEventListener('submit', e => {
   const inp = fm.querySelector('input[name="t"]'), v = inp.value.trim(); if (!v) return;
   const sel = fm.querySelector('select[name="a"]');
   const area = sel ? sel.value : (fm.dataset.area || '');
-  taskAdd(v, { area, due: fm.dataset.due || '' });
+  taskAdd(v, Object.assign({ area, due: fm.dataset.due || '' }, fm.dataset.first ? { first: fqNext() } : {}));
   inp.value = '';
   // continua a escrever a seguinte no mesmo sítio
-  const key = fm.dataset.due ? '[data-due]' : `[data-area="${CSS.escape(area)}"]`;
+  const key = fm.dataset.first ? '[data-first]' : fm.dataset.due ? '[data-due]' : `[data-area="${CSS.escape(area)}"]`;
   setTimeout(() => { render(true); const n = document.querySelector(`form.tadd${key} input[name="t"]`); if (n) n.focus(); }, 30);
 }, true);
 

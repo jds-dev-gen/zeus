@@ -4,7 +4,7 @@
  *
  * Documento "tarefas.json" na pasta escondida da app na Drive:
  *   { v: 1,
- *     tasks: [{ id, title, due, time, notes, area, prio, order, done, doneAt, created, link, gid, updated }],
+ *     tasks: [{ id, title, due, time, notes, area, prio, order, done, doneAt, created, link, gid, first, repeat, updated }],
  *     areas: [{ id, name, color, order, updated }],
  *     del: { idTarefa: ms }, adel: { idTema: ms } }
  * Regra: cada tarefa e cada tema inteiros — ganha a alteração mais recente; o que foi apagado não volta,
@@ -15,6 +15,7 @@
 'use strict';
 const DEL_KEEP = 120 * 24 * 3600 * 1000;
 const PRIOS = ['alta', 'media', 'baixa'];
+const REPS = ['dia', 'semana', 'mes', 'ano'];
 const COLORS = ['ouro', 'salva', 'azul', 'rosa', 'lavanda', 'terracota', 'petroleo', 'grafite'];
 const s = (v, n) => String(v == null ? '' : v).slice(0, n);
 const okDate = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
@@ -26,6 +27,8 @@ function normTask(t) {
     area: s(t.area, 80), prio: PRIOS.includes(t.prio) ? t.prio : '', order: +t.order || 0, done: !!t.done, doneAt: +t.doneAt || 0,
     created: +t.created || 0, link: t.link && /^https?:/.test(t.link.url || '') ? { url: s(t.link.url, 2000), title: s(t.link.title, 200) } : null,
     gid: s(t.gid, 200),   // id da tarefa no Google Tasks (para não a repetir na agenda de hoje do tablet)
+    first: Math.max(0, Math.round(+t.first || 0)),   // lugar na fila "Fazer primeiro" (0 = fora)
+    repeat: REPS.includes(t.repeat) ? t.repeat : '',
     updated: +t.updated || 0
   };
 }

@@ -193,7 +193,7 @@ const Sync = {
             S.macTabs = Array.isArray(j.tabs) ? j.tabs : []; S.macAt = j.at || 0;
             S.macTop = Array.isArray(j.top) ? j.top : [];
             // contextos, temas das Tarefas por contexto e estilo (Zeus do Mac 0.35 ou mais recente)
-            S.macCfg = { ctxs: j.ctxs || null, ctxThemes: j.ctxThemes || {}, skin: j.skin || '', skinCor: j.skinCor || '', layout: j.layout || '' };
+            S.macCfg = { ctxs: j.ctxs || null, ctxThemes: j.ctxThemes || {}, skin: j.skin || '', skinCor: j.skinCor || '', layout: j.layout || '', notasTemplates: Array.isArray(j.notasTemplates) ? j.notasTemplates : null };
             if (S.view === 'home') setTimeout(() => loadAgenda(), 50);
             if (j.city && j.city.lat != null && (!S.city || S.city.lat !== j.city.lat || S.city.lon !== j.city.lon)) { S.city = j.city; S.wx = null; S.wxAt = 0; loadWeather(); }
             savePrefs();
@@ -341,6 +341,7 @@ ZN.on('pause', () => { if (S.view === 'notas') flushEditor(); });
 let renderT = null;
 function renderSoon() { if (!renderT) renderT = requestAnimationFrame(() => { renderT = null; render(); }); }
 function render(force) {
+  if (S.fqDragging) { clearTimeout(render.t); render.t = setTimeout(() => render(force), 300); return; }   // a arrastar na fila: espera
   const app = $('#app');
   // não apagar o que se está a escrever numa caixa do ecrã (a não ser a pedido)
   const ae = document.activeElement;
@@ -436,10 +437,21 @@ function touchNote(id, patch) {
   saveNotes();
 }
 const pad = x => String(x).padStart(2, '0');
-function newNote() {
+/* templates das Notas (os do Mac: Notas › + Nova nota › Gerir templates) */
+const TPL_SEED = [{ id: 'editores', name: 'Reunião de editores', title: 'Reunião de editores — {data}', folder: 'Observador',
+  html: ['Destaques do dia', 'Política', 'Economia', 'Sociedade', 'Mundo', 'Desporto · Cultura', 'Multimédia · Podcasts · Rádio'].map(h => `<h2>${h}</h2><ul><li><br></li></ul>`).join('') + '<h2>Tarefas saídas da reunião</h2><ul class="todo"><li><br></li></ul>' }];
+const notasTpl = () => { const l = (S.macCfg || {}).notasTemplates; return Array.isArray(l) ? l : TPL_SEED; };
+function tplTitle(t, d) {
+  const WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], MO = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const pat = (t.title || '').trim() || `${t.name} — {data}`;
+  return pat.replace(/\{data\}/g, `${WD[d.getDay()]}, ${d.getDate()} ${MO[d.getMonth()]}`).replace(/\{hora\}/g, `${pad(d.getHours())}:${pad(d.getMinutes())}`).replace(/\{dd\/mm\/aa\}/g, `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${pad(d.getFullYear() % 100)}`);
+}
+function newNote(tplId) {
   const d = new Date();
-  const f = S.notesFolder && S.notesFolder.startsWith('f:') ? S.notesFolder.slice(2) : '';
-  const n = { id: 't' + uid(), title: `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())} Nova nota`, folder: f, fav: false, created: d.toISOString(), updated: Date.now(), html: '' };
+  const tpl = tplId ? notasTpl().find(x => x.id === tplId) : null;
+  const f = tpl ? (tpl.folder || '') : S.notesFolder && S.notesFolder.startsWith('f:') ? S.notesFolder.slice(2) : '';
+  if (tpl && f && !(notesDoc.folders || []).includes(f)) { notesDoc.folders = (notesDoc.folders || []).concat(f); notesDoc.foldersAt = Date.now(); }
+  const n = { id: 't' + uid(), title: tpl ? tplTitle(tpl, d) : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())} Nova nota`, folder: f, fav: false, created: d.toISOString(), updated: Date.now(), html: tpl ? (tpl.html || '') : '' };
   notesDoc.notes.unshift(n);
   saveNotes();
   S.noteOpen = n.id; S.noteNew = true;
@@ -654,6 +666,13 @@ function renderOverlay(force) {
     return;
   }
   ov.dataset.k = '';
+  if (S.overlay === 'nnew') {
+    ov.innerHTML = `<div class="sheet" role="dialog" aria-label="Nota nova"><h2>Nota nova</h2>
+      <div class="list tpllist"><button data-act="nnewt" data-t=""><b>Nota em branco</b></button>${notasTpl().map(t => `<button data-act="nnewt" data-t="${esc(t.id)}"><b>${esc(t.name)}</b>${t.folder ? `<small>Pasta ${esc(t.folder)}</small>` : ''}</button>`).join('')}</div>
+      <p class="hint">Os templates fazem-se e alteram-se no Zeus do Mac (Notas › + Nova nota › Gerir templates).</p>
+      <div class="row-btns"><button class="btn ghost" data-act="sclose">Cancelar</button></div></div>`;
+    ov.classList.add('on'); return;
+  }
   if (S.overlay === 'reader') {
     const r = S.reader, th = [['claro', 'Claro', '#fff', '#1d1d20'], ['sepia', 'Sépia', '#f6efe1', '#3b3127'], ['escuro', 'Escuro', '#141416', '#e4e4e6']];
     ov.innerHTML = `<div class="sheet" role="dialog" aria-label="Modo de leitura"><h2>Modo de leitura</h2>
@@ -726,7 +745,8 @@ document.addEventListener('click', async e => {
     case 'scol': { const it = zoom.byUrl(cur().url); if (it) zoom.update(it.id, { col: b.dataset.c }); break; }
     case 'snewcol': { const name = prompt('Nome da coleção nova'); if (name) { const c = zoom.addCol(name); const it = zoom.byUrl(cur().url); if (c && it) zoom.update(it.id, { col: c.id }); } break; }
     case 'sclose': flushTaskSheet(); S.overlay = null; S.moveTab = null; S.taskOpen = null; S.areaOpen = null; render(); break;
-    case 'nnew': flushEditor(); newNote(); break;
+    case 'nnew': flushEditor(); if (notasTpl().length) { S.overlay = 'nnew'; renderOverlay(); } else newNote(); break;
+    case 'nnewt': S.overlay = null; renderOverlay(); newNote(b.dataset.t || ''); break;
     case 'nopen': flushEditor(); S.noteOpen = b.dataset.id; S.delArmed = null; render(true); break;
     case 'nclose': closeNote(); break;
     case 'nfolder': flushEditor(); S.notesFolder = b.dataset.f; render(true); break;

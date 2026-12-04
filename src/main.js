@@ -1845,6 +1845,13 @@ function refreshHighlights() {
    conta Google da agenda — o endereço do Apps Script e a chave dele), a que contexto pertence cada tema das Tarefas
    e o estilo (clássico/Olimpo). Tudo fica na pasta escondida da app na Drive do João. */
 const CTX_COLOR = { obs: '#D85A30', pes: '#1D9E75' };
+// os templates das Notas (notas-templates.json), para o tablet criar notas a partir deles
+function notasTemplatesForTablet() {
+  try {
+    const l = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'notas-templates.json'), 'utf8'));
+    return (Array.isArray(l) ? l : []).slice(0, 30).map(t => ({ id: String(t.id || ''), name: String(t.name || 'Template').slice(0, 80), title: String(t.title || '').slice(0, 160), folder: String(t.folder || '').slice(0, 120), html: String(t.html || '').slice(0, 100000) }));
+  } catch (e) { return null; }   // null: ainda não há ficheiro (o tablet mostra o template de origem)
+}
 function macConfig() {
   const feeds = S.settings.homeFeeds || [];
   const feedOut = id => { const f = feeds.find(z => z.id === id); return f && f.key ? { id: f.id, url: f.url, key: f.key, label: f.label || '', account: f.account || '' } : null; };
@@ -1871,6 +1878,7 @@ function macConfig() {
     tabs: S.tabs.filter(t => /^https?:/.test(t.url || '')).slice(0, 80).map(t => ({ url: t.url, title: t.title || '', space: ((S.spaces || []).find(x => x.id === t.space) || {}).name || '', ctx: kindOfSpace(t.space) })),
     city: S.settings.city || null, top: topSites(),
     ctxs, ctxThemes: S.settings.ctxThemes || {},
+    notasTemplates: notasTemplatesForTablet(),
     skin: S.settings.skin === 'olimpo' ? 'olimpo' : 'classico', skinCor: S.settings.skinCor || 'olimpo', layout: S.settings.layout || ''
   };
 }

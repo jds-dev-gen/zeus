@@ -498,3 +498,43 @@ h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
 [data-skin="olimpo"] .tsh-link { color: var(--acento); }
 [data-skin="olimpo"] .done .ck::before { color: #04060a; }
 [data-skin="olimpo"] .tb.off { color: rgba(255, 255, 255, .25); }
+
+/* ===== 0.7.0 — Temas em grelha de vidro (como no Mac): blocos retos, colados ===== */
+.board { gap: 0; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); background: color-mix(in srgb, var(--bg) 40%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); padding-bottom: 0; }
+.col { border-radius: 0; padding: 0; gap: 0; background: transparent; border-top: 0; border-right: 1px solid color-mix(in srgb, var(--fg) 11%, transparent); align-self: stretch; }
+.col .ch { padding: 13px 14px; border-bottom: 2px solid var(--cc); background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.col .cards2 { gap: 0; }
+.tcd { border-radius: 0; border-left-width: 3px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); background: color-mix(in srgb, var(--cc) 26%, transparent); padding: 14px 12px 12px 10px; }
+.tcd.nocolor { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.col .tadd { padding: 8px 10px; }
+.col .tadd .inp { background: transparent; border-color: transparent; }
+.newcol { padding: 14px; }
+
+/* ===== Fazer primeiro ===== */
+.fqw { max-width: 820px; margin: 0 auto; }
+.fqh { display: flex; justify-content: space-between; gap: 10px; font: 600 11.5px var(--mono); letter-spacing: 1.6px; color: var(--muted); margin: 6px 0 10px; }
+.fqh.sug { margin-top: 30px; }
+.fql { position: relative; border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); background: color-mix(in srgb, var(--bg) 40%, transparent); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.fq { --cc: var(--c-grafite); display: grid; grid-template-columns: 30px 30px 30px minmax(0, 1fr) auto; grid-template-areas: "g n c t o" "g n c m o"; column-gap: 8px; align-items: center; padding: 12px 8px 12px 6px; border-left: 3px solid var(--cc); border-bottom: 1px solid color-mix(in srgb, var(--fg) 9%, transparent); background: color-mix(in srgb, var(--cc) 24%, transparent); }
+.fq.nocolor { --cc: var(--line2); background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.fq.first { padding: 18px 8px 18px 6px; background: color-mix(in srgb, var(--cc) 38%, transparent); }
+.fq.first .tt { font-size: 17.5px; font-weight: 650; }
+.fq .fg { grid-area: g; text-align: center; color: var(--muted); letter-spacing: -3px; font-size: 18px; padding: 10px 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fq .fn { grid-area: n; font-size: 20px; font-weight: 650; text-align: center; }
+.fq .ck { grid-area: c; }
+.fq .tt { grid-area: t; font-size: 15.5px; font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
+.fq .fm, .fs .fm { grid-area: m; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12.5px; color: var(--soft); margin-top: 4px; }
+.fm .ar { display: inline-flex; align-items: center; gap: 5px; } .fm .ar i { width: 8px; height: 8px; border-radius: 50%; } .fm .late { color: var(--alta); }
+.fq .fo { grid-area: o; display: flex; gap: 2px; }
+.fq .fo button { width: 36px; height: 36px; border-radius: 9px; color: var(--soft); font-size: 15px; }
+.fq.dragging { background: color-mix(in srgb, var(--cc) 40%, var(--bg)) !important; box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+.fqph { border: 2px dashed color-mix(in srgb, var(--fg) 40%, transparent); background: color-mix(in srgb, var(--fg) 5%, transparent); box-sizing: border-box; }
+.fqadd { margin: 0; padding: 6px 8px; border: 1px dashed var(--line2); border-top: 0; }
+.fqadd .inp { background: transparent; border-color: transparent; }
+.fqs { display: flex; flex-direction: column; gap: 6px; }
+.fs { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "t b" "m b"; column-gap: 12px; padding: 10px 12px; border: 1px dashed var(--line2); }
+.fs .tt { grid-area: t; font-size: 14.5px; } .fs .btn { grid-area: b; align-self: center; }
+.fqtog { border: 1px solid var(--line2); border-radius: 10px; padding: 8px 14px; font-size: 14px; }
+.fqtog.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.tpllist button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.tpllist small { color: var(--muted); font-size: 12px; }

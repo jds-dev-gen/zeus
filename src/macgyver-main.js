@@ -989,7 +989,7 @@ Páginas (o Zeus é um browser):
   try { TS = JSON.parse(fs.readFileSync(TS_FILE, 'utf8')); } catch (e) { TS = null; }
   if (!TS || typeof TS !== 'object' || !TS.t) TS = { t: {}, a: {}, del: {}, adel: {} };
   const saveTS = () => { try { const tmp = TS_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(TS)); fs.renameSync(tmp, TS_FILE); } catch (e) { /* ok */ } };
-  const tForm = t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, done: !!t.done, doneAt: t.doneAt || 0, created: t.created || 0, link: t.link && t.link.url ? { url: t.link.url, title: t.link.title || '' } : null, gid: t.g && t.g.id ? String(t.g.id) : '' });
+  const tForm = t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, done: !!t.done, doneAt: t.doneAt || 0, created: t.created || 0, link: t.link && t.link.url ? { url: t.link.url, title: t.link.title || '' } : null, gid: t.g && t.g.id ? String(t.g.id) : '', first: +t.first || 0, repeat: REPS.includes(t.repeat) ? t.repeat : '' });
   const aForm = a => ({ id: a.id, name: a.name, color: a.color, order: a.order || 0 });
   const tarefasSync = {
     get() {
@@ -1036,11 +1036,14 @@ Páginas (o Zeus é um browser):
         const mu = TS.t[t.id] ? TS.t[t.id].u : 0;
         if (!l) {
           l = { id: t.id, title: t.title, due: t.due, time: t.time, notes: t.notes, link: t.link, source: 'Zeus (tablet)', created: t.created || Date.now(), done: t.done, doneAt: t.doneAt, area: areaOk(t.area), prio: t.prio, order: t.order };
+          if (+t.first > 0) l.first = +t.first; if (t.repeat) l.repeat = t.repeat;
           D.tasks.push(l); changed = true;
           if (!l.done) { try { pushToGoogle(l); } catch (e) { /* ok */ } }
         } else if (t.updated > mu) {
           const wasDone = !!l.done, wasArea = l.area || '';
           Object.assign(l, { title: t.title, due: t.due, time: t.time, notes: t.notes, area: areaOk(t.area), prio: t.prio, order: t.order, link: t.link || l.link || null });
+          if (+t.first > 0) l.first = +t.first; else delete l.first;
+          if (t.repeat) l.repeat = t.repeat; else delete l.repeat;
           if (t.done !== wasDone) { l.done = t.done; l.doneAt = t.done ? (t.doneAt || Date.now()) : 0; }
           delete l.notified; changed = true;
           try {
