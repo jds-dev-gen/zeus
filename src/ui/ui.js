@@ -765,7 +765,7 @@ async function loadToday(force) {
     return;
   }
   if (todayData && !force) renderToday();
-  else box.innerHTML = `<div class="today-grid"><section><span class="lbl-mono">Agenda de hoje</span><p class="hint">A carregar…</p></section><section><span class="lbl-mono">Tarefas de hoje</span><p class="hint">A carregar…</p></section></div>`;
+  else box.innerHTML = `<div class="today-grid"><section><span class="lbl-mono">Agenda de hoje</span><p class="hint">A carregar…</p></section></div>`;
   if (todayBusy) return; todayBusy = true;
   try { todayData = await Z.invoke('home:today', !!force); } catch (e) { todayData = { events: [], tasks: [], errors: [{ label: 'Zeus', error: e.message }] }; }
   todayBusy = false;
@@ -810,12 +810,9 @@ function renderTodayIn(box, noFeeds, multi, ctxMiss) {
     const state = e.allDay ? '' : en < now ? 'past' : st <= now ? 'now' : '';
     return `<li class="ev ${state}"><span class="when">${e.allDay ? 'Todo o dia' : hhmm(e.start) + '<small>' + hhmm(e.end) + '</small>'}</span><span class="dot" style="background:${esc(e.color || 'var(--fg)')}"></span><span class="what"><b>${esc(e.title)}</b>${e.location ? `<small>${esc(e.location)}</small>` : ''}${tag(e)}</span>${e.meet ? `<button class="tbtn" type="button" data-go="${esc(e.meet)}">Meet</button>` : ''}</li>`;
   }).join('');
-  let lateHead = false;
-  const tk = todayData.tasks.map(t => (t.overdue && !lateHead && (lateHead = true) ? '<li class="tkh">Atrasadas</li>' : '') + `<li class="tk ${t.overdue ? 'late' : ''}"><button class="chk" type="button" data-taskdone="${esc(t.feed)}|${esc(t.list)}|${esc(t.id)}" aria-label="Marcar “${esc(t.title)}” como feita"></button><span class="what"><b>${esc(t.title)}</b>${(() => { const bits = [t.overdue ? 'Era para ' + t.due.split('-').reverse().slice(0, 2).join('/') : '', t.listName || ''].filter(Boolean); return bits.length ? `<small>${esc(bits.join(' · '))}</small>` : ''; })()}${tag(t)}</span></li>`).join('');
   const errs = (todayData.errors || []).map(e => `<p class="err">${esc(e.label)}: ${esc(e.error)}</p>`).join('');
   box.innerHTML = `<div class="today-grid">
     <section><span class="lbl-mono">Agenda de hoje ${noFeeds ? '' : '<button class="linkbtn" type="button" data-todayreload title="Atualizar">↻</button>'}</span>${noFeeds ? '<p class="hint">Liga as contas Google para ver a agenda. <button class="linkbtn" type="button" data-todaysetup>Ligar contas</button></p>' : ctxMiss ? `<p class="hint">Ainda não há uma conta Google ligada a ${esc(CTX_INFO[ctxK()].name)}. <button class="linkbtn" type="button" data-todaysetup>Ligar a conta</button> ou escolhe-a nas Definições, em Contextos.</p>` : ev ? `<ul class="today-list">${ev}</ul>` : '<p class="hint">Nada marcado para hoje.</p>'}</section>
-    <section><span class="lbl-mono">Tarefas de hoje</span>${tk ? `<ul class="today-list">${tk}</ul>` : '<p class="hint">Sem tarefas para hoje.</p>'}</section>
   </div>${errs}`;
 }
 $('#pageSlot').addEventListener('click', async e => {
