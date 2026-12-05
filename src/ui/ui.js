@@ -1318,7 +1318,7 @@ $('#addr').addEventListener('input', e => suggInput(e, $('#addr'), $('#addrSugg'
 /* Partilhar: menu próprio com as apps da barra (Gmail, Proton Mail, WhatsApp…) e outras opções */
 let shareOpen = false;
 const SHARE_IC = {
-  mail: () => ICON.mail, pmail: () => ICON.pmail, wa: () => ICON.wa,
+  zoom: () => ICON.zoom, mail: () => ICON.mail, pmail: () => ICON.pmail, wa: () => ICON.wa,
   claude: () => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2"/></svg>',
   send: () => '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="m10 13 4.5-4.5" stroke-linecap="round"/></svg>',
   in: () => '<span class="lt">in</span>', x2: () => '<span class="lt">X</span>', sky: () => '<span class="lt">B</span>', fb: () => '<span class="lt">f</span>'
@@ -1358,6 +1358,7 @@ $('#sharePop').addEventListener('click', e => {
   const id = b.dataset.share;
   const r = $('#shareBtn').getBoundingClientRect();
   closeShare();
+  if (id === 'zoom') { openZoomSave(); return; }   // guardar no Zoom (o mesmo que o botão do Zoom)
   Z.invoke('share:do', id, { x: r.left, y: r.bottom + 4 });
 });
 document.addEventListener('mousedown', e => { if (shareOpen && !e.target.closest('#sharePop') && !e.target.closest('#shareBtn')) closeShare(); });

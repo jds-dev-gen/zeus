@@ -1464,10 +1464,10 @@ function shareCurrent() {
   return { url, title: wc.getTitle() || hostOf(url) };
 }
 function shareTargets() {
-  const t = []; const has = h => S.apps.filter(a => a.url && hostOf(a.url) === h);
+  const t = [{ id: 'zoom', label: 'Zoom', sub: 'guardar a página', icon: 'zoom' }]; const has = h => S.apps.filter(a => a.url && hostOf(a.url) === h);
+  has('web.whatsapp.com').forEach(a => t.push({ id: 'wa:' + a.id, label: a.name, sub: 'WhatsApp', icon: 'wa' }));
   has('mail.google.com').forEach(a => t.push({ id: 'gmail:' + a.id, label: a.name === 'Email' ? 'Gmail' : a.name, sub: 'Gmail', icon: 'mail' }));
   has('mail.proton.me').forEach(a => t.push({ id: 'proton:' + a.id, label: a.name, sub: 'Proton Mail', icon: 'pmail' }));
-  has('web.whatsapp.com').forEach(a => t.push({ id: 'wa:' + a.id, label: a.name, sub: 'WhatsApp', icon: 'wa' }));
   t.push(
     { id: 'claude', label: 'Claude', sub: 'conversa', icon: 'claude' },
     { id: 'telegram', label: 'Telegram', sub: 'separador', icon: 'send' },

@@ -659,7 +659,7 @@ img.sw-ic { background: transparent; object-fit: contain; }
 /* ================= Layout simples (opção) ================= */
 .sl-only { display: none !important; }
 body.lay-simple .sl-only { display: inline-flex !important; }
-body.lay-simple #btnHome, body.lay-simple #btnSpaces, body.lay-simple #zoomBtn, body.lay-simple #shareBtn,
+body.lay-simple #btnHome, body.lay-simple #btnSpaces, body.lay-simple #zoomBtn,
 body.lay-simple #closeTabBtn, body.lay-simple #mosaicBtn, body.lay-simple #claudeBtn { display: none !important; }
 body.lay-simple #dlBtn:not(.active) { display: none !important; }
 body.lay-simple #focusBtn { align-items: center; }
