@@ -1186,6 +1186,13 @@ function removeTab(id, into) {
   S.mru = S.mru.filter(x => x !== id);
   if (!S.tabs.length) { newTab({ space: t.space }); return; }
   if (S.currentId === id) {
+    // fica no mesmo contexto: vai para outro separador dele ou, se já não há nenhum, para o Início desse contexto
+    if (S.settings.layout === 'simple') {
+      const k = kindOfSpace(t.space), same = x => { const y = tabById(x); return y && kindOfSpace(y.space) === k; };
+      const next = S.mru.find(same) || (S.tabs.find(y => kindOfSpace(y.space) === k) || {}).id;
+      if (next) openTab(next); else { S.ctxLast = k; newTab({ space: t.space }); }
+      return;
+    }
     const next = S.mru.find(x => tabById(x)) || S.tabs[Math.min(i, S.tabs.length - 1)].id;
     openTab(next);
   } else { pushState(); saveState(); }
