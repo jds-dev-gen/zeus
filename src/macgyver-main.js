@@ -36,6 +36,13 @@ function setupMacGyver(x) {
     D = Object.assign(D, j); D.settings = Object.assign({}, DEF_SET, j.settings || {}); D.mem = Object.assign({ lastMorning: '', lastEvening: '', ev: {} }, j.mem || {});
     if (!Array.isArray(D.tasks)) D.tasks = []; if (!Array.isArray(D.chat)) D.chat = []; if (!Array.isArray(D.convs)) D.convs = []; if (!Array.isArray(D.areas)) D.areas = [];
   } catch (e) { /* primeira vez */ }
+  // uma vez: a ordem guardada passa a ser a que se via (prioridade primeiro), porque daqui em diante manda só o arrastar
+  if (!D.ordV2) {
+    const rk = p => ({ alta: 0, media: 1, baixa: 2 }[p] ?? 3), by = new Map();
+    D.tasks.filter(t => !t.done).forEach(t => { const k = t.area || ''; if (!by.has(k)) by.set(k, []); by.get(k).push(t); });
+    for (const l of by.values()) l.sort((a, b) => rk(a.prio) - rk(b.prio) || (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0)).forEach((t, i) => { t.order = i + 1; });
+    D.ordV2 = 1;
+  }
   let saveT = null;
   function save() {
     clearTimeout(saveT);
@@ -265,6 +272,13 @@ function setupMacGyver(x) {
   }
   const areasSorted = () => D.areas.slice().sort((a, b) => a.order - b.order);
   const nextOrder = area => 1 + Math.max(0, ...D.tasks.filter(t => (t.area || '') === (area || '') && !t.done).map(t => t.order || 0));
+  // a ordem num tema é a que se arrasta; ao dar (ou subir) a prioridade, a tarefa sobe para cima das de prioridade mais baixa
+  const PRK = p => ({ alta: 0, media: 1, baixa: 2 }[p] ?? 3);
+  function liftForPrio(t) {
+    const list = D.tasks.filter(z => (z.area || '') === (t.area || '') && !z.done && z !== t).sort((a, b) => (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0));
+    let i = list.findIndex(z => PRK(z.prio) > PRK(t.prio)); if (i < 0) i = list.length;
+    list.splice(i, 0, t); list.forEach((z, k) => { z.order = k + 1; });
+  }
   // uma tarefa do Google que se põe num tema passa a ser do Zeus (ligada à do Google, que continua igual)
   function adopt(id) {
     const g = parseG(id); if (!g) return null;
@@ -281,7 +295,7 @@ function setupMacGyver(x) {
     if (o.area) { const a = findArea(o.area) || (o.newArea ? addArea(o.area) : null); area = a ? a.id : ''; }
     const t = { id: uid(), title, due: okDate(o.due), time: okTime(o.time), notes: String(o.notes || '').slice(0, 4000), link: o.link && /^https?:/.test(o.link.url || '') ? { url: String(o.link.url).slice(0, 2000), title: str(o.link.title, 200), app: String(o.link.app || ''), kind: o.link.kind === 'email' ? 'email' : '' } : null, source: str(o.source, 120), created: Date.now(), done: false, area, prio: PRIOS.includes(o.prio) ? o.prio : '', order: nextOrder(area) };
     if (t.time && !t.due) t.due = ymd();
-    D.tasks.push(t); save(); x.tasksChanged();
+    D.tasks.push(t); if (t.prio) liftForPrio(t); save(); x.tasksChanged();
     pushToGoogle(t);
     if (+o.first > 0) { t.first = Math.round(+o.first); save(); x.tasksChanged(); }
     return t;
@@ -300,7 +314,7 @@ function setupMacGyver(x) {
     if (t) {
       if (o.area !== undefined) { const a = o.area ? findArea(o.area) || (o.newArea ? addArea(o.area) : null) : null; const na = a ? a.id : ''; if (na !== (t.area || '')) { t.area = na; if (o.order === undefined) t.order = nextOrder(na); } }
       if (o.area !== undefined) placeInGoogle(t);
-      if (o.prio !== undefined) t.prio = PRIOS.includes(o.prio) ? o.prio : '';
+      if (o.prio !== undefined) { const was = t.prio || ''; t.prio = PRIOS.includes(o.prio) ? o.prio : ''; if (PRK(t.prio) < PRK(was) && o.order === undefined) liftForPrio(t); }
       if (o.repeat !== undefined) { t.repeat = REPS.includes(o.repeat) ? o.repeat : ''; if (t.repeat) t.repA = t.due ? new Date(t.due + 'T12:00:00').getDate() : new Date().getDate(); else delete t.repA; }
       if (o.order !== undefined && isFinite(+o.order)) t.order = +o.order;
       if (o.first !== undefined && isFinite(+o.first)) { if (+o.first > 0) t.first = Math.round(+o.first); else delete t.first; }   // lugar na fila "Fazer primeiro" (0 = fora)

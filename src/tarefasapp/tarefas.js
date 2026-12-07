@@ -103,11 +103,9 @@ function cardHTML(t) {
     ${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}
   </div>`;
 }
-const PRI_N = t => ({ alta: 0, media: 1, baixa: 2 }[t && t.prio] ?? 3);
 function colTasks(areaId) {
-  // a prioridade manda: alta em cima, depois média, baixa e sem prioridade; dentro de cada uma, a ordem que se arrastou
-  const pr = t => ({ alta: 0, media: 1, baixa: 2 }[t.prio] ?? 3);
-  const open = S.tasks.filter(t => (t.area || '') === areaId && matches(t)).sort((a, b) => pr(a) - pr(b) || (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0));
+  // manda a ordem que se arrastou (ao dar prioridade, a tarefa sobe por cima das de prioridade mais baixa)
+  const open = S.tasks.filter(t => (t.area || '') === areaId && matches(t)).sort((a, b) => (a.order || 0) - (b.order || 0) || (a.created || 0) - (b.created || 0));
   const done = showDone ? S.done.filter(t => (t.area || '') === areaId && matches(t)) : [];
   return open.concat(done);
 }
@@ -509,12 +507,8 @@ $('#stage').addEventListener('pointerdown', e => {
     col.classList.add('drop');
     const list = col.querySelector('.cards');
     const cards = [...list.querySelectorAll('.card')].filter(c => c !== card && c.style.display !== 'none' && !c.classList.contains('done'));
-    // a prioridade manda na ordem: o espaço só anda entre as tarefas da mesma prioridade (senão, ao largar, a tarefa saltava para outro sítio)
-    const prc = c => PRI_N(byId(c.dataset.id)), p0 = PRI_N(t);
-    const same = cards.filter(c => prc(c) === p0);
     let before = null;
-    for (const c of same) { const b = c.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = c; break; } }
-    if (!before) before = cards.find(c => prc(c) > p0) || null;
+    for (const c of cards) { const b = c.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = c; break; } }
     const emp = list.querySelector('.empty-col'); if (emp) emp.remove();
     if (before) { if (slot.nextSibling !== before) list.insertBefore(slot, before); }
     else { const firstDone = list.querySelector('.card.done'); if (firstDone) list.insertBefore(slot, firstDone); else if (slot.parentElement !== list || slot.nextSibling) list.appendChild(slot); }

@@ -192,7 +192,7 @@ function tarefasScreen() {
     const cols = areas.map(a => ({ id: a.id, name: a.name, color: a.color }));
     if (vis.some(t => !t.area) || (f === 'all' || f === 'obs')) cols.push({ id: '', name: 'Sem tema', color: '' });
     body = `<div class="board">${cols.map(c => {
-      const tt = vis.filter(t => (t.area || '') === c.id).sort((x, y) => (x.done - y.done) || PRIO_N(x.prio) - PRIO_N(y.prio) || x.order - y.order || x.created - y.created);
+      const tt = vis.filter(t => (t.area || '') === c.id).sort((x, y) => (x.done - y.done) || x.order - y.order || x.created - y.created);
       return `<section class="col" ${c.color ? `style="--cc:var(--c-${c.color})"` : ''}>
         <div class="ch"><span class="cd"></span><h2>${esc(c.name)}</h2><span class="n">${tt.filter(t => !t.done).length}</span>${c.id ? `<button class="more" data-act="tfareaedit" data-id="${esc(c.id)}" aria-label="Opções do tema">⋯</button>` : ''}</div>
         <div class="cards2">${tt.map(t => taskCard(t, today)).join('') || '<p class="hint" style="padding:10px 4px">Sem tarefas.</p>'}</div>
@@ -407,7 +407,16 @@ function zeus6Click(e) {
     case 'tfareaedit': S.areaOpen = b.dataset.id; S.overlay = 'area'; render(); break;
     case 'topen': S.taskOpen = b.dataset.id; S.overlay = 'task'; render(); break;
     case 'tdone': { const t = taskById(b.dataset.id); if (t) taskDone(t.id, !t.done); break; }
-    case 'tprio': taskSet(S.taskOpen, { prio: b.dataset.p }); render(true); break;
+    case 'tprio': {
+      const t = taskById(S.taskOpen), was = t ? PRIO_N(t.prio) : 3;
+      taskSet(S.taskOpen, { prio: b.dataset.p });
+      if (t && PRIO_N(t.prio) < was) {   // ao subir a prioridade, a tarefa passa para cima das de prioridade mais baixa
+        const l = tf.tasks.filter(z => (z.area || '') === (t.area || '') && !z.done && z !== t).sort((a, c) => (a.order || 0) - (c.order || 0) || a.created - c.created);
+        let i = l.findIndex(z => PRIO_N(z.prio) > PRIO_N(t.prio)); if (i < 0) i = l.length;
+        l.splice(i, 0, t); l.forEach((z, k) => { z.order = k + 1; z.updated = Date.now(); }); saveTarefas();
+      }
+      render(true); break;
+    }
     case 'tfirst': { const t = taskById(S.taskOpen); if (t) { taskSet(t.id, { first: t.first > 0 ? 0 : fqNext() }); render(true); } break; }
     case 'fqadd': taskSet(b.dataset.id, { first: fqNext() }); toast('Na fila “Fazer primeiro”'); break;
     case 'fqout': taskSet(b.dataset.id, { first: 0 }); break;
