@@ -1140,8 +1140,7 @@ function openTab(id) {
   fullApp = null;
   if (pickSpace && tab.space !== pickSpace) pickSpace = null;   // foi para outro espaço: a escolha deixa de valer
   S.mru = [id, ...S.mru.filter(x => x !== id && tabById(x))];
-  // o separador onde se entra sobe para o topo do seu espaço: em cima fica sempre o último visto
-  if (prev !== id) toTop(tab);
+  // a ordem dos separadores mantém-se ao entrar num deles (muda-se arrastando)
   const view = ensureTabView(tab);
   if (view) { try { const ext = tabExts.get(id); if (ext) ext.selectTab(view.webContents); } catch (e) { /* ok */ } }
   applyLayout();
@@ -3413,7 +3412,16 @@ function setupIPC() {
   handle('tab:later', id => laterTab(id));
   handle('tab:menu', id => tabMenu(id));
   // mover um separador: para outro espaço e/ou para outra posição (antes do separador "before"; sem ele, para o fim do espaço)
-  handle('tab:move', (id, space, before) => {
+  handle('tab:move', (id, space, before, after) => {
+    // lista única (layout simples): o separador fica no seu espaço e muda só de lugar
+    if (space === '*') {
+      const t = tabById(id); if (!t) return;
+      S.tabs = S.tabs.filter(x => x !== t);
+      let i = before != null ? S.tabs.findIndex(x => x.id === before) : -1;
+      if (i < 0) { const a = after != null ? S.tabs.findIndex(x => x.id === after) : -1; i = a < 0 ? S.tabs.length : a + 1; }
+      S.tabs.splice(i, 0, t);
+      pushState(); saveState(); return;
+    }
     const t = tabById(id); if (!t || !S.spaces.some(s => s.id === space)) return;
     t.space = space;
     S.tabs = S.tabs.filter(x => x !== t);

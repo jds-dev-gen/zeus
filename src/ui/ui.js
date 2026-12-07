@@ -461,9 +461,9 @@ function renderRight() {
     const list = S.tabs.filter(t => ids.has(t.space));
     const closeAllBtn = list.length > 1 ? `<button type="button" class="rt-closeall ${rtCloseArm ? 'arm' : ''}" data-closeall title="Fechar todos os separadores de ${esc(CTX_INFO[ctxK()].name)} (podes reabri-los com ⇧⌘T)">${rtCloseArm ? (wide ? 'Fechar ' + list.length + '?' : '✓') : (wide ? 'Fechar todos' : ICON.x)}</button>` : '';
     const head = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto"><span>Abertos <b>${list.length}</b></span>${closeAllBtn}</div>` : closeAllBtn;
-    r.innerHTML = toggle + head + `<div class="rt-flat">` + list.map(t => blocks ? rtBlock(t) : wide
-      ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
-      : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
+    r.innerHTML = toggle + head + `<div class="rt-flat" data-rtzone="*" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px">` + list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : wide
+      ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
+      : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
       + (wide ? `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>` : `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`);
     return;
   }
@@ -551,6 +551,8 @@ function rtEnd(cancel) {
   const space = z && z.dataset.rtzone;
   let nx = d.ph.nextElementSibling; while (nx && !nx.dataset.rt) nx = nx.nextElementSibling;
   const before = nx && nx !== d.el ? +nx.dataset.rt : null;
+  let pv = d.ph.previousElementSibling; while (pv && (!pv.dataset.rt || pv === d.el)) pv = pv.previousElementSibling;
+  const after = pv ? +pv.dataset.rt : null;
   const from = (tabById(d.id) || {}).space;
   const target = cancel ? d.el : d.ph;
   const r = (cancel ? (d.el.classList.remove('rt-hidden'), d.ph.remove(), d.el) : target).getBoundingClientRect();
@@ -566,11 +568,12 @@ function rtEnd(cancel) {
   };
   setTimeout(finish, 150);
   if (cancel || !space) return;
-  Z.invoke('tab:move', d.id, space, before);
+  Z.invoke('tab:move', d.id, space, before, after);
+  if (space === '*') return;
   if (from !== space) { const sp = S.spaces.find(x => x.id === space); if (sp) toast('Movido para ' + sp.name); }
 }
 RT.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('[data-close]') || simpleLay()) return;
+  if (e.button !== 0 || e.target.closest('[data-close]')) return;
   const c = e.target.closest('[data-rt]'); if (!c) return;
   rtDrag = { id: +c.dataset.rt, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, on: false, live: false };
 });
