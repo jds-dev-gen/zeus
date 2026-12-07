@@ -221,6 +221,7 @@ mq.addEventListener('change', applyTheme);
 /* ------------------------------------------------------------------ */
 Z.on('state', st => {
   S = st;
+  ctxInfoSync();
   applyTheme();
   document.body.classList.toggle('lay-simple', simpleLay());
   renderCtxSeg();
@@ -846,6 +847,7 @@ function renderToday(noFeeds) {
 }
 // conta Google de cada contexto: a escolhida nas Definições; senão, a do Gmail pessoal (gmail.com) vai para Pessoal e a outra (a do trabalho) para Observador
 function ctxFeedFor(k) {
+  if (k !== 'obs' && k !== 'pes') { const set0 = ((S.ctxs || {})[k] || {}).feed; if (!(set0 && (S.settings.homeFeeds || []).some(f => f.id === set0))) k = ctxBaseUI(k); }
   const fs = S.settings.homeFeeds || [], set = ((S.ctxs || {})[k] || {}).feed;
   if (set && fs.some(f => f.id === set)) return set;
   const taken = new Set(['obs', 'pes'].filter(x => x !== k).map(x => ((S.ctxs || {})[x] || {}).feed).filter(Boolean));
@@ -1425,7 +1427,7 @@ let coverShot = null;
 function showCover(on) {
   // a imagem da página só serve por baixo do campo de endereço de cima e do menu de partilha
   // (nunca na pesquisa da página principal, que é a própria interface)
-  const cover = (shareOpen || !!grpOpen || !!(sw && sw.shown) || !!ck || allOpen || (on && sug.input === $('#addr'))) && coverShot !== null;
+  const cover = (shareOpen || CM.open || !!grpOpen || !!(sw && sw.shown) || !!ck || allOpen || (on && sug.input === $('#addr'))) && coverShot !== null;
   const slot = $('#pageSlot'); let img = $('#coverImg');
   if (cover && coverShot) {
     if (!img) { img = document.createElement('img'); img.id = 'coverImg'; img.className = 'cover'; img.alt = ''; slot.appendChild(img); }
@@ -2307,7 +2309,7 @@ async function openSettings() {
       ${['obs', 'pes'].map(k => { const fs = S.settings.homeFeeds || [], cur = ((S.ctxs || {})[k] || {}).feed || ''; return `<div class="set-row"><span><i class="dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${CTX_INFO[k].color};margin-right:6px"></i>Conta Google de ${CTX_INFO[k].name}</span>${fs.length ? `<select class="inp" data-ctxfeed="${k}" style="max-width:260px"><option value="">Automática (pelo endereço)</option>${fs.map(f => `<option value="${esc(f.id)}" ${f.id === cur ? 'selected' : ''}>${esc(f.account || f.label)}</option>`).join('')}</select>` : '<button class="btn ghost" type="button" data-todaysetup>Ligar contas</button>'}</div>`; }).join('')}
       ${['obs', 'pes'].map(k => { const cur = ((S.ctxs || {})[k] || {}).skin || ''; return `${foldO('ctxcor' + k, 'Cor de ' + CTX_INFO[k].name)}<div class="barpick skinpick">${[['', 'Sem cor', null]].concat(Object.entries(SKIN_CORES).map(([id, [n, l, ac]]) => [id, n, [l, ac]])).map(([id, n, p]) => `<button type="button" data-ctxskin="${k}:${id}" class="${cur === id ? 'on' : ''}" title="${id ? esc(n) + ' — o estilo Olimpo com esta cor, só em ' + CTX_INFO[k].name : 'Usa o estilo geral do Zeus'}"><span style="background:${p ? `radial-gradient(circle at 30% 30%, rgb(${p[0][0]}) 0, transparent 70%), radial-gradient(circle at 75% 75%, rgb(${p[0][1]}) 0, transparent 70%), #04060a` : 'var(--surface2)'}">${p ? `<b style="background:rgb(${p[1]})"></b>` : ''}</span>${esc(n)}</button>`).join('')}</div>${foldC()}`; }).join('')}
       ${foldO('spkind', 'A que contexto pertence cada espaço', S.spaces.length + ' espaços')}
-      ${S.spaces.map(sp => `<div class="set-row"><span>${esc(sp.name)}</span><div class="seg">${['obs', 'pes'].map(k => `<button type="button" data-spkind="${esc(sp.id)}:${k}" class="${spKindUI(sp) === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`).join('')}${foldC()}
+      ${S.spaces.map(sp => `<div class="set-row"><span>${esc(sp.name)}</span><div class="seg wrap">${ctxKeys().map(k => `<button type="button" data-spkind="${esc(sp.id)}:${k}" class="${spKindUI(sp) === k ? 'on' : ''}">${CTX_INFO[k].name}</button>`).join('')}</div></div>`).join('')}${foldC()}
       ${foldO('ctxthemes', 'A que contexto pertence cada tema das Tarefas')}<p class="hint" style="margin:0">As tarefas de hoje do Zeus aparecem no contexto do seu tema.</p><div id="setCtxThemes"><p class="hint">A carregar…</p></div>${foldC()}
     </div>` : ''}
     <div class="set-sec"><h3>Pesquisa</h3>
@@ -2701,20 +2703,114 @@ function ctxId() { const t = curTab(); return (t && t.space) || ((S.spaces[0] ||
 const ctxSpace = () => S.spaces.find(x => x.id === ctxId()) || S.spaces[0];
 const ctxColor = sp => sp && (sp.color || CTX_COL[Math.max(0, S.spaces.indexOf(sp)) % CTX_COL.length]);
 // layout simples: dois contextos fixos (Observador e Pessoal); cada espaço pertence a um deles
-const CTX_INFO = { obs: { name: 'Observador', color: '#D85A30' }, pes: { name: 'Pessoal', color: '#1D9E75' } };
-const spKindUI = sp => !sp ? 'obs' : (sp.kind === 'obs' || sp.kind === 'pes') ? sp.kind : /pessoal|casa|fam[ií]lia|personal|lazer|privad/i.test(sp.name || '') ? 'pes' : 'obs';
+const CTX_INFO = { obs: { name: 'Observador', color: '#D85A30', base: 'obs' }, pes: { name: 'Pessoal', color: '#1D9E75', base: 'pes' } };
+// os contextos (Observador, Pessoal e os criados pelo João) chegam no estado
+function ctxInfoSync() {
+  if (!S || !Array.isArray(S.ctxList)) return;
+  for (const k of Object.keys(CTX_INFO)) if (!S.ctxList.some(c => c.id === k)) delete CTX_INFO[k];
+  S.ctxList.forEach(c => { CTX_INFO[c.id] = { name: c.name, color: c.color, base: c.base, custom: c.custom, n: c.n }; });
+}
+const ctxKeys = () => (S && Array.isArray(S.ctxList) && S.ctxList.length) ? S.ctxList.map(c => c.id) : ['obs', 'pes'];
+const ctxBaseUI = k => (CTX_INFO[k] && CTX_INFO[k].base) || 'obs';
+const spKindUI = sp => !sp ? 'obs' : (sp.kind && CTX_INFO[sp.kind]) ? sp.kind : /pessoal|casa|fam[ií]lia|personal|lazer|privad/i.test(sp.name || '') ? 'pes' : 'obs';
 const ctxK = () => (S && S.ctx) || 'obs';
-const ctxCol = k => { const c = ctxSkinOf(k); return c ? `rgb(${SKIN_CORES[c][2]})` : CTX_INFO[k].color; };
+const ctxCol = k => { const c = ctxSkinOf(k); return c ? `rgb(${SKIN_CORES[c][2]})` : (CTX_INFO[k] || CTX_INFO.obs).color; };
 const ctxObj = () => (S.ctxs && S.ctxs[ctxK()]) || { apps: [], pages: [], feed: null };
 function rtSpaces() { return simpleLay() ? S.spaces.filter(x => spKindUI(x) === ctxK()) : S.spaces; }
 function renderCtxSeg() {
   const box = $('#ctxSeg'); if (!box) return;
-  const k = ctxK(), key = k + (simpleLay() ? 1 : 0) + ctxCol('obs') + ctxCol('pes');
-  if (box.dataset.k === key) return; box.dataset.k = key;
-  box.innerHTML = ['obs', 'pes'].map((x, i) => `<button type="button" data-ctx="${x}" class="${x === k ? 'on' : ''}" style="--c:${ctxCol(x)}" title="${CTX_INFO[x].name} (⌘${i + 1})"><i></i>${CTX_INFO[x].name}</button>`).join('');
+  const k = ctxK(), info = CTX_INFO[k] || CTX_INFO.obs, key = k + (simpleLay() ? 1 : 0) + ctxCol(k) + info.name;
+  if (box.dataset.k !== key) {
+    box.dataset.k = key;
+    box.innerHTML = `<button type="button" class="ctx-pill on" data-ctxpick style="--c:${ctxCol(k)}" title="Mudar de contexto (⌘1, ⌘2…)" aria-haspopup="menu"><i></i><span>${esc(info.name)}</span><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></button>`;
+  }
   document.body.style.setProperty('--ctx', ctxCol(k));
+  if (CM.open && CM.view === 'list') ctxMenuRender();
 }
-$('#ctxSeg').addEventListener('click', e => { const b = e.target.closest('[data-ctx]'); if (b) Z.invoke('ctx:set', b.dataset.ctx); });
+$('#ctxSeg').addEventListener('click', e => { if (e.target.closest('[data-ctxpick]')) { CM.open ? ctxMenuClose() : ctxMenuOpen(); } });
+
+/* ---------- menu de contextos: escolher, criar e gerir ---------- */
+const CTX_SW = ['#D85A30', '#1D9E75', '#D4537E', '#7F77DD', '#378ADD', '#BA7517', '#639922', '#E24B4A', '#0F9AA8', '#888780'];
+const CM = { open: false, view: 'list', draft: null, armDel: null };
+function ctxMenuEl() { let p = $('#ctxPop'); if (!p) { p = document.createElement('div'); p.id = 'ctxPop'; p.className = 'ctxpop'; p.setAttribute('role', 'menu'); document.body.appendChild(p); } return p; }
+function ctxMenuOpen(view) {
+  CM.open = true; CM.view = view || 'list'; CM.armDel = null;
+  if (typeof closeShare === 'function') closeShare();
+  ctxMenuRender();
+  coverShot = null; showCover(true);
+  Z.invoke('page:snapshot').then(img => { coverShot = img || ''; if (CM.open) showCover(true); });
+}
+function ctxMenuClose() {
+  if (!CM.open) return;
+  CM.open = false; const p = $('#ctxPop'); if (p) { p.hidden = true; p.innerHTML = ''; }
+  coverShot = null; showCover(false);
+}
+function ctxGroupHTML(base, label) {
+  const ks = ctxKeys().filter(k => ctxBaseUI(k) === base); if (!ks.length) return '';
+  const all = ctxKeys();
+  return `<div class="cm-gh">${label}</div>` + ks.map(k => { const c = CTX_INFO[k], i = all.indexOf(k); return `<button type="button" class="cm-it ${k === ctxK() ? 'on' : ''}" data-ctxgo="${esc(k)}"><i class="cm-dot" style="background:${ctxCol(k)}"></i><span class="cm-n">${esc(c.name)}</span>${c.n ? `<span class="cm-c">${c.n}</span>` : ''}${i < 9 ? `<kbd>⌘${i + 1}</kbd>` : ''}</button>`; }).join('');
+}
+function ctxSwatches(cur, attr) { return `<div class="cm-sw">${CTX_SW.map(c => `<button type="button" ${attr}="${c}" class="${c.toLowerCase() === String(cur || '').toLowerCase() ? 'on' : ''}" style="background:${c}" aria-label="Cor"></button>`).join('')}</div>`; }
+function ctxMenuRender() {
+  const p = ctxMenuEl(); p.hidden = false;
+  if (CM.view === 'list') {
+    p.innerHTML = ctxGroupHTML('obs', 'Trabalho') + ctxGroupHTML('pes', 'Pessoal')
+      + `<div class="cm-sep"></div><button type="button" class="cm-it" data-ctxnew>${ICON.plus}<span class="cm-n">Novo contexto</span></button><button type="button" class="cm-it" data-ctxmanage>${ICON.gear}<span class="cm-n">Gerir contextos…</span></button>`;
+  } else if (CM.view === 'new') {
+    const d = CM.draft || (CM.draft = { name: '', color: CTX_SW[(ctxKeys().length) % CTX_SW.length], base: ctxBaseUI(ctxK()), from: '' });
+    p.innerHTML = `<div class="cm-h"><button type="button" class="cm-back" data-ctxback aria-label="Voltar">‹</button><b>Novo contexto</b></div>
+      <label class="cm-f"><span>Nome</span><input id="cmName" maxlength="40" placeholder="Podcast Plus" value="${esc(d.name)}"></label>
+      <div class="cm-f"><span>Cor</span>${ctxSwatches(d.color, 'data-cmcol')}</div>
+      <div class="cm-f"><span>Conta Google</span><div class="seg cm-seg"><button type="button" data-cmbase="obs" class="${d.base === 'obs' ? 'on' : ''}">Trabalho</button><button type="button" data-cmbase="pes" class="${d.base === 'pes' ? 'on' : ''}">Pessoal</button></div></div>
+      <label class="cm-f"><span>Começar com</span><select id="cmFrom"><option value="">Vazio (só Tarefas e Notas)</option>${ctxKeys().map(k => `<option value="${esc(k)}" ${d.from === k ? 'selected' : ''}>As apps e páginas de ${esc(CTX_INFO[k].name)}</option>`).join('')}</select></label>
+      <div class="cm-act"><button type="button" class="btn ghost" data-ctxback>Cancelar</button><button type="button" class="btn" data-ctxcreate>Criar</button></div>`;
+    setTimeout(() => { const i = $('#cmName'); if (i) i.focus(); }, 30);
+  } else {
+    p.innerHTML = `<div class="cm-h"><button type="button" class="cm-back" data-ctxback aria-label="Voltar">‹</button><b>Gerir contextos</b></div><div class="cm-man">`
+      + ctxKeys().map((k, i, all) => { const c = CTX_INFO[k]; return `<div class="cm-row" data-cmk="${esc(k)}">
+        <div class="cm-r1"><i class="cm-dot" style="background:${c.color}"></i><input class="cm-rn" data-cmrename="${esc(k)}" value="${esc(c.name)}" maxlength="40">
+          <button type="button" class="cm-ib" data-cmup="${esc(k)}" ${i === 0 ? 'disabled' : ''} title="Subir">↑</button><button type="button" class="cm-ib" data-cmdown="${esc(k)}" ${i === all.length - 1 ? 'disabled' : ''} title="Descer">↓</button>
+          ${c.custom ? `<button type="button" class="cm-ib del ${CM.armDel === k ? 'arm' : ''}" data-cmdel="${esc(k)}" title="Apagar este contexto (os separadores passam para ${esc(CTX_INFO[c.base].name)})">${CM.armDel === k ? 'Apagar?' : '✕'}</button>` : ''}</div>
+        <div class="cm-r2">${ctxSwatches(c.color, 'data-cmcolk="' + esc(k) + '" data-cmc')}${c.custom ? `<div class="seg cm-seg sm"><button type="button" data-cmbasek="${esc(k)}:obs" class="${c.base === 'obs' ? 'on' : ''}">Trabalho</button><button type="button" data-cmbasek="${esc(k)}:pes" class="${c.base === 'pes' ? 'on' : ''}">Pessoal</button></div>` : ''}</div></div>`; }).join('')
+      + `</div><div class="cm-note">A conta (Trabalho ou Pessoal) decide a agenda que aparece no Início.</div>`;
+  }
+  const b = $('#ctxSeg').getBoundingClientRect();
+  p.style.left = Math.max(8, b.left) + 'px'; p.style.top = (b.bottom + 6) + 'px';
+}
+document.addEventListener('click', async e => {
+  if (!CM.open) return;
+  const p = $('#ctxPop');
+  if (!p || !p.contains(e.target)) { if (!e.target.closest('#ctxSeg')) ctxMenuClose(); return; }
+  const g = e.target.closest('[data-ctxgo]'); if (g) { ctxMenuClose(); Z.invoke('ctx:set', g.dataset.ctxgo); return; }
+  if (e.target.closest('[data-ctxnew]')) { CM.draft = null; CM.view = 'new'; ctxMenuRender(); return; }
+  if (e.target.closest('[data-ctxmanage]')) { CM.view = 'manage'; ctxMenuRender(); return; }
+  if (e.target.closest('[data-ctxback]')) { CM.view = 'list'; ctxMenuRender(); return; }
+  const d = CM.draft;
+  const col = e.target.closest('[data-cmcol]'); if (col && d) { d.name = $('#cmName').value; d.color = col.dataset.cmcol; ctxMenuRender(); return; }
+  const bs = e.target.closest('[data-cmbase]'); if (bs && d) { d.name = $('#cmName').value; d.base = bs.dataset.cmbase; ctxMenuRender(); return; }
+  if (e.target.closest('[data-ctxcreate]') && d) { ctxCreate(); return; }
+  const ck = e.target.closest('[data-cmcolk]'); if (ck) { await Z.invoke('ctx:edit', ck.dataset.cmcolk, { color: ck.dataset.cmc }); return; }
+  const bk = e.target.closest('[data-cmbasek]'); if (bk) { const [k, b] = bk.dataset.cmbasek.split(':'); await Z.invoke('ctx:edit', k, { base: b }); return; }
+  const mv = e.target.closest('[data-cmup],[data-cmdown]');
+  if (mv) { const k = mv.dataset.cmup || mv.dataset.cmdown, ks = ctxKeys(), i = ks.indexOf(k), j = i + (mv.dataset.cmup ? -1 : 1); if (j < 0 || j >= ks.length) return; ks.splice(i, 1); ks.splice(j, 0, k); await Z.invoke('ctx:reorder', ks); return; }
+  const del = e.target.closest('[data-cmdel]');
+  if (del) { const k = del.dataset.cmdel; if (CM.armDel !== k) { CM.armDel = k; ctxMenuRender(); return; } CM.armDel = null; await Z.invoke('ctx:delete', k); toast('Contexto apagado. Os separadores passaram para ' + (CTX_INFO[ctxBaseUI(k)] || CTX_INFO.obs).name + '.'); return; }
+}, true);
+document.addEventListener('change', e => { const r = e.target.closest('[data-cmrename]'); if (r && r.value.trim()) Z.invoke('ctx:edit', r.dataset.cmrename, { name: r.value }); if (e.target.id === 'cmFrom' && CM.draft) CM.draft.from = e.target.value; });
+document.addEventListener('keydown', e => {
+  if (!CM.open) return;
+  if (e.key === 'Escape') { e.preventDefault(); ctxMenuClose(); }
+  else if (e.key === 'Enter' && e.target.id === 'cmName') { e.preventDefault(); ctxCreate(); }
+  else if (e.key === 'Enter' && e.target.closest('[data-cmrename]')) { e.preventDefault(); e.target.blur(); }
+}, true);
+async function ctxCreate() {
+  const d = CM.draft; if (!d) return;
+  d.name = ($('#cmName') || {}).value || d.name; d.from = ($('#cmFrom') || {}).value || '';
+  if (!d.name.trim()) { const i = $('#cmName'); if (i) { i.focus(); i.classList.add('bad'); } return; }
+  const id = await Z.invoke('ctx:create', { name: d.name, color: d.color, base: d.base, from: d.from });
+  ctxMenuClose();
+  if (id) { Z.invoke('ctx:set', id); toast('Contexto “' + d.name.trim() + '” criado.'); }
+}
 function renderRailSimple() {
   // as ferramentas do Zeus estão sempre na lateral (nos dois contextos), por baixo das apps do contexto
   const ids = (ctxObj().apps || []).filter(id => { const a = appById(id); return a && !a.hidden && !TOOL_IDS.includes(id); });
@@ -2785,7 +2881,7 @@ $('#allPop').addEventListener('keydown', e => { if (e.key === 'Escape') { e.prev
 
 /* ---------- caixa de procurar (⌘L, ou clicar no título) ---------- */
 const ACTIONS = () => [
-  ...['obs', 'pes'].map((k, i) => ({ t: 'Mudar para ' + CTX_INFO[k].name, k: '⌘' + (i + 1), ic: `<i class="dot" style="background:${CTX_INFO[k].color}"></i>`, run: () => Z.invoke('ctx:set', k), hide: k === ctxK() })),
+  ...ctxKeys().map((k, i) => ({ t: 'Mudar para ' + CTX_INFO[k].name, k: i < 9 ? '⌘' + (i + 1) : '', ic: `<i class="dot" style="background:${CTX_INFO[k].color}"></i>`, run: () => Z.invoke('ctx:set', k), hide: k === ctxK() })),
   { t: 'Separador novo', k: '⌘T', ic: ICON.plus, run: () => Z.invoke('tab:new', {}) },
   { t: 'Nova tarefa', ic: '✓', run: () => Z.invoke('app:open', 'tarefas') },
   { t: 'Notas', ic: '¶', run: () => Z.invoke('app:open', 'notas') },

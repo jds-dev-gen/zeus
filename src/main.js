@@ -228,7 +228,10 @@ function importHistory(id) {
 const stateFile = () => path.join(app.getPath('userData'), 'zeus-state.json');
 function loadState() {
   try {
-    const saved = JSON.parse(fs.readFileSync(stateFile(), 'utf8'));
+    // se o estado estiver estragado (ex.: o Mac desligou-se a meio de uma gravação), usa a última cópia boa
+    let saved;
+    try { saved = JSON.parse(fs.readFileSync(stateFile(), 'utf8')); try { fs.copyFileSync(stateFile(), stateFile() + '.bak'); } catch (e) { /* ok */ } }
+    catch (e) { if (!fs.existsSync(stateFile())) throw e; saved = JSON.parse(fs.readFileSync(stateFile() + '.bak', 'utf8')); console.log('Estado recuperado da cópia'); }
     S = Object.assign(S, saved);
     S.settings = Object.assign({}, DEFAULT_SETTINGS, saved.settings || {});
     // versão 0.2: todas as apps passam a abrir em página inteira por defeito
@@ -289,6 +292,7 @@ function loadState() {
   } catch (e) { /* primeiro arranque */ }
   if (!S.settings.updateRepo && PKG.zeus && PKG.zeus.updateRepo) S.settings.updateRepo = PKG.zeus.updateRepo;
   S.tabs = (S.tabs || []).filter(t => t && t.url);
+  ctxSync();
   if (!Array.isArray(S.history)) S.history = [];
   if (!Array.isArray(S.downloads)) S.downloads = [];
   if (!S.appLast || typeof S.appLast !== 'object') S.appLast = {};
@@ -324,12 +328,13 @@ function saveNow() {
       tabs: S.tabs.map(t => ({ url: t.url, title: t.title, favicon: t.favicon, space: t.space, partition: t.partition || null, sessionLabel: t.sessionLabel || null, label: t.label || undefined, labelHost: t.labelHost || undefined })),
       currentIndex: Math.max(0, S.tabs.findIndex(t => t.id === S.currentId)),
       spaces: S.spaces, later: S.later.slice(0, 40), closed: S.closed.slice(0, 15),
-      pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], ctxs: S.ctxs || null, ctxLast: S.ctxLast || 'obs', favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
+      pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], ctxs: S.ctxs || null, ctxDefs: S.ctxDefs || [], ctxOrder: S.ctxOrder || null, ctxMeta: S.ctxMeta || {}, ctxLast: S.ctxLast || 'obs', favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
       siteZoom: S.siteZoom || {}, downloads: (S.downloads || []).slice(0, DL_MAX).map(d => d.state === 'progressing' ? { ...d, state: 'interrupted', paused: false } : d), visits: S.visits, history: S.history.slice(0, HISTORY_MAX), appLast: S.appLast, bounds: (encaixe && encaixe.boundsGuardar()) || (win && !win.isDestroyed() ? win.getNormalBounds() : S.bounds),
       claudeOpen: S.claudeOpen
     };
     fs.mkdirSync(path.dirname(stateFile()), { recursive: true });
-    fs.writeFileSync(stateFile(), JSON.stringify(out, null, 1));
+    // gravação segura: escreve num ficheiro à parte e só depois troca (um fecho a meio não estraga o estado)
+    const tmp = stateFile() + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(out, null, 1)); fs.renameSync(tmp, stateFile());
   } catch (e) { console.error('Falha a gravar o estado', e); }
 }
 
@@ -623,8 +628,25 @@ let focusMode = false;
 function setFocus(on) { focusMode = !!on; applyLayout(); pushState(true); }
 // dois contextos fixos — Observador e Pessoal. Cada espaço pertence a um deles (sp.kind);
 // cada contexto tem as suas apps na lateral, as suas páginas principais e a sua conta Google.
-const CTX_KEYS = ['obs', 'pes'];
+let CTX_KEYS = ['obs', 'pes'];
 const CTX_NAME = { obs: 'Observador', pes: 'Pessoal' };
+const CTX_COLOR = { obs: '#D85A30', pes: '#1D9E75' };
+// contextos criados pelo João (S.ctxDefs: id, name, color, base). base = conta Google de que dependem (obs = trabalho, pes = pessoal)
+const CTX_PALETTE = ['#D85A30', '#1D9E75', '#D4537E', '#7F77DD', '#378ADD', '#BA7517', '#639922', '#E24B4A', '#0F9AA8', '#888780'];
+function ctxBase(k) { if (k === 'obs' || k === 'pes') return k; const d = (S.ctxDefs || []).find(x => x.id === k); return d && d.base === 'pes' ? 'pes' : 'obs'; }
+function ctxSync() {
+  if (!Array.isArray(S.ctxDefs)) S.ctxDefs = [];
+  if (!S.ctxMeta || typeof S.ctxMeta !== 'object') S.ctxMeta = {};
+  const keys = ['obs', 'pes', ...S.ctxDefs.map(d => d.id)];
+  const ord = Array.isArray(S.ctxOrder) ? S.ctxOrder : [];
+  const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1000 + keys.indexOf(k) : i; };
+  // primeiro os de trabalho, depois os pessoais (como no menu); dentro de cada grupo, a ordem escolhida
+  CTX_KEYS = keys.sort((a, b) => (ctxBase(a) === 'pes') - (ctxBase(b) === 'pes') || pos(a) - pos(b));
+  CTX_NAME.obs = (S.ctxMeta.obs && S.ctxMeta.obs.name) || 'Observador'; CTX_NAME.pes = (S.ctxMeta.pes && S.ctxMeta.pes.name) || 'Pessoal';
+  CTX_COLOR.obs = (S.ctxMeta.obs && S.ctxMeta.obs.color) || '#D85A30'; CTX_COLOR.pes = (S.ctxMeta.pes && S.ctxMeta.pes.color) || '#1D9E75';
+  S.ctxDefs.forEach(d => { CTX_NAME[d.id] = d.name; CTX_COLOR[d.id] = d.color; });
+}
+const ctxList = () => CTX_KEYS.map(k => ({ id: k, name: CTX_NAME[k], color: CTX_COLOR[k], base: ctxBase(k), custom: k !== 'obs' && k !== 'pes', n: S.tabs.filter(t => t.url !== NEWTAB && kindOfSpace(t.space) === k).length }));
 const CTX_PAGES = {
   obs: [['Observador', 'https://observador.pt'], ['Gmail', 'https://mail.google.com'], ['Calendário', 'https://calendar.google.com'], ['Drive', 'https://drive.google.com'], ['Slack', 'https://app.slack.com']],
   pes: [['Gmail', 'https://mail.google.com'], ['YouTube', 'https://www.youtube.com'], ['Notícias', 'https://news.google.com'], ['Meteorologia', 'https://www.ipma.pt']]
@@ -649,7 +671,7 @@ function ctxEnsure() {
       const feeds = S.settings.homeFeeds || [];
       const obsF = feeds.find(f => /observador/i.test((f.account || '') + ' ' + (f.label || '')));
       const feed = k === 'obs' ? (obsF || feeds[0] || {}).id : (feeds.find(f => f !== obsF) || (feeds.length === 1 ? feeds[0] : {}) || {}).id;
-      S.ctxs[k] = { apps: (fromSp || base).filter(id => appById(id)).slice(0, 7), pages: CTX_PAGES[k].map(([title, url]) => ({ title, url })), feed: feed || null };
+      S.ctxs[k] = { apps: (fromSp || base).filter(id => appById(id)).slice(0, 7), pages: (CTX_PAGES[k] || []).map(([title, url]) => ({ title, url })), feed: feed || null };
       ch = true;
     }
   });
@@ -812,7 +834,7 @@ function pushState(now) {
       spaces: S.spaces, later: S.later, closed: S.closed, pickSpace,
       apps: S.apps.map(a => Object.assign({}, a, { badge: badges[a.id] || 0, loaded: appViews.has(a.id), error: appErrors[a.id] || null })),
       notasStatus: notasApp && notasApp.status ? notasApp.status() : '',
-      groups: S.groups || [], ctxs: S.ctxs || null, ctx: ctxCur(),
+      groups: S.groups || [], ctxs: S.ctxs || null, ctx: ctxCur(), ctxList: ctxList(),
       openPanel, fullApp, fullAppURL: fullApp && wc ? wc.getURL() : '', claudeOpen: S.claudeOpen, focus: focusMode,
       settings: S.settings,
       olimpoCor,
@@ -1567,7 +1589,7 @@ function navAction(a) {
 }
 
 function jumpInSpace(n) {
-  if (S.settings.layout === 'simple') { if (n <= 2) ctxSet(CTX_KEYS[n - 1]); return; }
+  if (S.settings.layout === 'simple') { if (n <= CTX_KEYS.length) ctxSet(CTX_KEYS[n - 1]); return; }
   const t = cur(); if (!t) return;
   const list = S.tabs.filter(x => x.space === t.space);
   if (list[n - 1]) openTab(list[n - 1].id);
@@ -1863,7 +1885,6 @@ function refreshHighlights() {
    cidade da meteorologia, sites mais visitados e, desde a 0.35.0, os contextos (nome, cor, páginas principais e a
    conta Google da agenda — o endereço do Apps Script e a chave dele), a que contexto pertence cada tema das Tarefas
    e o estilo (clássico/Olimpo). Tudo fica na pasta escondida da app na Drive do João. */
-const CTX_COLOR = { obs: '#D85A30', pes: '#1D9E75' };
 // os templates das Notas (notas-templates.json), para o tablet criar notas a partir deles
 function notasTemplatesForTablet() {
   try {
@@ -1878,8 +1899,9 @@ function macConfig() {
   const gm = f => /@(gmail|googlemail)\.com$/i.test(f.account || '');
   const feedFor = k => {
     const set = ((S.ctxs || {})[k] || {}).feed;
+    if (k !== 'obs' && k !== 'pes' && !(set && feeds.some(f => f.id === set))) return feedFor(ctxBase(k));
     if (set && feeds.some(f => f.id === set)) return set;
-    const taken = new Set(CTX_KEYS.filter(x => x !== k).map(x => ((S.ctxs || {})[x] || {}).feed).filter(Boolean));
+    const taken = new Set(['obs', 'pes'].filter(x => x !== k).map(x => ((S.ctxs || {})[x] || {}).feed).filter(Boolean));
     const free = feeds.filter(f => !taken.has(f.id));
     const hit = k === 'pes' ? free.find(gm) : free.find(f => f.account && !gm(f));
     return hit ? hit.id : null;
@@ -3624,6 +3646,40 @@ function setupIPC() {
   });
   handle('link:open', (url, spaceId) => linkOpen(url, spaceId));
   handle('ctx:themes', () => (mgApp && mgApp.apoloBridge ? mgApp.apoloBridge.areas() : []).map(a => ({ id: a.id, name: a.name })));
+  // criar, editar, apagar e ordenar contextos
+  handle('ctx:create', (o = {}) => {
+    ctxEnsure(); ctxSync();
+    const name = String(o.name || '').replace(/\s+/g, ' ').trim().slice(0, 40); if (!name) return null;
+    const base = o.base === 'pes' ? 'pes' : 'obs';
+    const color = /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : CTX_PALETTE[(S.ctxDefs.length + 2) % CTX_PALETTE.length];
+    const id = 'c' + Date.now().toString(36) + require('crypto').randomBytes(2).toString('hex');
+    const from = CTX_KEYS.includes(o.from) ? S.ctxs[o.from] : null;
+    const starter = ['tarefas', 'notas'].filter(x => appById(x));
+    S.ctxDefs.push({ id, name, color, base });
+    S.ctxs[id] = { apps: from ? (from.apps || []).slice() : starter, pages: from ? JSON.parse(JSON.stringify(from.pages || [])) : [], feed: (S.ctxs[base] || {}).feed || null };
+    ctxSync();
+    S.spaces.push({ id: 's' + Date.now().toString(36) + id.slice(-4), name, kind: id, links: [] });
+    saveState(); pushState(true); return id;
+  });
+  handle('ctx:edit', (k, o = {}) => {
+    ctxSync(); if (!CTX_KEYS.includes(k)) return false;
+    const name = o.name != null ? String(o.name).replace(/\s+/g, ' ').trim().slice(0, 40) : null;
+    const color = /^#[0-9a-f]{6}$/i.test(o.color || '') ? o.color : null;
+    const d = S.ctxDefs.find(x => x.id === k);
+    if (d) { if (name) d.name = name; if (color) d.color = color; if (o.base === 'obs' || o.base === 'pes') { if (d.base !== o.base && S.ctxs[k]) S.ctxs[k].feed = (S.ctxs[o.base] || {}).feed || null; d.base = o.base; } }
+    else { const m = S.ctxMeta[k] = S.ctxMeta[k] || {}; if (name) m.name = name; if (color) m.color = color; }
+    ctxSync(); saveState(); pushState(true); return true;
+  });
+  handle('ctx:delete', k => {
+    ctxSync(); const d = S.ctxDefs.find(x => x.id === k); if (!d) return false;
+    // os espaços (e os separadores) deste contexto passam para o contexto da mesma conta
+    S.spaces.forEach(sp => { if (sp.kind === k) sp.kind = d.base; });
+    S.ctxDefs = S.ctxDefs.filter(x => x !== d); delete S.ctxs[k];
+    if (Array.isArray(S.ctxOrder)) S.ctxOrder = S.ctxOrder.filter(x => x !== k);
+    if (S.ctxLast === k) S.ctxLast = d.base;
+    ctxSync(); saveState(); pushState(true); return true;
+  });
+  handle('ctx:reorder', ids => { ctxSync(); if (!Array.isArray(ids)) return false; S.ctxOrder = ids.filter(x => CTX_KEYS.includes(x)); ctxSync(); saveState(); pushState(true); return true; });
   handle('ctx:feed', (k, feed) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].feed = feed ? String(feed) : null; saveState(); pushState(true); return true; });
   handle('space:kind', (id, k) => { const sp = S.spaces.find(x => x.id === id); if (!sp || !CTX_KEYS.includes(k)) return false; sp.kind = k; saveState(); pushState(true); return true; });
   handle('ctx:pin', (sp, app, on) => ctxPin(String(sp || ''), String(app || ''), !!on));
