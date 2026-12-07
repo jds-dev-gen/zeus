@@ -68,6 +68,7 @@ const DEFAULT_SPACES = [
 const DEFAULT_SETTINGS = {
   tabMode: 'mosaic',          // mosaic | top | right
   rightWide: true,            // separadores à direita: true = com títulos (com zoom ajustado), false = só ícones
+  rightBlocks: false,         // separadores à direita, com títulos: em blocos grandes com a imagem da página
   rightZoom: true,            // com os títulos à direita, reduzir o zoom das páginas para manterem o aspeto de computador
   theme: 'dark',              // dark | light | system
   skin: 'classico',           // classico (preto e branco) | olimpo (vidro, luzes e cor, como o Olimpo)
@@ -3555,6 +3556,13 @@ function setupIPC() {
   handle('ctx:set', id => { ctxSet(String(id || '')); return true; });
   handle('ctx:menu', () => true);
   handle('ctx:home', k => { ctxHome(String(k || '')); return true; });
+  // imagens dos separadores para a barra da direita em blocos (a do separador aberto é renovada de vez em quando)
+  let thumbNowAt = 0;
+  handle('tabs:thumbs', async () => {
+    if (!fullApp && S.currentId && Date.now() - thumbNowAt > 8000) { thumbNowAt = Date.now(); await captureThumb(S.currentId); }
+    const out = {}; for (const t of S.tabs) { const v = thumbs.get(t.id) || swThumb.get('t:' + t.id); if (v) out[t.id] = v; }
+    return out;
+  });
   handle('ctx:recent', (k, n) => ctxRecent(CTX_KEYS.includes(k) ? k : ctxCur(), Math.min(8, +n || 4)));
   handle('ctx:pages', (k, pages) => {
     ctxEnsure(); if (!CTX_KEYS.includes(k) || !Array.isArray(pages)) return false;

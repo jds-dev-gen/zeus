@@ -890,3 +890,27 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 /* o cabeçalho (e o menu de partilhar que vive nele) fica sempre por cima da imagem da página (no Olimpo o cabeçalho tem vidro e criava uma camada própria) */
 .top { z-index: 30; }
 .today-grid { grid-template-columns: minmax(0, 1fr); }   /* só a agenda: as tarefas têm a sua própria app */
+
+/* separadores à direita em blocos grandes (imagem da página + título; cruz no canto) */
+.rt-toprow { display: flex; align-items: center; gap: 4px; }
+.rt-toprow .rt-toggle { flex: 1; min-width: 0; }
+.rt-toprow .rt-view { flex-shrink: 0; margin-right: 2px; }
+.rt-view { all: unset; cursor: pointer; display: inline-flex; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line2); overflow: hidden; }
+.rt-view span { display: grid; place-items: center; width: 22px; height: 20px; color: var(--muted); }
+.rt-view span.on { background: var(--surface2); color: var(--fg); }
+.rt-view:hover span:not(.on) { color: var(--fg); }
+#right.blocks .rt-flat { gap: 8px; }
+#right .rt.rtb { display: block; height: auto; padding: 0; border-radius: 11px; overflow: hidden; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); transition: box-shadow .15s, transform .15s; }
+#right .rt.rtb:hover { box-shadow: inset 0 0 0 1px var(--line2); color: var(--fg); }
+#right .rt.rtb.on { box-shadow: 0 0 0 2px var(--acento, #6aa8ff); color: var(--fg); }
+.rtb-img { position: relative; aspect-ratio: 16 / 9; background: var(--surface2); overflow: hidden; display: grid; place-items: center; }
+.rtb-img img[data-th] { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+.rtb-fb { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--surface); font-size: 18px; font-weight: 600; color: var(--soft); }
+.rtb-fb img { border-radius: 5px; }
+.rtb-t { display: flex; align-items: center; gap: 7px; padding: 7px 9px 8px; font-size: 12px; line-height: 1.3; }
+.rtb-t .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.rtb-t .fav { flex-shrink: 0; display: grid; place-items: center; width: 14px; height: 14px; }
+#right .rt.rtb .x { display: grid; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; opacity: 0; background: color-mix(in srgb, var(--bg) 78%, transparent); backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px var(--line2); color: var(--fg); transition: opacity .12s; }
+#right .rt.rtb:hover .x, #right .rt.rtb.on .x { opacity: 1; }
+#right .rt.rtb .x:hover { background: #d9443a; color: #fff; }
+.rt-flat-h { padding-right: 2px; } .rt-flat-h .rt-closeall { padding: 3px 5px; }

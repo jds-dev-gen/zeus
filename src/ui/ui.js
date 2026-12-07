@@ -414,6 +414,30 @@ function renderTopTabs() {
 }
 
 let rightKey = '';
+/* separadores em blocos grandes (com a imagem da página) */
+const RTH = new Map(); let rtThT = null;
+const rtBlocks = () => S.settings.tabMode === 'right' && !!S.settings.rightWide && !!S.settings.rightBlocks;
+const rtViewBtn = () => `<button type="button" class="rt-view" data-rtblocks title="${rtBlocks() ? 'Ver em lista' : 'Ver em blocos grandes'}" aria-label="${rtBlocks() ? 'Ver em lista' : 'Ver em blocos grandes'}"><span class="${rtBlocks() ? '' : 'on'}">${ICON_LIST}</span><span class="${rtBlocks() ? 'on' : ''}">${ICON_BLOCKS}</span></button>`;
+const ICON_LIST = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4h10M3 8h10M3 12h10"/></svg>';
+const ICON_BLOCKS = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="5" rx="1.5"/><rect x="2.5" y="9" width="11" height="5" rx="1.5"/></svg>';
+function rtBlock(t, extra) {
+  const title = t.url === NEWTAB ? 'Página nova' : t.title, th = RTH.get(t.id);
+  return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
+}
+// vai buscar as imagens e troca-as no sítio (sem redesenhar a barra)
+function rtThumbs(soon) {
+  clearTimeout(rtThT);
+  if (!rtBlocks()) return;
+  rtThT = setTimeout(async () => {
+    let m = {}; try { m = await Z.invoke('tabs:thumbs') || {}; } catch (e) { return; }
+    for (const [id, v] of Object.entries(m)) {
+      if (RTH.get(id) === v) continue; RTH.set(id, v);
+      const box = document.querySelector(`#right .rtb[data-open="${CSS.escape(id)}"] .rtb-img`); if (!box) continue;
+      const im = box.querySelector('img[data-th]'); if (im) im.src = v; else box.innerHTML = `<img src="${v}" alt="" data-th>`;
+    }
+    rtThumbs(false);
+  }, soon ? 700 : 9000);
+}
 let rtDrag = null, rtDragged = false;   // arrastar separadores entre espaços (barra da direita)
 let rtCloseArm = false, rtCloseT = null;
 function renderRight() {
@@ -423,12 +447,13 @@ function renderRight() {
   if (rtDrag && rtDrag.live) { rightKey = ''; return; }   // a meio de um arrasto: redesenha no fim
   const wide = !!S.settings.rightWide;
   const dragging = !!(rtDrag && rtDrag.on);
-  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay(), simpleLay() && S.ctx, rtCloseArm]);
+  const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay(), simpleLay() && S.ctx, rtCloseArm, rtBlocks()]);
   if (key === rightKey) return; rightKey = key;
   r.classList.toggle('compact', !wide);
+  const blocks = rtBlocks(); r.classList.toggle('blocks', blocks); if (blocks) rtThumbs(true);
   r.classList.toggle('rt-dragging', dragging);
   const toggle0 = `<button class="rt rt-toggle" type="button" data-rtoggle title="${wide ? 'Só ícones (a página fica mais larga)' : 'Mostrar os títulos'}" aria-label="${wide ? 'Mostrar só os ícones' : 'Mostrar os títulos'}">${wide ? '<span class="arr">›</span><span class="t">Só ícones</span>' : '<span class="arr">‹</span>'}</button>`;
-  const toggle = toggle0;
+  const toggle = wide ? `<div class="rt-toprow">${toggle0}${rtViewBtn()}</div>` : toggle0;
   const dragCls = () => '';
   if (simpleLay()) {
     // layout simples: sem espaços — só a lista de todos os separadores abertos neste contexto
@@ -436,7 +461,7 @@ function renderRight() {
     const list = S.tabs.filter(t => ids.has(t.space));
     const closeAllBtn = list.length > 1 ? `<button type="button" class="rt-closeall ${rtCloseArm ? 'arm' : ''}" data-closeall title="Fechar todos os separadores de ${esc(CTX_INFO[ctxK()].name)} (podes reabri-los com ⇧⌘T)">${rtCloseArm ? (wide ? 'Fechar ' + list.length + '?' : '✓') : (wide ? 'Fechar todos' : ICON.x)}</button>` : '';
     const head = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto"><span>Abertos <b>${list.length}</b></span>${closeAllBtn}</div>` : closeAllBtn;
-    r.innerHTML = toggle + head + `<div class="rt-flat">` + list.map(t => wide
+    r.innerHTML = toggle + head + `<div class="rt-flat">` + list.map(t => blocks ? rtBlock(t) : wide
       ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
       : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
       + (wide ? `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>` : `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`);
@@ -454,7 +479,7 @@ function renderRight() {
   r.innerHTML = toggle + rtSpaces().map(s => {
     const list = S.tabs.filter(t => t.space === s.id);
     if (!list.length && !dragging) return '';
-    return `<div class="rt-zone" data-rtzone="${esc(s.id)}" style="display:flex;flex-direction:column;gap:2px"><button type="button" class="rt-head" data-pick="${esc(s.id)}" title="Abrir uma página nova neste espaço">${esc(s.name)}<i>+ página nova</i></button>${list.map(t => `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`).join('')}${!list.length ? '<div class="rt-empty">Largar aqui</div>' : ''}</div>`;
+    return `<div class="rt-zone" data-rtzone="${esc(s.id)}" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px"><button type="button" class="rt-head" data-pick="${esc(s.id)}" title="Abrir uma página nova neste espaço">${esc(s.name)}<i>+ página nova</i></button>${list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`).join('')}${!list.length ? '<div class="rt-empty">Largar aqui</div>' : ''}</div>`;
   }).join('') + `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>`;
 }
 /* Arrastar: o separador "sai" da lista e segue o rato; os outros afastam-se para abrir o lugar onde vai ficar */
@@ -580,6 +605,7 @@ function onTabListClick(e) {
   if (e.target.closest('[data-newtab]')) Z.invoke('tab:new', {});
   const pk = e.target.closest('[data-pick]');
   if (pk) { Z.invoke('space:home', pk.dataset.pick); return; }
+  if (e.target.closest('[data-rtblocks]')) { Z.invoke('settings:set', { rightBlocks: !S.settings.rightBlocks }); return; }
   if (e.target.closest('[data-rtoggle]')) Z.invoke('settings:set', { rightWide: !S.settings.rightWide });
 }
 $('#topTabs').addEventListener('click', onTabListClick);
