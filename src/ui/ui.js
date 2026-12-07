@@ -422,8 +422,9 @@ const ICON_LIST = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" s
 const ICON_BLOCKS = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="5" rx="1.5"/><rect x="2.5" y="9" width="11" height="5" rx="1.5"/></svg>';
 function rtBlock(t, extra) {
   const title = t.url === NEWTAB ? 'Página nova' : t.title, th = RTH.get(String(t.id));
-  return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
+  return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div><button class="nb ren" type="button" data-rename title="Mudar o nome" aria-label="Mudar o nome">${ICON_PEN}</button><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
 }
+const ICON_PEN = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
 // vai buscar as imagens e troca-as no sítio (sem redesenhar a barra)
 function rtThumbs(soon) {
   clearTimeout(rtThT);
@@ -445,6 +446,7 @@ function renderRight() {
   r.hidden = S.settings.tabMode !== 'right';
   if (r.hidden) return;
   if (rtDrag && rtDrag.live) { rightKey = ''; return; }   // a meio de um arrasto: redesenha no fim
+  if (rtEditing) { rightKey = ''; return; }   // a meio de mudar um nome: redesenha no fim
   const wide = !!S.settings.rightWide;
   const dragging = !!(rtDrag && rtDrag.on);
   const key = JSON.stringify([S.tabs.map(x => [x.id, x.title, x.favicon, x.space]), S.currentId, S.spaces, wide, S.pickSpace, dragging, simpleLay(), simpleLay() && S.ctx, rtCloseArm, rtBlocks()]);
@@ -599,8 +601,35 @@ window.addEventListener('pointerup', () => { if (rtDrag) rtEnd(false); });
 window.addEventListener('blur', () => { if (rtDrag) rtEnd(true); });
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && rtDrag) { e.preventDefault(); rtEnd(true); } });
 
+// mudar o nome de um separador na barra da direita (lápis, ou duplo clique no título)
+let rtEditing = false;
+function rtRename(row) {
+  const id = +row.dataset.open, t = S.tabs.find(x => x.id === id); if (!t) return;
+  const span = row.querySelector('.t'); if (!span) return;
+  rtEditing = true; row.classList.add('editing');
+  const inp = document.createElement('input');
+  inp.className = 'rt-ren'; inp.value = t.label || t.title || ''; inp.placeholder = t.pageTitle || 'Nome do site';
+  inp.title = 'Enter para guardar · Esc para cancelar · apagar tudo volta ao título da página';
+  span.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const end = save => {
+    if (done) return; done = true; rtEditing = false;
+    if (save) Z.invoke('tab:rename', id, inp.value.trim() === (t.pageTitle || '') ? '' : inp.value);
+    rightKey = ''; renderRight();
+  };
+  inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); end(true); } else if (ev.key === 'Escape') { ev.preventDefault(); end(false); } });
+  inp.addEventListener('blur', () => end(true));
+  ['pointerdown', 'click', 'dblclick'].forEach(k => inp.addEventListener(k, ev => ev.stopPropagation()));
+}
+$('#right').addEventListener('dblclick', e => {
+  const row = e.target.closest('#right [data-open]'); if (!row || !e.target.closest('.t') || !S.settings.rightWide) return;
+  e.preventDefault(); rtRename(row);
+});
 function onTabListClick(e) {
   if (rtDragged) return;   // acabou de arrastar: não abre o separador
+  const rn = e.target.closest('[data-rename]');
+  if (rn) { e.stopPropagation(); const row = rn.closest('[data-open]'); if (row) rtRename(row); return; }
+  if (e.target.closest('.rt-ren')) return;
   const x = e.target.closest('[data-close]');
   if (x) { e.stopPropagation(); Z.invoke('tab:close', +x.dataset.close); return; }
   const o = e.target.closest('[data-open]');

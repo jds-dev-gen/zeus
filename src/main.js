@@ -321,7 +321,7 @@ function saveNow() {
   try {
     const out = {
       schema: SCHEMA,
-      tabs: S.tabs.map(t => ({ url: t.url, title: t.title, favicon: t.favicon, space: t.space, partition: t.partition || null, sessionLabel: t.sessionLabel || null })),
+      tabs: S.tabs.map(t => ({ url: t.url, title: t.title, favicon: t.favicon, space: t.space, partition: t.partition || null, sessionLabel: t.sessionLabel || null, label: t.label || undefined, labelHost: t.labelHost || undefined })),
       currentIndex: Math.max(0, S.tabs.findIndex(t => t.id === S.currentId)),
       spaces: S.spaces, later: S.later.slice(0, 40), closed: S.closed.slice(0, 15),
       pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], ctxs: S.ctxs || null, ctxLast: S.ctxLast || 'obs', favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
@@ -800,7 +800,7 @@ function pushState(now) {
     const wc = view && view.webContents;
     ui.send('state', {
       tabs: S.tabs.map(t => ({
-        id: t.id, url: t.url, title: t.title || hostOf(t.url) || 'Página nova', favicon: t.favicon || '', sessionLabel: t.sessionLabel || '',
+        id: t.id, url: t.url, title: t.label || t.title || hostOf(t.url) || 'Página nova', label: t.label || '', pageTitle: t.title || '', favicon: t.favicon || '', sessionLabel: t.sessionLabel || '',
         space: t.space, loading: !!t.loading, error: t.error || null, audible: !!t.audible, media: !!t.media
       })),
       currentId: S.currentId,
@@ -1039,6 +1039,7 @@ function ensureTabView(tab) {
   const onNav = (e, url) => {
     const t = T(); if (!t) return;
     if (t.url !== url) t.hasVideo = false;
+    if (t.label && t.labelHost && hostOf(url) !== t.labelHost) { delete t.label; delete t.labelHost; }   // o nome dado vale para o site onde foi dado
     t.url = url; pushState(); saveState();
     remember(url, wc.getTitle() !== url ? wc.getTitle() : '');
     const o = originOf(url);
@@ -3412,6 +3413,13 @@ function setupIPC() {
   handle('tab:later', id => laterTab(id));
   handle('tab:menu', id => tabMenu(id));
   // mover um separador: para outro espaço e/ou para outra posição (antes do separador "before"; sem ele, para o fim do espaço)
+  // nome dado pelo João a um separador (vazio = volta ao título da página)
+  handle('tab:rename', (id, label) => {
+    const t = tabById(+id); if (!t) return false;
+    label = String(label || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (label && label !== t.title) { t.label = label; t.labelHost = hostOf(t.url); } else { delete t.label; delete t.labelHost; }
+    pushState(); saveState(); return true;
+  });
   handle('tab:move', (id, space, before, after) => {
     // lista única (layout simples): o separador fica no seu espaço e muda só de lugar
     if (space === '*') {
