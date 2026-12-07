@@ -421,7 +421,7 @@ const rtViewBtn = () => `<button type="button" class="rt-view" data-rtblocks tit
 const ICON_LIST = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 4h10M3 8h10M3 12h10"/></svg>';
 const ICON_BLOCKS = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="5" rx="1.5"/><rect x="2.5" y="9" width="11" height="5" rx="1.5"/></svg>';
 function rtBlock(t, extra) {
-  const title = t.url === NEWTAB ? 'Página nova' : t.title, th = RTH.get(t.id);
+  const title = t.url === NEWTAB ? 'Página nova' : t.title, th = RTH.get(String(t.id));
   return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
 }
 // vai buscar as imagens e troca-as no sítio (sem redesenhar a barra)

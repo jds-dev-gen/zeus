@@ -346,6 +346,24 @@ const tabViews = new Map();   // id do separador -> WebContentsView
 const appViews = new Map();   // id da app -> WebContentsView
 let claudeView = null;
 const thumbs = new Map();     // id do separador -> dataURL
+// as imagens ficam guardadas em disco, para a barra em blocos as ter logo ao abrir o Zeus
+const thumbAt = new Map();      // id -> quando foi tirada
+const THUMB_FILE = () => path.join(app.getPath('userData'), 'tab-thumbs.json');
+let thumbSaveT = null, thumbsLoaded = false;
+function thumbsLoad() {
+  if (thumbsLoaded) return; thumbsLoaded = true;
+  // guardadas pelo endereço da página (os números dos separadores mudam quando o Zeus reabre)
+  try { const o = JSON.parse(fs.readFileSync(THUMB_FILE(), 'utf8')) || {}; for (const t of S.tabs) { const v = o[t.url]; if (typeof v === 'string' && v.startsWith('data:image/') && !thumbs.has(t.id)) thumbs.set(t.id, v); } } catch (e) { /* ainda não há */ }
+}
+function thumbsSave() {
+  clearTimeout(thumbSaveT);
+  thumbSaveT = setTimeout(() => {
+    const o = {};
+    for (const t of S.tabs) { const v = thumbs.get(t.id); if (v && /^https?:/.test(t.url || '')) o[t.url] = v; }
+    fs.writeFile(THUMB_FILE(), JSON.stringify(o), () => {});
+  }, 4000);
+}
+function thumbPut(id, img) { thumbs.set(id, 'data:image/jpeg;base64,' + img.resize({ width: 560, quality: 'good' }).toJPEG(72).toString('base64')); thumbAt.set(id, Date.now()); thumbsSave(); }
 const badges = {};            // id da app -> número
 const appErrors = {};         // id da app -> erro de carregamento
 let openPanel = null;         // app aberta ao lado
@@ -1079,7 +1097,7 @@ function destroyTabView(id) {
   view.webContents.close();
   tabViews.delete(id);
   tabExts.delete(id);
-  thumbs.delete(id);
+  thumbs.delete(id); thumbAt.delete(id);
 }
 
 async function captureThumb(id) {
@@ -1087,7 +1105,7 @@ async function captureThumb(id) {
   if (!view || !L.page || L.overlay) return;
   try {
     const img = await view.webContents.capturePage();
-    if (!img.isEmpty()) thumbs.set(id, 'data:image/jpeg;base64,' + img.resize({ width: 560, quality: 'good' }).toJPEG(72).toString('base64'));
+    if (!img.isEmpty()) thumbPut(id, img);
   } catch (e) { /* sem miniatura */ }
 }
 
@@ -3383,7 +3401,7 @@ function setupIPC() {
         const img = await v.webContents.capturePage();
         if (!img.isEmpty()) {
           bg = 'data:image/jpeg;base64,' + img.resize({ width: 1200, quality: 'good' }).toJPEG(70).toString('base64');
-          if (!fullApp) thumbs.set(S.currentId, 'data:image/jpeg;base64,' + img.resize({ width: 560, quality: 'good' }).toJPEG(72).toString('base64'));
+          if (!fullApp) thumbPut(S.currentId, img);
         }
       } catch (e) { /* sem fundo */ }
     }
@@ -3557,9 +3575,11 @@ function setupIPC() {
   handle('ctx:menu', () => true);
   handle('ctx:home', k => { ctxHome(String(k || '')); return true; });
   // imagens dos separadores para a barra da direita em blocos (a do separador aberto é renovada de vez em quando)
-  let thumbNowAt = 0;
   handle('tabs:thumbs', async () => {
-    if (!fullApp && S.currentId && Date.now() - thumbNowAt > 8000) { thumbNowAt = Date.now(); await captureThumb(S.currentId); }
+    thumbsLoad();
+    // o separador aberto: tira a imagem se ainda não tem uma recente (as dos outros ficam como estavam)
+    const id = S.currentId, v = id && tabViews.get(id);
+    if (!fullApp && v && !v.webContents.isLoading() && Date.now() - (thumbAt.get(id) || 0) > 8000) await captureThumb(id);
     const out = {}; for (const t of S.tabs) { const v = thumbs.get(t.id) || swThumb.get('t:' + t.id); if (v) out[t.id] = v; }
     return out;
   });
