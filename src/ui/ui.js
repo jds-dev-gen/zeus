@@ -3053,9 +3053,11 @@ document.addEventListener('click', e => {
 });
 // os espaços deste contexto: um retângulo por espaço; ao carregar, abre a lista dos sites desse espaço
 const spTabs = id => S.tabs.filter(t => t.space === id && t.url !== NEWTAB);
+// os espaços que se veem no Início: os de todos os contextos da mesma conta (Trabalho ou Pessoal), menos os «contentores» dos contextos criados
+const spShared = sp => !sp.holder && ctxBaseUI(spKindUI(sp)) === ctxBaseUI(ctxK());
 function fillSpaces() {
   const box = $('#ctxSpaces'); if (!box) return;
-  const sps = S.spaces.filter(sp => spKindUI(sp) === ctxK());
+  const sps = S.spaces.filter(spShared);
   if (spcOpen && !sps.some(sp => sp.id === spcOpen)) spcOpen = null;
   const openSet = new Set(S.tabs.filter(t => spKindUI(S.spaces.find(x => x.id === t.space)) === ctxK()).map(t => lkKey(t.url)));
   const key = JSON.stringify([sps.map(sp => [sp.id, sp.name, sp.links || []]), [...openSet], spcOpen, spDelArm]);
@@ -3065,7 +3067,7 @@ function fillSpaces() {
     const links = sp.links || [], col = ctxColor(sp), nOpen = links.filter(l => openSet.has(lkKey(l.url))).length;
     const favs = links.slice(0, 7).map(l => ico(l, 'spc-l')).join('') + (links.length > 7 ? `<span class="spc-more">+${links.length - 7}</span>` : '');
     return `<div class="spc-w ${spcOpen === sp.id ? 'open' : ''}" data-spw="${esc(sp.id)}" draggable="true"><button type="button" class="spc-c" data-spopen="${esc(sp.id)}" style="--sc:${col}" title="Ver os links · arrastar para mudar a ordem"><span class="spc-top"><b><i style="background:${col}"></i><span class="spc-nm">${esc(sp.name)}</span><span class="spc-ren" data-sprename="${esc(sp.id)}" role="button" title="Mudar o nome"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>${sps.length > 1 ? `<span class="spc-ren spc-del ${spDelArm === sp.id ? 'arm' : ''}" data-spdel="${esc(sp.id)}" role="button" title="${spDelArm === sp.id ? 'Carrega outra vez para apagar' : 'Apagar o espaço'}">${spDelArm === sp.id ? 'Apagar?' : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>'}</span>` : ''}</b><span>${links.length} ${links.length === 1 ? 'link' : 'links'}${nOpen ? ` · ${nOpen} ${nOpen === 1 ? 'aberto' : 'abertos'}` : ''}</span></span><span class="spc-favs">${favs || '<em>sem links</em>'}</span></button></div>`;
-  }).join('') + `<div class="spc-w"><button type="button" class="spc-c add" data-spadd><span class="spc-top"><b>+ Espaço novo</b></span><span class="spc-favs"><em>em ${esc(CTX_INFO[ctxK()].name)}</em></span></button></div>`;
+  }).join('') + `<div class="spc-w"><button type="button" class="spc-c add" data-spadd><span class="spc-top"><b>+ Espaço novo</b></span><span class="spc-favs"><em>${ctxBaseUI(ctxK()) === 'pes' ? 'em Pessoal' : 'em Trabalho'}</em></span></button></div>`;
   // o menu do espaço aberto: um quadrado por link (abre-o; se já está aberto, vai para ele)
   const osp = spcOpen && sps.find(x => x.id === spcOpen);
   if (osp) {
@@ -3192,10 +3194,10 @@ $('#pageSlot').addEventListener('drop', e => {
   const from = spDrag; spDrag = null;
   if (!w || w.dataset.spw === from) { spcKey = ''; fillSpaces(); return; }
   const r = w.getBoundingClientRect(), after = e.clientX >= r.left + r.width / 2;
-  const mine = S.spaces.filter(sp => spKindUI(sp) === ctxK()).map(sp => sp.id).filter(id => id !== from);
+  const mine = S.spaces.filter(spShared).map(sp => sp.id).filter(id => id !== from);
   let i = mine.indexOf(w.dataset.spw); if (after) i += 1; mine.splice(i, 0, from);
   // a ordem dos espaços do outro contexto não muda: os deste ocupam os mesmos lugares, pela nova ordem
-  let j = 0; const all = S.spaces.map(sp => spKindUI(sp) === ctxK() ? mine[j++] : sp.id);
+  let j = 0; const all = S.spaces.map(sp => spShared(sp) ? mine[j++] : sp.id);
   spcKey = ''; Z.invoke('space:reorder', all);
 });
 $('#pageSlot').addEventListener('dragend', () => { if (spDrag) { spDrag = null; } const b = $('#ctxSpaces'); if (b) b.querySelectorAll('.dragging,.drop-l,.drop-r').forEach(x => x.classList.remove('dragging', 'drop-l', 'drop-r')); });

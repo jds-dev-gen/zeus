@@ -644,7 +644,7 @@ function ctxSync() {
   CTX_KEYS = keys.sort((a, b) => (ctxBase(a) === 'pes') - (ctxBase(b) === 'pes') || pos(a) - pos(b));
   CTX_NAME.obs = (S.ctxMeta.obs && S.ctxMeta.obs.name) || 'Observador'; CTX_NAME.pes = (S.ctxMeta.pes && S.ctxMeta.pes.name) || 'Pessoal';
   CTX_COLOR.obs = (S.ctxMeta.obs && S.ctxMeta.obs.color) || '#D85A30'; CTX_COLOR.pes = (S.ctxMeta.pes && S.ctxMeta.pes.color) || '#1D9E75';
-  S.ctxDefs.forEach(d => { CTX_NAME[d.id] = d.name; CTX_COLOR[d.id] = d.color; });
+  S.ctxDefs.forEach(d => { CTX_NAME[d.id] = d.name; CTX_COLOR[d.id] = d.color; const own = (S.spaces || []).filter(sp => sp.kind === d.id); if (own.length && !own.some(sp => sp.holder)) own[0].holder = true; });
 }
 const ctxList = () => CTX_KEYS.map(k => ({ id: k, name: CTX_NAME[k], color: CTX_COLOR[k], base: ctxBase(k), custom: k !== 'obs' && k !== 'pes', n: S.tabs.filter(t => t.url !== NEWTAB && kindOfSpace(t.space) === k).length }));
 const CTX_PAGES = {
@@ -689,6 +689,11 @@ const linkKey = u => String(u || '').replace(/#.*$/, '').replace(/\/$/, '');
 // abrir um link de um espaço: se já está aberto, vai para esse separador; senão abre-o nesse espaço
 function linkOpen(url, spaceId) {
   url = toURL(String(url || '')); if (!/^https?:/.test(url)) return false;
+  // espaços partilhados: o link abre no contexto onde se está (no espaço próprio desse contexto)
+  const here = ctxCur();
+  if (S.settings.layout === 'simple' && kindOfSpace(spaceId) !== here && ctxBase(kindOfSpace(spaceId)) === ctxBase(here)) {
+    const own = S.spaces.find(x => x.kind === here); if (own) spaceId = own.id;
+  }
   const t = S.tabs.find(x => linkKey(x.url) === linkKey(url) && kindOfSpace(x.space) === kindOfSpace(spaceId));
   if (fullApp || openPanel) closeAppViews();
   if (t) openTab(t.id); else newTab({ url, space: S.spaces.some(x => x.id === spaceId) ? spaceId : undefined });
@@ -3658,7 +3663,7 @@ function setupIPC() {
     S.ctxDefs.push({ id, name, color, base });
     S.ctxs[id] = { apps: from ? (from.apps || []).slice() : starter, pages: from ? JSON.parse(JSON.stringify(from.pages || [])) : [], feed: (S.ctxs[base] || {}).feed || null };
     ctxSync();
-    S.spaces.push({ id: 's' + Date.now().toString(36) + id.slice(-4), name, kind: id, links: [] });
+    S.spaces.push({ id: 's' + Date.now().toString(36) + id.slice(-4), name, kind: id, links: [], holder: true });   // onde ficam os separadores deste contexto (não aparece nos Espaços)
     saveState(); pushState(true); return id;
   });
   handle('ctx:edit', (k, o = {}) => {
@@ -3703,7 +3708,8 @@ function setupIPC() {
   handle('space:add', name => {
     const nm = String(name || '').trim().slice(0, 30); if (!nm) return;
     const id = 's' + Date.now().toString(36);
-    S.spaces.push(S.settings.layout === 'simple' ? { id, name: nm, kind: ctxCur() } : { id, name: nm }); pushState(); saveState();
+    // num contexto criado pelo João, os espaços novos são da sua conta (partilhados por todos os contextos de Trabalho, ou de Pessoal)
+    S.spaces.push(S.settings.layout === 'simple' ? { id, name: nm, kind: ctxBase(ctxCur()) } : { id, name: nm }); pushState(); saveState();
     return id;
   });
   // nova ordem dos espaços (arrastar o título de um espaço no mosaico)
