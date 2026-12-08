@@ -68,6 +68,31 @@ function mergeTarefas(a, b, now) {
   return { v: 1, tasks, areas, del, adel };
 }
 
-const api = { mergeTarefas, normalizeTarefas, PRIOS, COLORS };
+/* repetição — a mesma regra no Mac e no tablet. A tarefa seguinte tem um id que se tira do id da que foi feita
+   (repNextId): quem a marcar como feita primeiro (Mac, tablet ou Apolo) cria-a, e os outros reconhecem-na em vez de
+   criarem outra. */
+const pad = n => String(n).padStart(2, '0');
+const ymdOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+function repStep(s, rep, anchor) {
+  const d = new Date(s + 'T12:00:00');
+  if (rep === 'dia') { d.setDate(d.getDate() + 1); return ymdOf(d); }
+  if (rep === 'semana') { d.setDate(d.getDate() + 7); return ymdOf(d); }
+  const y = d.getFullYear() + (rep === 'ano' ? 1 : 0), m = d.getMonth() + (rep === 'mes' ? 1 : 0), last = new Date(y, m + 1, 0).getDate();
+  return ymdOf(new Date(y, m, Math.min(anchor || d.getDate(), last), 12));
+}
+// a data da próxima vez (nunca antes de hoje); anchor = dia do mês a manter nas mensais/anuais
+function repNextDue(due, rep, today, anchor) {
+  const base = due || today;
+  let n = repStep(base, rep, anchor || new Date(base + 'T12:00:00').getDate());
+  while (n < today) n = repStep(n, rep, anchor || new Date(base + 'T12:00:00').getDate());
+  return n;
+}
+function repNextId(id) {
+  let h = 5381; const str = String(id);
+  for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+  return 'r' + h.toString(36) + str.length.toString(36);
+}
+
+const api = { mergeTarefas, normalizeTarefas, PRIOS, COLORS, REPS, repStep, repNextDue, repNextId };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TarefasCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

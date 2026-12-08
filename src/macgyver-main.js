@@ -235,7 +235,10 @@ function setupMacGyver(x) {
     const today = ymd(), base = t.due || today, bd = new Date(base + 'T12:00:00');
     const anchor = t.repA && bd.getDate() === new Date(bd.getFullYear(), bd.getMonth() + 1, 0).getDate() ? t.repA : bd.getDate();
     let due = repStep(base, t.repeat, anchor); while (due < today) due = repStep(due, t.repeat, anchor);
-    const n = { id: uid(), title: t.title, due, time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', created: Date.now(), done: false, area: t.area || '', prio: t.prio || '', repeat: t.repeat, repA: anchor, order: nextOrder(t.area || '') };
+    // o id da seguinte tira-se do id desta (tarefas-core.js): se o tablet já a criou, não se cria outra
+    const nid = require('./tarefas-core').repNextId(t.id);
+    if (D.tasks.some(z => z.id === nid)) { t.repNext = nid; return null; }
+    const n = { id: nid, title: t.title, due, time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', created: Date.now(), done: false, area: t.area || '', prio: t.prio || '', repeat: t.repeat, repA: anchor, order: nextOrder(t.area || '') };
     D.tasks.push(n); t.repNext = n.id; pushToGoogle(n);
     return n;
   }
@@ -1058,7 +1061,7 @@ Páginas (o Zeus é um browser):
           Object.assign(l, { title: t.title, due: t.due, time: t.time, notes: t.notes, area: areaOk(t.area), prio: t.prio, order: t.order, link: t.link || l.link || null });
           if (+t.first > 0) l.first = +t.first; else delete l.first;
           if (t.repeat) l.repeat = t.repeat; else delete l.repeat;
-          if (t.done !== wasDone) { l.done = t.done; l.doneAt = t.done ? (t.doneAt || Date.now()) : 0; }
+          if (t.done !== wasDone) { l.done = t.done; l.doneAt = t.done ? (t.doneAt || Date.now()) : 0; try { if (t.done) repeatNext(l); else repeatUndo(l); } catch (e) { /* ok */ } }
           delete l.notified; changed = true;
           try {
             if (t.done !== wasDone) syncGoogle(l, t.done ? 'done' : 'undo');

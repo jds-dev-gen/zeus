@@ -193,7 +193,9 @@ const Sync = {
             S.macTabs = Array.isArray(j.tabs) ? j.tabs : []; S.macAt = j.at || 0;
             S.macTop = Array.isArray(j.top) ? j.top : [];
             // contextos, temas das Tarefas por contexto e estilo (Zeus do Mac 0.35 ou mais recente)
-            S.macCfg = { ctxs: j.ctxs || null, ctxThemes: j.ctxThemes || {}, skin: j.skin || '', skinCor: j.skinCor || '', layout: j.layout || '', notasTemplates: Array.isArray(j.notasTemplates) ? j.notasTemplates : null };
+            S.macCfg = { ctxs: j.ctxs || null, ctxOrder: Array.isArray(j.ctxOrder) ? j.ctxOrder : null, ctxThemes: j.ctxThemes || {}, skin: j.skin || '', skinCor: j.skinCor || '', layout: j.layout || '', notasTemplates: Array.isArray(j.notasTemplates) ? j.notasTemplates : null };
+            // contextos novos/apagados/renomeados no Mac
+            ensureCtxSpaces(); if (!CTXS.includes(S.ctx)) setCtx(ctxBase(S.ctx), true); saveTabs();
             if (S.view === 'home') setTimeout(() => loadAgenda(), 50);
             if (j.city && j.city.lat != null && (!S.city || S.city.lat !== j.city.lat || S.city.lon !== j.city.lon)) { S.city = j.city; S.wx = null; S.wxAt = 0; loadWeather(); }
             savePrefs();
@@ -220,7 +222,7 @@ function saveTabs() {
   clearTimeout(tabsSaveT);
   tabsSaveT = setTimeout(() => {
     const cu = S.tabs.findIndex(t => t.id === S.current);
-    ZN.call('storeWrite', { name: 'tabs.json', text: JSON.stringify({ current: cu, space: S.space, spaces: S.spaces, reader: S.reader, tabs: S.tabs.filter(t => t.url).map(t => ({ url: t.url, title: t.title, space: t.space })) }) }).catch(() => {});
+    ZN.call('storeWrite', { name: 'tabs.json', text: JSON.stringify({ current: cu, space: S.space, spaces: S.spaces, reader: S.reader, tabs: S.tabs.filter(t => t.url).map(t => ({ url: t.url, title: t.title, space: t.space, label: t.label || undefined, labelHost: t.labelHost || undefined })) }) }).catch(() => {});
   }, 400);
 }
 async function restoreTabs() {
@@ -234,7 +236,7 @@ async function restoreTabs() {
   S.space = S.spaces.some(x => x.id === j.space) ? j.space : first;
   for (const t of j.tabs.slice(0, 60)) {
     const r = await ZN.call('tabNew', { url: t.url, lazy: true });
-    S.tabs.push({ id: r.id, url: t.url, title: t.title || hostOf(t.url), space: S.spaces.some(x => x.id === t.space) ? t.space : first });
+    S.tabs.push({ id: r.id, url: t.url, title: t.title || hostOf(t.url), label: t.label || '', labelHost: t.labelHost || '', space: S.spaces.some(x => x.id === t.space) ? t.space : first });
   }
 }
 function toURL(s) {
@@ -271,7 +273,8 @@ async function closeTab(id) {
   if (i < 0) return;
   S.tabs.splice(i, 1);
   await ZN.call('tabClose', { id }).catch(() => {});
-  if (S.current === id) { const rest = spaceTabs(); S.current = rest.length ? rest[0].id : null; if (S.view === 'tab') { if (S.current) openTab(S.current); else go('home'); } }
+  // fica-se no mesmo contexto (como no Mac desde a 0.36.22): outro separador do mesmo espaço, senão do mesmo contexto, senão o Início
+  if (S.current === id) { const k = ctxK(), rest = spaceTabs(), same = S.tabs.filter(t => kindOfSpace(t.space) === k); S.current = rest.length ? rest[0].id : same.length ? same[0].id : null; if (S.view === 'tab') { if (S.current) openTab(S.current); else go('home'); } }
   saveTabs(); render();
 }
 async function thumbNow() {
@@ -315,7 +318,7 @@ ZN.on('tab', d => {
     return;
   }
   const t = S.tabs.find(x => x.id === d.id); if (!t) return;
-  if (d.url) t.url = d.url;
+  if (d.url) { t.url = d.url; if (t.label && t.labelHost && hostOf(d.url) !== t.labelHost) { t.label = ''; t.labelHost = ''; } }
   if (d.title) t.title = d.title;
   if ('back' in d) t.back = d.back;
   if ('loading' in d) t.loading = d.loading;
@@ -592,7 +595,7 @@ const SCREENS = {
     </div>`;
   },
   tabs() {
-    const k = ctxK(), allMac = S.macTabs || [], mac = allMac.filter(t => !t.ctx || t.ctx === k), other = allMac.length - mac.length, list = spaceTabs();
+    const k = ctxK(), allMac = S.macTabs || [], macCtx = t => (!t.ctx ? k : CTXS.includes(t.ctx) ? t.ctx : ctxBase(t.ctx)), mac = allMac.filter(t => macCtx(t) === k), other = allMac.length - mac.length, list = spaceTabs();
     const macBy = {}; mac.forEach(t => { (macBy[t.space || ''] = macBy[t.space || ''] || []).push(t); });
     return `<div class="scr">
       ${ctxSeg()}
@@ -600,9 +603,9 @@ const SCREENS = {
       <div class="sp-chips">${ctxSpaces().map(x => `<button class="chip ${x.id === S.space ? 'on' : ''}" data-act="space" data-s="${esc(x.id)}">${esc(x.name)} · ${S.tabs.filter(t => t.space === x.id).length}</button>`).join('')}<button class="chip add" data-act="spaceAdd">+ Espaço</button><button class="chip add" data-act="spaceEdit">Mudar o nome…</button></div>
       ${list.length ? `<div class="tgrid" id="tgrid">${list.map(t => `<div class="tcard ${t.id === S.current ? 'cur' : ''}" data-tab="${t.id}">
         <button class="th" data-act="openTab" data-id="${t.id}" style="${t.thumb ? `background-image:url('${t.thumb}')` : ''}">${t.thumb ? '' : esc((hostOf(t.url)[0] || '·').toUpperCase())}</button>
-        <div class="cap"><span>${esc(t.title || hostOf(t.url) || 'Página nova')}</span><button data-act="closeTab" data-id="${t.id}" aria-label="Fechar">${I.x}</button></div></div>`).join('')}</div>
+        <div class="cap"><span>${esc(t.label || t.title || hostOf(t.url) || 'Página nova')}</span><button data-act="closeTab" data-id="${t.id}" aria-label="Fechar">${I.x}</button></div></div>`).join('')}</div>
         <p class="hint">Desliza um cartão para o lado para o fechar · toca sem largar para o mudar de espaço.</p>` : `<p class="empty">Não há separadores em ${esc(spaceName(S.space))}.</p>`}
-      <div class="mac"><div class="lbl" style="margin-bottom:4px">Do Mac · ${esc(CTX[k].name)}${other ? `<button data-act="ctx" data-k="${k === 'obs' ? 'pes' : 'obs'}">+ ${other} em ${esc(CTX[k === 'obs' ? 'pes' : 'obs'].name)}</button>` : ''}</div>
+      <div class="mac"><div class="lbl" style="margin-bottom:4px">Do Mac · ${esc(ctxName(k))}${other ? `<button data-act="ctxmenu">+ ${other} noutros contextos</button>` : ''}</div>
         ${mac.length ? Object.keys(macBy).map(sp => `${sp ? `<div class="mac-sp">${esc(sp)}</div>` : ''}${macBy[sp].map(t => `<button data-act="openUrl" data-url="${esc(t.url)}"><span>${esc(t.title || hostOf(t.url))}</span><small>${esc(hostOf(t.url))}</small></button>`).join('')}`).join('') : `<p class="empty">${Sync.st.connected ? 'Ainda não chegaram os separadores do Mac (precisa do Zeus 0.24 ou mais recente no Mac).' : 'Liga a Drive nas Definições para ver aqui os separadores abertos no Mac.'}</p>`}</div>
     </div>`;
   },
@@ -654,6 +657,7 @@ function renderHlPanel() {
 }
 function renderOverlay(force) {
   const ov = $('#overlay');
+  if (S.overlay === 'ctx') { ov.innerHTML = ctxSheet(); ov.dataset.k = 'ctx'; ov.classList.add('on'); return; }
   if (S.overlay === 'task' || S.overlay === 'area') {
     const key = S.overlay + ':' + (S.overlay === 'task' ? S.taskOpen : S.areaOpen);
     // não apagar o que se está a escrever (a sincronização pode chegar a meio)
@@ -684,9 +688,9 @@ function renderOverlay(force) {
   if (S.overlay === 'move') {
     const t = S.tabs.find(x => x.id === S.moveTab);
     if (!t) { S.overlay = null; ov.classList.remove('on'); return; }
-    ov.innerHTML = `<div class="sheet" role="dialog" aria-label="Mudar de espaço"><h2>Mover para…</h2><p class="hint">${esc(t.title || hostOf(t.url))}</p>
-      <div class="list">${CTXS.map(k => `<div class="mv-ctx"><i class="cdot" style="background:${ctxColor(k)}"></i>${CTX[k].name}</div>` + ctxSpaces(k).map(x => `<button class="${t.space === x.id ? 'on' : ''}" data-act="moveTo" data-s="${esc(x.id)}">${esc(x.name)}${t.space === x.id ? '<span>✓</span>' : ''}</button>`).join('')).join('')}<button data-act="moveNew">+ Espaço novo em ${esc(CTX[ctxK()].name)}…</button></div>
-      <div class="row-btns"><button class="btn ghost" data-act="sclose">Cancelar</button></div></div>`;
+    ov.innerHTML = `<div class="sheet" role="dialog" aria-label="Mudar de espaço"><h2>Mover para…</h2><p class="hint">${esc(t.label || t.title || hostOf(t.url))}</p>
+      <div class="list">${CTXS.map(k => `<div class="mv-ctx"><i class="cdot" style="background:${ctxColor(k)}"></i>${esc(ctxName(k))}</div>` + ctxSpaces(k).map(x => `<button class="${t.space === x.id ? 'on' : ''}" data-act="moveTo" data-s="${esc(x.id)}">${esc(x.name)}${t.space === x.id ? '<span>✓</span>' : ''}</button>`).join('')).join('')}<button data-act="moveNew">+ Espaço novo em ${esc(ctxName(ctxK()))}…</button></div>
+      <div class="row-btns"><button class="btn ghost" data-act="tabRename">Mudar o nome…</button><button class="btn ghost" data-act="sclose">Cancelar</button></div></div>`;
     ov.classList.add('on'); return;
   }
   if (S.overlay !== 'save') { ov.classList.remove('on'); ov.innerHTML = ''; return; }
@@ -768,7 +772,7 @@ document.addEventListener('click', async e => {
       editedSoon(); break;
     }
     case 'space': S.space = b.dataset.s; render(); break;
-    case 'spaceAdd': { const n = prompt('Nome do espaço novo em ' + CTX[ctxK()].name); if (n && n.trim()) { const x = { id: uid(), name: n.trim().slice(0, 40), kind: ctxK() }; S.spaces.push(x); S.space = x.id; S.ctxSpace = Object.assign({}, S.ctxSpace, { [ctxK()]: x.id }); saveTabs(); savePrefs(); render(); } break; }
+    case 'spaceAdd': { const n = prompt('Nome do espaço novo em ' + ctxName(ctxK())); if (n && n.trim()) { const x = { id: uid(), name: n.trim().slice(0, 40), kind: ctxK() }; S.spaces.push(x); S.space = x.id; S.ctxSpace = Object.assign({}, S.ctxSpace, { [ctxK()]: x.id }); saveTabs(); savePrefs(); render(); } break; }
     case 'spaceEdit': {
       const x = S.spaces.find(y => y.id === S.space); if (!x) break;
       const other = ctxSpaces(spKind(x)).find(y => y.id !== x.id);
@@ -779,6 +783,13 @@ document.addEventListener('click', async e => {
       saveTabs(); render(); break;
     }
     case 'moveTo': { const t = S.tabs.find(x => x.id === S.moveTab); if (t) { t.space = b.dataset.s; toast('Movido para ' + spaceName(t.space)); } S.overlay = null; S.moveTab = null; saveTabs(); render(); break; }
+    case 'tabRename': {
+      const t = S.tabs.find(x => x.id === S.moveTab); if (!t) break;
+      const n = prompt('Nome para este separador (deixa vazio para voltar ao título da página)', t.label || t.title || '');
+      if (n === null) break;
+      t.label = n.trim().slice(0, 80); t.labelHost = t.label ? hostOf(t.url) : '';
+      S.overlay = null; saveTabs(); render(); break;
+    }
     case 'moveNew': { const n = prompt('Nome do espaço novo'); const t = S.tabs.find(x => x.id === S.moveTab); if (n && n.trim() && t) { const x = { id: uid(), name: n.trim().slice(0, 40), kind: ctxK() }; S.spaces.push(x); t.space = x.id; toast('Movido para ' + x.name); } S.overlay = null; S.moveTab = null; saveTabs(); render(); break; }
     case 'rsize': S.reader.size = Math.max(14, Math.min(30, S.reader.size + (+b.dataset.d) * 2)); readerStyle(); render(); break;
     case 'rtheme': S.reader.theme = b.dataset.t; readerStyle(); render(); break;
@@ -846,7 +857,7 @@ $('#bSave').addEventListener('click', async () => {
     if (Math.abs(dx) > 60 && list.length) {
       const i = Math.max(0, list.findIndex(t => t.id === S.current));
       const j = dx < 0 ? Math.min(list.length - 1, i + 1) : Math.max(0, i - 1);
-      if (S.view !== 'tab' || j !== i) { openTab(list[j].id); toast(list[j].title || hostOf(list[j].url)); }
+      if (S.view !== 'tab' || j !== i) { openTab(list[j].id); toast(list[j].label || list[j].title || hostOf(list[j].url)); }
     }
   });
 })();

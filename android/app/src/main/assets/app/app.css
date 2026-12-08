@@ -538,3 +538,22 @@ h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
 .fqtog.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .tpllist button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
 .tpllist small { color: var(--muted); font-size: 12px; }
+
+/* ================= 0.8.0: contextos do Mac (menu), separadores com moldura, repetição ================= */
+.ctxpick { align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px 0 16px; border-radius: 14px; border: 1px solid var(--line2); background: var(--surface); box-shadow: inset 0 -3px 0 var(--c); font-size: 15px; }
+.ctxpick i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); }
+.ctxpick b { font-weight: 650; }
+.ctxpick small { font: 600 11px var(--mono); color: var(--muted); padding: 2px 7px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 8%, transparent); }
+.ctxpick svg { color: var(--muted); }
+.ctxsheet .list button { display: flex; align-items: center; gap: 4px; }
+.ctxsheet .list .nm { font-weight: 600; }
+.ctxsheet .list small { color: var(--muted); font-size: 12.5px; margin-left: 8px; flex: 1; text-align: left; }
+.ctxsheet .list .ok { margin-left: auto; }
+.today-grid.one { grid-template-columns: minmax(0, 1fr); }
+.tcard { border: 2px solid color-mix(in srgb, var(--ctx) 45%, transparent); }
+.tcard.cur { border: 4px solid var(--ctx); }
+.rp { color: var(--muted); font-size: .9em; margin-left: 2px; }
+[data-skin="olimpo"] .ctxpick { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); }
+[data-skin="olimpo"] .tcard { border-color: color-mix(in srgb, var(--ctx) 45%, transparent); }
+[data-skin="olimpo"] .tcard.cur { border-color: var(--ctx); }
+.ctxsheet .list button { justify-content: flex-start; }

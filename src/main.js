@@ -1924,13 +1924,13 @@ function macConfig() {
     ctxs = {};
     for (const k of CTX_KEYS) {
       const c = S.ctxs[k] || {};
-      ctxs[k] = { name: CTX_NAME[k], color: CTX_COLOR[k], skin: c.skin || null, pages: (c.pages || []).filter(p => /^https?:/.test(p.url || '')).slice(0, 12).map(p => ({ title: String(p.title || '').slice(0, 60), url: p.url })), feed: feedOut(feedFor(k)) };
+      ctxs[k] = { name: CTX_NAME[k], color: CTX_COLOR[k], base: ctxBase(k), skin: c.skin || null, pages: (c.pages || []).filter(p => /^https?:/.test(p.url || '')).slice(0, 12).map(p => ({ title: String(p.title || '').slice(0, 60), url: p.url })), feed: feedOut(feedFor(k)) };
     }
   } catch (e) { ctxs = null; }
   return {
-    tabs: S.tabs.filter(t => /^https?:/.test(t.url || '')).slice(0, 80).map(t => ({ url: t.url, title: t.title || '', space: ((S.spaces || []).find(x => x.id === t.space) || {}).name || '', ctx: kindOfSpace(t.space) })),
+    tabs: S.tabs.filter(t => /^https?:/.test(t.url || '')).slice(0, 80).map(t => ({ url: t.url, title: t.label || t.title || '', space: ((S.spaces || []).find(x => x.id === t.space) || {}).name || '', ctx: kindOfSpace(t.space) })),
     city: S.settings.city || null, top: topSites(),
-    ctxs, ctxThemes: S.settings.ctxThemes || {},
+    ctxs, ctxOrder: CTX_KEYS.slice(), ctxThemes: S.settings.ctxThemes || {},
     notasTemplates: notasTemplatesForTablet(),
     skin: S.settings.skin === 'olimpo' ? 'olimpo' : 'classico', skinCor: S.settings.skinCor || 'olimpo', layout: S.settings.layout || ''
   };
