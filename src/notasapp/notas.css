@@ -284,3 +284,12 @@ body.lresizing, body.lresizing * { cursor: col-resize !important; user-select: n
 .sheet .tplprev ul { margin: 0; padding-left: 18px; }
 .sheet .okmsg { color: #2f9a5a; font-weight: 500; }
 .sheet .btn.danger { color: #d64545; }
+
+/* botão «Abrir» ao clicar num link */
+.linkchip { position: fixed; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 4px; border-radius: 10px; background: var(--surface, #1d1f24); border: 1px solid var(--line2, rgba(127,127,127,.3)); box-shadow: 0 10px 28px rgba(0,0,0,.28); font-size: 12px; }
+.linkchip[hidden] { display: none; }
+.linkchip button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 7px; background: var(--acc, #3b82f6); color: #fff; font-weight: 600; }
+.linkchip button b { font-weight: 500; opacity: .9; margin-left: 2px; }
+.linkchip button:hover { filter: brightness(1.1); }
+.linkchip span { color: var(--muted, #8a8f98); padding-right: 4px; }
+#doc a { cursor: pointer; }

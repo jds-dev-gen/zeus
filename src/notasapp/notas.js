@@ -771,11 +771,60 @@ function insertBlocks(html) {
 doc.addEventListener('paste', e => {
   const cd = e.clipboardData; if (!cd) return;
   e.preventDefault();
-  const html = cd.getData('text/html');
+  const html = cd.getData('text/html'), txt = cd.getData('text/plain');
   if (html) exec('insertHTML', sanitize(html));
-  else exec('insertText', cd.getData('text/plain'));
+  else if (URL_RX.test(txt)) { URL_RX.lastIndex = 0; exec('insertHTML', linkifyText(txt)); }   // endereços colados passam a link
+  else exec('insertText', txt);
   touch();
 });
+/* links: endereços passam a link; ao clicar num link aparece «Abrir» (⌘ + clique abre logo) */
+const URL_RX = /\b(?:https?:\/\/|www\.)[^\s<>"']+[^\s<>"'.,;:!?)\]]/gi;
+const fixUrl = u => /^https?:/i.test(u) ? u : 'https://' + u;
+function linkifyText(t) {
+  return String(t).split(/\r?\n/).map(line => {
+    let out = '', i = 0; URL_RX.lastIndex = 0; let m;
+    while ((m = URL_RX.exec(line))) { out += esc(line.slice(i, m.index)) + `<a href="${esc(fixUrl(m[0]))}">${esc(m[0])}</a>`; i = m.index + m[0].length; }
+    return out + esc(line.slice(i));
+  }).join('<br>');
+}
+// ao escrever um endereço seguido de espaço ou Enter, passa a link
+function autoLinkBeforeCaret() {
+  const s = getSelection(); if (!s.isCollapsed) return;
+  const n = s.anchorNode; if (!n || n.nodeType !== 3 || closestIn(n, 'a')) return;
+  const before = n.data.slice(0, s.anchorOffset), m = before.match(/(?:https?:\/\/|www\.)[^\s<>"']+$/i); if (!m) return;
+  let u = m[0].replace(/[.,;:!?)\]]+$/, ''); if (u.length < 8) return;
+  const start = s.anchorOffset - m[0].length, r = document.createRange();
+  r.setStart(n, start); r.setEnd(n, start + u.length);
+  const a = document.createElement('a'); a.href = fixUrl(u); r.surroundContents(a);
+  const after = document.createRange(); after.setStartAfter(a); after.collapse(true); s.removeAllRanges(); s.addRange(after);
+  touch();
+}
+doc.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.metaKey && !e.ctrlKey) autoLinkBeforeCaret(); }, true);
+// o link (ou endereço em texto) onde se clicou
+function linkAt(e) {
+  const a = e.target.closest && e.target.closest('a[href]'); if (a) return { url: a.getAttribute('href'), el: a };
+  const cp = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+  const n = cp && cp.startContainer; if (!n || n.nodeType !== 3) return null;
+  URL_RX.lastIndex = 0; let m;
+  while ((m = URL_RX.exec(n.data))) if (cp.startOffset >= m.index && cp.startOffset <= m.index + m[0].length) return { url: fixUrl(m[0]), el: null };
+  return null;
+}
+const linkChip = document.createElement('div');
+linkChip.className = 'linkchip'; linkChip.hidden = true; document.body.appendChild(linkChip);
+function hideLinkChip() { linkChip.hidden = true; }
+linkChip.addEventListener('mousedown', e => e.preventDefault());
+linkChip.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) { Z.openLink(b.dataset.go); hideLinkChip(); } });
+doc.addEventListener('click', e => {
+  if (e.metaKey || e.ctrlKey) return hideLinkChip();
+  const l = linkAt(e); if (!l || !/^https?:/i.test(l.url)) return hideLinkChip();
+  let host = l.url; try { host = new URL(l.url).hostname.replace(/^www\./, ''); } catch (er) { /* fica o endereço */ }
+  linkChip.innerHTML = `<button type="button" data-go="${esc(l.url)}">↗ Abrir <b>${esc(host)}</b></button><span>⌘ + clique abre logo</span>`;
+  linkChip.hidden = false;
+  const r = (l.el || e.target).getBoundingClientRect(), x = l.el ? r.left : e.clientX - 20, y = (l.el ? r.bottom : e.clientY + 10) + 6;
+  linkChip.style.left = Math.max(8, Math.min(x, innerWidth - linkChip.offsetWidth - 8)) + 'px'; linkChip.style.top = Math.min(y, innerHeight - 40) + 'px';
+});
+doc.addEventListener('keydown', hideLinkChip);
+window.addEventListener('scroll', hideLinkChip, true);
 doc.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
 
 /* atalhos ao escrever: "# ", "## ", "### ", "- ", "1. ", "[] ", "> " no início de uma linha */
@@ -810,10 +859,9 @@ doc.addEventListener('mousedown', e => {
   }
   const ts = e.target.closest('.ts');
   if (ts) { e.preventDefault(); const a = $('#audio'); if (a.src) { a.currentTime = +ts.dataset.t || 0; a.play().catch(() => {}); } return; }
-  const a = e.target.closest('a');
-  if (a && (e.metaKey || e.ctrlKey)) { e.preventDefault(); Z.openLink(a.getAttribute('href')); }
+  if (e.metaKey || e.ctrlKey) { const l = linkAt(e); if (l && /^https?:/i.test(l.url)) { e.preventDefault(); Z.openLink(l.url); } }
 });
-doc.addEventListener('mouseover', e => { const a = e.target.closest('a'); if (a && !a.title) a.title = a.getAttribute('href') + '\n⌘ + clique para abrir'; });
+doc.addEventListener('mouseover', e => { const a = e.target.closest('a'); if (a && !a.title) a.title = a.getAttribute('href') + '\nClique para ver «Abrir» · ⌘ + clique abre logo'; });
 
 function setFocusMode(on) {
   document.body.classList.toggle('focus', on);
