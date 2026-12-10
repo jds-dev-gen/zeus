@@ -132,11 +132,15 @@ jobs:
         run: |
           if [ -z "$P12" ]; then echo "Sem certificado: assinatura ad-hoc."; exit 0; fi
           KC="$RUNNER_TEMP/zeus.keychain-db"; KCP=$(openssl rand -hex 12)
-          echo "$P12" | base64 --decode > "$RUNNER_TEMP/zeus.p12"
+          # só os caracteres do base64 (ao colar no GitHub podem entrar espaços ou quebras de linha)
+          printf '%s\n' "$P12" | grep -v '=====' | tr -cd 'A-Za-z0-9+/=' | base64 --decode > "$RUNNER_TEMP/zeus.p12" || true
+          PASS=$(printf '%s' "$PASS" | tr -d ' \r\n\t')
+          echo "Certificado: $(wc -c < "$RUNNER_TEMP/zeus.p12") bytes (devia ter cerca de 2600)"
+          openssl pkcs12 -in "$RUNNER_TEMP/zeus.p12" -passin pass:"$PASS" -noout -legacy 2>/dev/null || openssl pkcs12 -in "$RUNNER_TEMP/zeus.p12" -passin pass:"$PASS" -noout || { echo "::warning::O certificado ou a palavra-passe não estão certos: esta versão fica com a assinatura ad-hoc."; exit 0; }
           security create-keychain -p "$KCP" "$KC"
           security set-keychain-settings -lut 21600 "$KC"
           security unlock-keychain -p "$KCP" "$KC"
-          security import "$RUNNER_TEMP/zeus.p12" -k "$KC" -P "$PASS" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/zeus.p12" -k "$KC" -f pkcs12 -P "$PASS" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCP" "$KC" >/dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           # o certificado é próprio (não vem da Apple): marca-se como de confiança nesta máquina, só para assinar
