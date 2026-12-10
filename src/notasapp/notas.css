@@ -293,3 +293,15 @@ body.lresizing, body.lresizing * { cursor: col-resize !important; user-select: n
 .linkchip button:hover { filter: brightness(1.1); }
 .linkchip span { color: var(--muted, #8a8f98); padding-right: 4px; }
 #doc a { cursor: pointer; }
+
+/* subpastas e meses */
+#side .f .tw { all: unset; cursor: pointer; width: 14px; margin: 0 -2px 0 -6px; text-align: center; font-size: 10px; color: var(--muted); flex-shrink: 0; }
+#side .f .tw.none { visibility: hidden; }
+#side .f.sub { padding-left: 30px; }
+#side .f.sub svg { width: 13px; height: 13px; opacity: .8; }
+#side .newf.sub { padding-left: 26px; }
+#list .mh { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 6px; width: 100%; padding: 12px 6px 6px; font: 600 10.5px var(--mono, monospace); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); position: sticky; top: 0; z-index: 2; background: var(--bg); }
+#list .mh:first-child { padding-top: 4px; }
+#list .mh i { font-style: normal; width: 10px; }
+#list .mh span { margin-left: auto; font-weight: 500; letter-spacing: 0; }
+#list .mh:hover { color: var(--fg); }

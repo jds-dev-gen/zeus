@@ -102,7 +102,12 @@ class Notas {
     let entries = [];
     try { entries = await fsp.readdir(root, { withFileTypes: true }); } catch (e) { entries = []; }
     const dirs = [{ rel: '', abs: root }];
-    for (const d of entries) if (d.isDirectory() && !d.name.startsWith('.')) { dirs.push({ rel: d.name, abs: path.join(root, d.name) }); folders.push(d.name); }
+    for (const d of entries) if (d.isDirectory() && !d.name.startsWith('.')) {
+      dirs.push({ rel: d.name, abs: path.join(root, d.name) }); folders.push(d.name);
+      // subpastas (um nível): «Pasta/Subpasta»
+      let sub = []; try { sub = await fsp.readdir(path.join(root, d.name), { withFileTypes: true }); } catch (e) { sub = []; }
+      for (const x of sub) if (x.isDirectory() && !x.name.startsWith('.')) { const rel = d.name + '/' + x.name; dirs.push({ rel, abs: path.join(root, d.name, x.name) }); folders.push(rel); }
+    }
     for (const d of dirs) {
       let files = [];
       try { files = (await fsp.readdir(d.abs)).filter(f => /\.html?$/i.test(f) && !f.startsWith('.')); } catch (e) { continue; }
@@ -131,7 +136,7 @@ class Notas {
     for (const k of Object.keys(this.cache)) if (!live.has(k)) delete this.cache[k];
     for (const k of this.htmlCache.keys()) if (!live.has(k)) this.htmlCache.delete(k);
     this.saveCache();
-    this.index = seen; this.folderList = folders.sort((a, b) => a.localeCompare(b, 'pt'));
+    this.index = seen; this.folderList = folders.sort((a, b) => a.split('/')[0].localeCompare(b.split('/')[0], 'pt') || (a.includes('/') - b.includes('/')) || a.localeCompare(b, 'pt'));
     this.scanned = true;
     return this.list();
   }
@@ -356,29 +361,35 @@ ${END}
     await this.trashSave(list.filter(t => !keys.includes(t.key)));
     this.onChange(); return true;
   }
-  async addFolder(name) {
+  // nova pasta; com parent, é uma subpasta dessa pasta (só há um nível de subpastas)
+  async addFolder(name, parent) {
     const n = okFolder(name); if (!n) return null;
     this.ensureRoot();
-    const p = path.join(this.root(), n);
-    if (fs.existsSync(p)) return n;
-    await fsp.mkdir(p); await this.scan(); this.onChange(); return n;
+    const par = parent && !parent.includes('/') && (this.folderList || []).includes(parent) ? parent : '';
+    const rel = par ? par + '/' + n : n;
+    const p = path.join(this.root(), rel);
+    if (fs.existsSync(p)) return rel;
+    await fsp.mkdir(p); await this.scan(); this.onChange(); return rel;
   }
   async renameFolder(from, to) {
     const n = okFolder(to); if (!n || !(this.folderList || []).includes(from)) return null;
-    if (n === from) return n;
-    const dst = path.join(this.root(), n);
+    const i = from.lastIndexOf('/'), rel = i > 0 ? from.slice(0, i) + '/' + n : n;
+    if (rel === from) return rel;
+    const dst = path.join(this.root(), rel);
     if (fs.existsSync(dst)) return null;
     await fsp.rename(path.join(this.root(), from), dst);
-    await this.scan(); this.onChange(); return n;
+    await this.scan(); this.onChange(); return rel;
   }
   // apagar uma pasta: as notas (e as cópias e gravações) passam para a raiz; a pasta vai para o Lixo
   async removeFolder(name, trash) {
     if (!(this.folderList || []).includes(name)) return false;
     const dir = path.join(this.root(), name);
+    // as notas (e as subpastas) passam para a pasta de cima: a pasta-mãe, ou a raiz
+    const up = name.includes('/') ? path.join(this.root(), name.slice(0, name.lastIndexOf('/'))) : this.root();
     let files = []; try { files = await fsp.readdir(dir); } catch (e) { /* ok */ }
     for (const f of files) {
       if (f.startsWith('.')) continue;
-      const dst = this.freeName(this.root(), f.replace(/\.[^.]+$/, ''), (/\.[^.]+$/.exec(f) || [''])[0]);
+      const dst = this.freeName(up, f.replace(/\.[^.]+$/, ''), (/\.[^.]+$/.exec(f) || [''])[0]);
       try { await fsp.rename(path.join(dir, f), dst); } catch (e) { /* ok */ }
     }
     try { await trash(dir); } catch (e) { try { await fsp.rmdir(dir); } catch (e2) { /* ok */ } }

@@ -21,6 +21,15 @@ let q = '', qIds = null;
 let jobs = [];
 let dirty = false, saveT = null, savedAt = 0, saving = false;
 let addingFolder = false, editingFolder = null, confirmDel = null;
+/* subpastas e meses: o que está fechado fica lembrado */
+let addingSub = null;
+const fName = f => f.includes('/') ? f.slice(f.indexOf('/') + 1) : f;      // nome que se vê
+const fNice = f => String(f || '').replace('/', ' › ');                   // «Pasta › Subpasta»
+const inFolder = (nf, f) => nf === f || (!f.includes('/') && String(nf || '').startsWith(f + '/'));
+const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ok */ } };
+let fClosed = new Set(lsGet('notas.fclosed', []));      // pastas com as subpastas fechadas
+let mOpen = lsGet('notas.mopen', {});                     // meses abertos/fechados à mão: { 'pasta|2026-11': true/false }
 let lastColor = '#c62828', lastHl = 'yellow';
 
 function when(ms) {
@@ -200,7 +209,7 @@ function filtered() {
   if (view === 'fav') ns = ns.filter(n => n.fav);
   else if (view === 'recent') ns = ns.filter(n => Date.now() - n.updated < 7 * 864e5);
   else if (view === 'root') ns = ns.filter(n => !n.folder);
-  else if (view.startsWith('f:')) ns = ns.filter(n => n.folder === view.slice(2));
+  else if (view.startsWith('f:')) ns = ns.filter(n => inFolder(n.folder, view.slice(2)));
   if (q) {
     const words = fold(q).split(/\s+/).filter(Boolean);
     ns = ns.filter(n => (qIds && qIds.has(n.id)) || words.every(w => fold(n.title + ' ' + n.excerpt).includes(w)));
@@ -210,30 +219,43 @@ function filtered() {
 const FOLDER_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 function renderSide() {
   const n = L.notes, recent = n.filter(x => Date.now() - x.updated < 7 * 864e5).length, rootN = n.filter(x => !x.folder).length;
-  const item = (id, icon, name, count, own) => {
-    if (own && editingFolder === name) return `<div class="newf"><input id="renF" value="${esc(name)}" maxlength="80" data-old="${esc(name)}"></div>`;
-    const del = confirmDel === 'folder:' + name;
-    return `<div class="f ${view === id ? 'on' : ''}" role="button" tabindex="0" data-view="${esc(id)}" ${own ? `data-drop="${esc(name)}"` : id === 'root' ? 'data-drop=""' : ''}>${icon}<span class="n">${esc(name)}</span>
-      ${own ? `<span class="ops"><button class="ico" type="button" data-ren="${esc(name)}" title="Mudar o nome">✎</button><button class="ico ${del ? 'warn' : ''}" type="button" data-delf="${esc(name)}" title="${del ? 'Carrega outra vez para apagar a pasta (as notas passam para Sem pasta)' : 'Apagar a pasta'}">✕</button></span>` : ''}
+  const item = (id, icon, name, count, own, extra) => {
+    if (own && editingFolder === name) return `<div class="newf ${name.includes('/') ? 'sub' : ''}"><input id="renF" value="${esc(fName(name))}" maxlength="80" data-old="${esc(name)}"></div>`;
+    const del = confirmDel === 'folder:' + name, isSub = own && name.includes('/');
+    const subs = own && !isSub ? L.folders.filter(f => f.name.startsWith(name + '/')) : [];
+    const tw = own && !isSub ? `<button class="tw ${subs.length ? '' : 'none'}" type="button" data-tw="${esc(name)}" aria-label="Abrir ou fechar as subpastas">${fClosed.has(name) ? '▸' : '▾'}</button>` : '';
+    return `<div class="f ${view === id ? 'on' : ''} ${isSub ? 'sub' : ''}" role="button" tabindex="0" title="${esc(own ? fNice(name) : name)}" data-view="${esc(id)}" ${own ? `data-drop="${esc(name)}"` : id === 'root' ? 'data-drop=""' : ''}>${tw}${icon}<span class="n">${esc(own ? fName(name) : name)}</span>
+      ${own ? `<span class="ops">${!isSub ? `<button class="ico" type="button" data-addsub="${esc(name)}" title="Nova subpasta">+</button>` : ''}<button class="ico" type="button" data-ren="${esc(name)}" title="Mudar o nome">✎</button><button class="ico ${del ? 'warn' : ''}" type="button" data-delf="${esc(name)}" title="${del ? `Carrega outra vez para apagar (as notas passam para ${isSub ? esc(name.split('/')[0]) : 'Sem pasta'})` : isSub ? 'Apagar a subpasta' : 'Apagar a pasta'}">✕</button></span>` : ''}
       <span class="c">${count || ''}</span></div>`;
   };
+  const tops = L.folders.filter(f => !f.name.includes('/'));
+  const tree = tops.map(f => {
+    const subs = L.folders.filter(x => x.name.startsWith(f.name + '/'));
+    const total = f.count + subs.reduce((a, x) => a + x.count, 0);
+    const open = !fClosed.has(f.name) || (view.startsWith('f:' + f.name + '/'));
+    return item('f:' + f.name, FOLDER_SVG, f.name, total, true)
+      + (open ? subs.map(x => item('f:' + x.name, FOLDER_SVG, x.name, x.count, true)).join('') : '')
+      + (addingSub === f.name ? `<div class="newf sub"><input id="newSub" data-parent="${esc(f.name)}" placeholder="Nome da subpasta" maxlength="80"></div>` : '');
+  }).join('');
   $('#side').innerHTML =
     item('all', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>', 'Todas', n.length) +
     item('fav', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.2-5.4 3.2 1.3-6-4.5-4 6-.6z"/></svg>', 'Favoritas', n.filter(x => x.fav).length) +
     item('recent', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', 'Recentes', recent) +
     `<div class="lbl">Pastas</div>` +
-    L.folders.map(f => item('f:' + f.name, FOLDER_SVG, f.name, f.count, true)).join('') +
+    tree +
     (rootN && L.folders.length ? item('root', FOLDER_SVG.replace('stroke-linejoin', 'stroke-dasharray="2 2" stroke-linejoin'), 'Sem pasta', rootN) : '') +
     `<div class="f trash ${view === 'trash' ? 'on' : ''}" role="button" tabindex="0" data-view="trash"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span class="n">Lixo</span><span class="c">${TR.length || ''}</span></div>` +
         (addingFolder ? `<div class="newf"><input id="newF" placeholder="Nome da pasta" maxlength="80"></div>` : `<button class="addf" type="button" id="addF">+ Nova pasta</button>`) +
     `<div class="foot"><div><b>Pasta das notas</b>${esc(L.where.nice || '')}${L.where.wordCopy ? '<br>Com cópia em Word de cada nota' : ''}</div><button class="ico" type="button" id="settings" title="Definições das Notas">⚙</button></div>`;
-  const nf = $('#newF'); if (nf) nf.focus();
+  const nf = $('#newF') || $('#newSub'); if (nf) nf.focus();
   const rf = $('#renF'); if (rf) { rf.focus(); rf.select(); }
 }
 $('#side').addEventListener('click', async e => {
   const t = e.target;
   if (t.closest('#settings')) return openSettings();
   if (t.closest('#addF')) { addingFolder = true; return renderSide(); }
+  const tw = t.closest('[data-tw]'); if (tw) { e.stopPropagation(); const k = tw.dataset.tw; fClosed.has(k) ? fClosed.delete(k) : fClosed.add(k); lsSet('notas.fclosed', [...fClosed]); return renderSide(); }
+  const as = t.closest('[data-addsub]'); if (as) { e.stopPropagation(); addingSub = as.dataset.addsub; fClosed.delete(addingSub); return renderSide(); }
   const ren = t.closest('[data-ren]'); if (ren) { e.stopPropagation(); editingFolder = ren.dataset.ren; return renderSide(); }
   const del = t.closest('[data-delf]');
   if (del) {
@@ -252,6 +274,10 @@ $('#side').addEventListener('keydown', async e => {
     if (e.key === 'Enter') { const name = e.target.value.trim(); addingFolder = false; if (name) { const f = await Z.addFolder(name); if (f) view = 'f:' + f; } load(); }
     if (e.key === 'Escape') { addingFolder = false; renderSide(); }
   }
+  if (e.target.id === 'newSub') {
+    if (e.key === 'Enter') { const name = e.target.value.trim(), par = e.target.dataset.parent; addingSub = null; if (name) { const f = await Z.addFolder(name, par); if (f) view = 'f:' + f; } load(); }
+    if (e.key === 'Escape') { addingSub = null; renderSide(); }
+  }
   if (e.target.id === 'renF') {
     if (e.key === 'Enter') { const old = e.target.dataset.old, name = e.target.value.trim(); editingFolder = null; await flush(); const f = name && name !== old ? await Z.renameFolder(old, name) : null; if (f && view === 'f:' + old) view = 'f:' + f; load(); }
     if (e.key === 'Escape') { editingFolder = null; renderSide(); }
@@ -259,6 +285,7 @@ $('#side').addEventListener('keydown', async e => {
 });
 $('#side').addEventListener('focusout', e => {
   if (e.target.id === 'newF' && addingFolder) { setTimeout(() => { if (addingFolder && document.activeElement && document.activeElement.id !== 'newF') { addingFolder = false; renderSide(); } }, 150); }
+  if (e.target.id === 'newSub' && addingSub) { setTimeout(() => { if (addingSub && (!document.activeElement || document.activeElement.id !== 'newSub')) { addingSub = null; renderSide(); } }, 150); }
   if (e.target.id === 'renF' && editingFolder) { setTimeout(() => { if (editingFolder && (!document.activeElement || document.activeElement.id !== 'renF')) { editingFolder = null; renderSide(); } }, 150); }
 });
 // arrastar uma nota para uma pasta
@@ -279,16 +306,29 @@ function renderList() {
     $('#list').innerHTML = `<div class="none">${q ? `Nada encontrado para “${esc(q)}”.` : L.notes.length ? 'Não há notas aqui.' : 'Ainda não há notas.<br>Carrega em <b>+ Nova nota</b> ou em <b>Gravar reunião</b>.'}</div>`;
     return;
   }
-  $('#list').innerHTML = ns.map(n => {
+  // arrumadas por mês (a data de criação); os meses antigos começam fechados
+  const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const now = new Date(), curM = now.getFullYear() * 12 + now.getMonth();
+  const mk = n => { const d = new Date(Date.parse(n.created) || n.updated); return d.getFullYear() * 12 + d.getMonth(); };
+  const groups = []; for (const n of ns) { const k = mk(n); let g = groups[groups.length - 1]; if (!g || g.k !== k) groups.push(g = { k, ns: [] }); g.ns.push(n); }
+  const grouped = !q && groups.length > 1;
+  const isOpen = g => { const key = view + '|' + g.k; if (key in mOpen) return mOpen[key]; return curM - g.k <= 1 || (cur && g.ns.some(n => n.id === cur.id)); };
+  const card = n => {
     const j = busy.get(n.id);
     const jb = j ? `<span class="busy">${j.stage === 'erro' ? 'erro na transcrição' : j.stage === 'resumir' ? 'a resumir' : j.stage === 'espera-modelo' ? 'à espera do modelo' : j.stage === 'pronto' ? 'transcrição pronta' : 'a transcrever'}</span>` : '';
     const made = Date.parse(n.created) || n.updated;
-    const meta = [dateTile ? '' : when(made), n.folder && !view.startsWith('f:') ? `<span class="tag">${esc(n.folder)}</span>` : '', n.audio ? '🎙' : ''].filter(Boolean).join(' · ') + jb;
+    const tagF = !n.folder ? '' : !view.startsWith('f:') ? fNice(n.folder) : n.folder !== view.slice(2) ? fName(n.folder) : '';
+    const meta = [dateTile ? '' : when(made), tagF ? `<span class="tag">${esc(tagF)}</span>` : '', n.audio ? '🎙' : ''].filter(Boolean).join(' · ') + jb;
     const body = `<h3>${n.fav ? '★ ' : ''}${esc(n.title)}</h3>
       ${n.excerpt ? `<p>${esc(n.excerpt)}</p>` : ''}
       ${meta ? `<small>${meta}</small>` : ''}`;
     return `<button class="n ${cur && cur.id === n.id ? 'on' : ''}${dateTile ? ' dt' : ''}" type="button" data-id="${esc(n.id)}" draggable="true">
       ${dateTile ? `${tileHTML(made)}<span class="nb">${body}</span>` : body}</button>`;
+  };
+  if (!grouped) { $('#list').innerHTML = ns.map(card).join(''); return; }
+  $('#list').innerHTML = groups.map(g => {
+    const o = isOpen(g), y = Math.floor(g.k / 12), m = g.k % 12;
+    return `<button class="mh ${o ? 'open' : ''}" type="button" data-mk="${g.k}"><i>${o ? '▾' : '▸'}</i>${MES[m]} ${y}<span>${g.ns.length}</span></button>` + (o ? g.ns.map(card).join('') : '');
   }).join('');
 }
 $('#list').addEventListener('click', e => {
@@ -296,7 +336,7 @@ $('#list').addEventListener('click', e => {
   if (e.target.closest('[data-empty-trash]')) { emptyTrash(e.target.closest('[data-empty-trash]')); return; }
   const k = e.target.closest('[data-tkey]'); if (k) showTrashed(k.dataset.tkey);
 });
-$('#list').addEventListener('click', e => { if (view === 'trash') return; const c = e.target.closest('[data-id]'); if (c && (!cur || c.dataset.id !== cur.id)) openNote(c.dataset.id); });
+$('#list').addEventListener('click', e => { if (view === 'trash') return; const mh = e.target.closest('[data-mk]'); if (mh) { const key = view + '|' + mh.dataset.mk; mOpen[key] = !mh.classList.contains('open'); lsSet('notas.mopen', mOpen); renderList(); return; } const c = e.target.closest('[data-id]'); if (c && (!cur || c.dataset.id !== cur.id)) openNote(c.dataset.id); });
 $('#list').addEventListener('dragstart', e => { const c = e.target.closest('[data-id]'); if (c) { e.dataTransfer.setData('text/zeus-nota', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; } });
 $('#list').addEventListener('contextmenu', e => { const c = e.target.closest('[data-id]'); if (c) { e.preventDefault(); Z.noteMenu(c.dataset.id, { x: e.clientX, y: e.clientY }); } });
 
@@ -325,7 +365,7 @@ function renderTrashList() {
   if (!TR.length) { $('#list').innerHTML = '<div class="none">O Lixo está vazio.<br>As notas apagadas ficam aqui 30 dias, para as poderes recuperar.</div>'; return; }
   $('#list').innerHTML = `<div class="trhead"><span>Ficam aqui 30 dias</span><button class="btn small ${trSure === '*' ? 'danger' : ''}" type="button" data-empty-trash>${trSure === '*' ? 'Apagar todas?' : 'Esvaziar o Lixo'}</button></div>` + TR.map(t => `<button class="n tr ${trKey === t.key ? 'on' : ''}" type="button" data-tkey="${esc(t.key)}">
       <h3>${esc(t.title)}</h3>${t.excerpt ? `<p>${esc(t.excerpt)}</p>` : ''}
-      <small>apagada ${when(t.deletedAt)} · ${esc(t.folder || 'Sem pasta')}${t.audio ? ' · 🎙' : ''}</small></button>`).join('');
+      <small>apagada ${when(t.deletedAt)} · ${esc(fNice(t.folder) || 'Sem pasta')}${t.audio ? ' · 🎙' : ''}</small></button>`).join('');
 }
 function showTrashEmpty() {
   trKey = null; showNote(null);
@@ -416,7 +456,7 @@ function showNote(n) {
 function renderMeta() {
   if (!cur) return;
   const parts = [`<button class="star ${cur.fav ? 'on' : ''}" type="button" id="star" title="${cur.fav ? 'Tirar das favoritas' : 'Marcar como favorita'}">${cur.fav ? '★' : '☆'}</button>`];
-  parts.push(esc(cur.folder || 'Sem pasta'));
+  parts.push(esc(fNice(cur.folder) || 'Sem pasta'));
   parts.push(`editada ${when(cur.updated || Date.now())}`);
   $('#meta').innerHTML = parts.join(' · ').replace(' · ', ' ') + (needsSummary(doc) ? `<button class="sumbtn" type="button" id="sumBtn" title="${failedSummary(doc) ? 'O resumo não foi feito quando a transcrição acabou' : 'Fazer o resumo da transcrição com o Claude'}">✦ Fazer o resumo</button>` : '');
 }
@@ -1267,7 +1307,7 @@ pop.addEventListener('click', e => {
   const b = e.target.closest('[data-tpl]'); if (!b) return; const k = b.dataset.tpl; closePop();
   if (k === 'blank') newNote(); else if (k === 'save') openTplSave(); else if (k === 'manage') openTplManage(); else newFromTpl(k);
 });
-function tplFolderSel(v, id) { return `<select id="${id}"><option value="">Sem pasta</option>${L.folders.map(f => `<option${f.name === v ? ' selected' : ''}>${esc(f.name)}</option>`).join('')}${v && !L.folders.some(f => f.name === v) ? `<option selected>${esc(v)}</option>` : ''}</select>`; }
+function tplFolderSel(v, id) { return `<select id="${id}"><option value="">Sem pasta</option>${L.folders.map(f => `<option value="${esc(f.name)}"${f.name === v ? ' selected' : ''}>${esc(fNice(f.name))}</option>`).join('')}${v && !L.folders.some(f => f.name === v) ? `<option selected>${esc(v)}</option>` : ''}</select>`; }
 async function openTplSave() {
   if (!cur) return; await flush(); await loadTpl();
   const base = (titleEl.value || '').replace(/^\d\d\/\d\d\/\d\d \d\d:\d\d\s*/, '').replace(/\s+—\s+\S+, \d+ \S+$/, '').trim() || 'Template novo';

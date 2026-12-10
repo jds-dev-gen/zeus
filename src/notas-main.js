@@ -79,9 +79,9 @@ function setupNotas(x) {
   h('trashRead', key => notas.trashRead(str(key, 80)));
   h('restore', key => serial(() => notas.restore(str(key, 80))));
   h('purge', key => serial(() => notas.purge(str(key, 80), trash)));
-  h('addFolder', name => serial(() => notas.addFolder(str(name, 100))));
-  h('renameFolder', (a, b) => serial(() => notas.renameFolder(str(a, 100), str(b, 100))));
-  h('removeFolder', async name => { const r = await serial(() => notas.removeFolder(str(name, 100), trash)); dropOrphans(); return r; });
+  h('addFolder', (name, parent) => serial(() => notas.addFolder(str(name, 100), parent ? str(parent, 200) : '')));
+  h('renameFolder', (a, b) => serial(() => notas.renameFolder(str(a, 200), str(b, 100))));
+  h('removeFolder', async name => { const r = await serial(() => notas.removeFolder(str(name, 200), trash)); dropOrphans(); return r; });
   h('where', () => notas.where());
   h('chooseRoot', async () => {
     const r = await dialog.showOpenDialog(x.getWin(), { title: 'Pasta das notas', buttonLabel: 'Usar esta pasta', defaultPath: notas.root(), properties: ['openDirectory', 'createDirectory'] });
@@ -123,7 +123,7 @@ function setupNotas(x) {
     const folders = notas.list().folders.map(f => f.name);
     const menu = Menu.buildFromTemplate([
       { label: 'Favorita', type: 'checkbox', checked: !!n.fav, click: cmd('fav', !n.fav) },
-      { label: 'Mover para', submenu: [{ label: 'Sem pasta', type: 'radio', checked: !n.folder, click: cmd('move', '') }, ...(folders.length ? [{ type: 'separator' }] : []), ...folders.map(f => ({ label: f, type: 'radio', checked: n.folder === f, click: cmd('move', f) }))] },
+      { label: 'Mover para', submenu: [{ label: 'Sem pasta', type: 'radio', checked: !n.folder, click: cmd('move', '') }, ...(folders.length ? [{ type: 'separator' }] : []), ...folders.map(f => ({ label: f.includes('/') ? '      ' + f.slice(f.indexOf('/') + 1) : f, type: 'radio', checked: n.folder === f, click: cmd('move', f) }))] },
       { type: 'separator' },
       { label: 'Exportar para Word…', click: cmd('exportWord') },
       { label: 'Exportar para PDF…', click: cmd('exportPdf') },
@@ -513,7 +513,9 @@ function setupNotas(x) {
     apply: d => serial(async () => {
       d = mergeNotas(d, {});
       const have = new Set(notas.folderList || []);
-      for (const f of d.folders) if (!have.has(f)) { try { await notas.addFolder(f); } catch (e) { /* ok */ } }
+      for (const f of [...d.folders].sort((a, b) => a.includes('/') - b.includes('/'))) if (!have.has(f)) {
+        try { const i = f.indexOf('/'); if (i > 0) { if (!(notas.folderList || []).includes(f.slice(0, i))) await notas.addFolder(f.slice(0, i)); await notas.addFolder(f.slice(i + 1), f.slice(0, i)); } else await notas.addFolder(f); } catch (e) { /* ok */ }
+      }
       for (const n of d.notes) {
         const cur = notas.info(n.id), m = mirror.notes[n.id];
         const localUpdated = m ? m.updated : (cur ? Math.round(cur.updated) : 0);
