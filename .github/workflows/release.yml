@@ -122,7 +122,32 @@ jobs:
           chmod +x vendor/yt-dlp/yt-dlp
           file vendor/yt-dlp/yt-dlp
           vendor/yt-dlp/yt-dlp --version
-      - name: Empacotar e assinar (ad-hoc)
+      # Certificado próprio do Zeus (segredos ZEUS_SIGN_P12 e ZEUS_SIGN_PASS): a mesma assinatura em todas as versões,
+      # para o Porta-chaves do Mac continuar a dar ao Zeus a chave das sessões (não é preciso voltar a entrar nas contas).
+      # Sem os segredos, a assinatura fica ad-hoc, como antes.
+      - name: Certificado do Zeus
+        env:
+          P12: ${{ secrets.ZEUS_SIGN_P12 }}
+          PASS: ${{ secrets.ZEUS_SIGN_PASS }}
+        run: |
+          if [ -z "$P12" ]; then echo "Sem certificado: assinatura ad-hoc."; exit 0; fi
+          KC="$RUNNER_TEMP/zeus.keychain-db"; KCP=$(openssl rand -hex 12)
+          echo "$P12" | base64 --decode > "$RUNNER_TEMP/zeus.p12"
+          security create-keychain -p "$KCP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCP" "$KC"
+          security import "$RUNNER_TEMP/zeus.p12" -k "$KC" -P "$PASS" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KCP" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          # o certificado é próprio (não vem da Apple): marca-se como de confiança nesta máquina, só para assinar
+          openssl pkcs12 -in "$RUNNER_TEMP/zeus.p12" -passin pass:"$PASS" -nokeys -legacy -out "$RUNNER_TEMP/zeus.pem" 2>/dev/null || openssl pkcs12 -in "$RUNNER_TEMP/zeus.p12" -passin pass:"$PASS" -nokeys -out "$RUNNER_TEMP/zeus.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/zeus.pem"
+          SHA=$(openssl x509 -in "$RUNNER_TEMP/zeus.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
+          security find-identity -p codesigning "$KC" || true
+          echo "Certificado do Zeus: $SHA"
+          echo "ZEUS_SIGN_ID=$SHA" >> "$GITHUB_ENV"
+          echo "ZEUS_SIGN_KEYCHAIN=$KC" >> "$GITHUB_ENV"
+      - name: Empacotar e assinar
         run: |
           node package-mac.js arm64
           node package-mac.js x64

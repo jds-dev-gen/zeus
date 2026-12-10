@@ -11,13 +11,18 @@ const fs = require('fs');
 const os = require('os');
 
 // assinatura ad-hoc (sem certificado da Apple): no Mac com o codesign, em Linux com o rcodesign
+// Com ZEUS_SIGN_ID (certificado próprio do Zeus, importado na compilação), todas as versões ficam com a mesma
+// assinatura: o Porta-chaves do Mac reconhece o Zeus de versão para versão e as sessões das contas mantêm-se.
 function adHocSign(appBundle) {
   if (process.platform === 'darwin') {
-    // o Whisper (programa à parte, dentro de Resources) assina-se primeiro
+    const id = process.env.ZEUS_SIGN_ID || '-';
+    const extra = id !== '-' && process.env.ZEUS_SIGN_KEYCHAIN ? ['--keychain', process.env.ZEUS_SIGN_KEYCHAIN] : [];
+    // o Whisper e o ffmpeg (programas à parte, dentro de Resources) assinam-se primeiro
     for (const w of [path.join(appBundle, 'Contents', 'Resources', 'whisper', 'whisper-cli'), path.join(appBundle, 'Contents', 'Resources', 'ffmpeg', 'ffmpeg')]) {
-      if (fs.existsSync(w)) execFileSync('codesign', ['--force', '--sign', '-', w], { stdio: 'inherit' });
+      if (fs.existsSync(w)) execFileSync('codesign', ['--force', '--sign', id, ...extra, w], { stdio: 'inherit' });
     }
-    execFileSync('codesign', ['--force', '--deep', '--sign', '-', appBundle], { stdio: 'inherit' });
+    execFileSync('codesign', ['--force', '--deep', '--sign', id, ...extra, appBundle], { stdio: 'inherit' });
+    if (id !== '-') { execFileSync('codesign', ['--verify', '--deep', '--verbose=2', appBundle], { stdio: 'inherit' }); execFileSync('codesign', ['-d', '-r-', appBundle], { stdio: 'inherit' }); }
     return;
   }
   const rc = [process.env.RCODESIGN, path.join(os.homedir(), '.cargo', 'bin', 'rcodesign')].find(p => p && fs.existsSync(p));
