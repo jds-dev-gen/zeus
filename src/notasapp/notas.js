@@ -458,6 +458,7 @@ function renderMeta() {
   const parts = [`<button class="star ${cur.fav ? 'on' : ''}" type="button" id="star" title="${cur.fav ? 'Tirar das favoritas' : 'Marcar como favorita'}">${cur.fav ? '★' : '☆'}</button>`];
   parts.push(esc(fNice(cur.folder) || 'Sem pasta'));
   parts.push(`editada ${when(cur.updated || Date.now())}`);
+  renderStamp();
   $('#meta').innerHTML = parts.join(' · ').replace(' · ', ' ') + (needsSummary(doc) ? `<button class="sumbtn" type="button" id="sumBtn" title="${failedSummary(doc) ? 'O resumo não foi feito quando a transcrição acabou' : 'Fazer o resumo da transcrição com o Claude'}">✦ Fazer o resumo</button>` : '');
 }
 // uma transcrição sem resumo (por exemplo, porque não havia internet): botão para o fazer
@@ -465,6 +466,14 @@ const h2s = box => [...box.querySelectorAll('h2')].map(h => h.textContent.trim()
 const needsSummary = box => h2s(box).includes('transcrição') && !h2s(box).includes('resumo');
 const failedSummary = box => [...box.querySelectorAll('p')].some(p => /^O resumo não foi feito/.test(p.textContent.trim()));
 $('#meta').addEventListener('click', e => { if (e.target.closest('#star') && cur) setFav(cur.id, !cur.fav); if (e.target.closest('#sumBtn') && cur) summarizeNote(cur.id); });
+// data e hora da nota, sempre por baixo do título (a data em que foi criada)
+function renderStamp() {
+  const el = $('#stamp'); if (!el) return;
+  if (!cur) { el.textContent = ''; return; }
+  const d = new Date(Date.parse(cur.created) || cur.updated || Date.now());
+  const dia = d.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  el.textContent = dia.charAt(0).toUpperCase() + dia.slice(1) + ' · ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+}
 function wordCount() { return (doc.innerText.match(/\S+/g) || []).length; }
 function renderStatus() {
   if (!cur) return;
@@ -499,12 +508,9 @@ function placeCaretStart() { doc.focus(); const r = document.createRange(); r.se
 window.addEventListener('beforeunload', () => { if (dirty) save(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else load(); });
 
-// título por defeito: "17/11/26 18:32 Nova nota" (pedido do João); fica selecionado "Nova nota" para escrever por cima
+// título por defeito: "Nova nota", selecionado para escrever por cima; a data e a hora ficam por baixo do título (pedido do João)
 const NEW_LABEL = 'Nova nota';
-function stampTitle(d = new Date()) {
-  const p = n => String(n).padStart(2, '0');
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${p(d.getFullYear() % 100)} ${p(d.getHours())}:${p(d.getMinutes())} ${NEW_LABEL}`;
-}
+function stampTitle() { return NEW_LABEL; }
 async function newNote(title, html) {
   await flush();
   const folder = view.startsWith('f:') ? view.slice(2) : '';
@@ -964,7 +970,7 @@ function flash(msg) { showJobBar({ txt: msg, close: true }); setTimeout(renderJo
 /* Gravar reuniões                                                      */
 /* ================================================================== */
 let rec = null;   // { id, stream, ctx, node, mr, started, pausedMs, pauseAt, timer }
-function meetingTitle() { const d = new Date(); return `Reunião — ${d.getDate()} de ${MONTHS[d.getMonth()]}, ${d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}`; }
+function meetingTitle() { return 'Reunião'; }   // a data e a hora ficam por baixo do título
 $('#recMeeting').addEventListener('click', async () => {
   if (rec) return;
   const id = await newNote(meetingTitle(), '');
@@ -1278,8 +1284,10 @@ const TPL_WD = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'], TPL_MO = ['ja
 function tplTitle(t, d = new Date()) {
   const p = n => String(n).padStart(2, '0');
   const data = `${TPL_WD[d.getDay()]}, ${d.getDate()} ${TPL_MO[d.getMonth()]}`;
-  const pat = (t.title || '').trim() || `${t.name} — {data}`;
-  return pat.replace(/\{data\}/g, data).replace(/\{hora\}/g, `${p(d.getHours())}:${p(d.getMinutes())}`).replace(/\{dd\/mm\/aa\}/g, `${p(d.getDate())}/${p(d.getMonth() + 1)}/${p(d.getFullYear() % 100)}`);
+  // a data e a hora já aparecem por baixo do título: os marcadores {data}, {hora} e {dd/mm/aa} dos modelos antigos saem do título
+  const pat = (t.title || '').trim() || t.name;
+  const out = pat.replace(/\{data\}|\{hora\}|\{dd\/mm\/aa\}/g, '').replace(/\s*[—–\-|·,]\s*([—–\-|·,]\s*)*$/, '').replace(/^\s*[—–\-|·,]\s*/, '').replace(/\s{2,}/g, ' ').trim();
+  return out || t.name || 'Nova nota';
 }
 async function newFromTpl(id) {
   const t = TPL.find(x => x.id === id); if (!t) return;
@@ -1313,7 +1321,7 @@ async function openTplSave() {
   const base = (titleEl.value || '').replace(/^\d\d\/\d\d\/\d\d \d\d:\d\d\s*/, '').replace(/\s+—\s+\S+, \d+ \S+$/, '').trim() || 'Template novo';
   $('#sheet').innerHTML = `<div class="hd"><h2>Guardar como template</h2><button class="icon" type="button" data-s="close">✕</button></div>
     <section class="tplf"><label><span class="lbl">Nome do template</span><input id="tpName" value="${esc(base)}" maxlength="80"></label>
-    <label><span class="lbl">Título das notas novas</span><input id="tpTitle" value="${esc(base)} — {data}" maxlength="160"><small>{data} fica com o dia, por exemplo “sex, 4 dez”; também há {hora}.</small></label>
+    <label><span class="lbl">Título das notas novas</span><input id="tpTitle" value="${esc(base)}" maxlength="160"><small>A data e a hora aparecem sempre por baixo do título.</small></label>
     <label><span class="lbl">Pasta</span>${tplFolderSel(cur.folder || '', 'tpFolder')}</label>
     <p>Fica com o conteúdo desta nota tal como está agora (secções, listas, tarefas). ${TPL.length ? 'Se já houver um template com o mesmo nome, é substituído.' : ''}</p>
     <div class="row"><button class="btn primary" type="button" data-tp="savego">Guardar template</button></div></section>`;
@@ -1326,7 +1334,7 @@ async function openTplManage(msg) {
     <p>Cada template cria uma nota nova já com as secções. Para mudar o conteúdo de um template: cria uma nota a partir dele, altera-a e usa “Substituir pelo conteúdo da nota aberta”.</p>
     ${TPL.length ? TPL.map(t => `<section class="tpli" data-tpid="${esc(t.id)}">
       <div class="tplrow"><label><span class="lbl">Nome</span><input data-tpk="name" value="${esc(t.name)}" maxlength="80"></label><label><span class="lbl">Pasta</span>${tplFolderSel(t.folder, 'tpf-' + esc(t.id)).replace('<select ', '<select data-tpk="folder" ')}</label></div>
-      <label><span class="lbl">Título das notas novas</span><input data-tpk="title" value="${esc(t.title || t.name + ' — {data}')}" maxlength="160"></label>
+      <label><span class="lbl">Título das notas novas</span><input data-tpk="title" value="${esc(tplTitle(t))}" maxlength="160"></label>
       <div class="tplprev">${t.html ? sanitize(t.html) : '<p><i>Template vazio</i></p>'}</div>
       <div class="row"><button class="btn small" type="button" data-tp="use">Criar nota</button>${cur ? '<button class="btn small" type="button" data-tp="replace">Substituir pelo conteúdo da nota aberta</button>' : ''}<span style="flex:1"></span><button class="btn small danger" type="button" data-tp="del">Apagar</button></div></section>`).join('') : '<p><b>Ainda não há templates.</b> Abre uma nota e, no menu de “+ Nova nota”, escolhe “Guardar esta nota como template”.</p>'}`;
   $('#modal').hidden = false;
