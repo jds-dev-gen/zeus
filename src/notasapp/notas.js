@@ -25,7 +25,7 @@ let addingFolder = false, editingFolder = null, confirmDel = null;
 let addingSub = null;
 const fName = f => f.includes('/') ? f.slice(f.indexOf('/') + 1) : f;      // nome que se vê
 const fNice = f => String(f || '').replace('/', ' › ');                   // «Pasta › Subpasta»
-const inFolder = (nf, f) => nf === f || (!f.includes('/') && String(nf || '').startsWith(f + '/'));
+const inFolder = (nf, f) => nf === f;   // cada nota aparece só na pasta (ou subpasta) onde está
 const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ok */ } };
 let fClosed = new Set(lsGet('notas.fclosed', []));      // pastas com as subpastas fechadas
@@ -237,9 +237,8 @@ function renderSide() {
   const tops = L.folders.filter(f => !f.name.includes('/'));
   const tree = tops.map(f => {
     const subs = L.folders.filter(x => x.name.startsWith(f.name + '/'));
-    const total = f.count + subs.reduce((a, x) => a + x.count, 0);
     const open = !fClosed.has(f.name) || (view.startsWith('f:' + f.name + '/'));
-    return item('f:' + f.name, FOLDER_SVG, f.name, total, true)
+    return item('f:' + f.name, FOLDER_SVG, f.name, f.count, true)
       + (open ? subs.map(x => item('f:' + x.name, FOLDER_SVG, x.name, x.count, true)).join('') : '')
       + (addingSub === f.name ? `<div class="newf sub"><input id="newSub" data-parent="${esc(f.name)}" placeholder="Nome da subpasta" maxlength="80"></div>` : '');
   }).join('');
