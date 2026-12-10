@@ -310,7 +310,18 @@ $('#side').addEventListener('focusout', e => {
   if (e.target.id === 'renF' && editingFolder) { setTimeout(() => { if (editingFolder && (!document.activeElement || document.activeElement.id !== 'renF')) { editingFolder = null; renderSide(); } }, 150); }
 });
 // arrastar uma nota para uma pasta
-$('#side').addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d && e.dataTransfer.types.includes('text/zeus-nota')) { e.preventDefault(); d.classList.add('drop'); } });
+$('#side').addEventListener('dragover', e => {
+  const d = e.target.closest('[data-drop]'); if (!d || !e.dataTransfer.types.includes('text/zeus-nota')) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('#side .drop').forEach(x => { if (x !== d) x.classList.remove('drop'); });
+  d.classList.add('drop');
+  // ao parar em cima de uma pasta com as subpastas fechadas, elas abrem-se
+  const f = d.dataset.drop;
+  if (f && !f.includes('/') && fClosed.has(f) && springOn !== f) {
+    springOn = f; clearTimeout(springT);
+    springT = setTimeout(() => { if (springOn === f) { fClosed.delete(f); lsSet('notas.fclosed', [...fClosed]); renderSide(); } }, 600);
+  }
+});
 $('#side').addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('drop'); });
 $('#side').addEventListener('drop', async e => {
   const d = e.target.closest('[data-drop]'); if (!d) return;
@@ -358,7 +369,22 @@ $('#list').addEventListener('click', e => {
   const k = e.target.closest('[data-tkey]'); if (k) showTrashed(k.dataset.tkey);
 });
 $('#list').addEventListener('click', e => { if (view === 'trash') return; const mh = e.target.closest('[data-mk]'); if (mh) { const key = view + '|' + mh.dataset.mk; mOpen[key] = !mh.classList.contains('open'); lsSet('notas.mopen', mOpen); renderList(); return; } const c = e.target.closest('[data-id]'); if (c && (!cur || c.dataset.id !== cur.id)) openNote(c.dataset.id); });
-$('#list').addEventListener('dragstart', e => { const c = e.target.closest('[data-id]'); if (c) { e.dataTransfer.setData('text/zeus-nota', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; } });
+// arrastar uma nota: em vez do cartão inteiro, segue o rato uma etiqueta pequena com o título
+const dragChip = document.createElement('div'); dragChip.className = 'dragchip'; document.body.appendChild(dragChip);
+let springT = null, springOn = '';
+$('#list').addEventListener('dragstart', e => {
+  const c = e.target.closest('[data-id]'); if (!c) return;
+  e.dataTransfer.setData('text/zeus-nota', c.dataset.id); e.dataTransfer.effectAllowed = 'move';
+  const n = L.notes.find(x => x.id === c.dataset.id);
+  dragChip.innerHTML = `<span>📄</span><b>${esc((n && n.title) || 'Nota')}</b>`;
+  e.dataTransfer.setDragImage(dragChip, 14, 14);
+  c.classList.add('dragging'); document.body.classList.add('dragnote');
+});
+$('#list').addEventListener('dragend', e => {
+  const c = e.target.closest('[data-id]'); if (c) c.classList.remove('dragging');
+  document.body.classList.remove('dragnote'); clearTimeout(springT); springOn = '';
+  document.querySelectorAll('#side .drop').forEach(x => x.classList.remove('drop'));
+});
 $('#list').addEventListener('contextmenu', e => { const c = e.target.closest('[data-id]'); if (c) { e.preventDefault(); Z.noteMenu(c.dataset.id, { x: e.clientX, y: e.clientY }); } });
 
 function renderSync() {
