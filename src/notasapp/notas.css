@@ -310,3 +310,15 @@ body.lresizing, body.lresizing * { cursor: col-resize !important; user-select: n
 .title { margin-bottom: 4px; }
 .stamp { font-size: 13px; color: var(--muted); margin: 0 0 18px; letter-spacing: .01em; }
 .stamp:empty { display: none; }
+
+/* cores das pastas */
+#side .f .fi { display: inline-grid; place-items: center; flex-shrink: 0; }
+#side .f.hascol .fi { color: var(--fc); }
+#side .f.hascol.on { box-shadow: inset 3px 0 0 var(--fc); }
+#side .f { position: relative; }
+#side .fcols { position: absolute; z-index: 20; left: 30px; top: 30px; display: flex; flex-wrap: wrap; gap: 6px; width: 150px; padding: 8px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line2, var(--line)); box-shadow: 0 10px 26px rgba(0,0,0,.3); }
+#side .fcols button { all: unset; cursor: pointer; width: 18px; height: 18px; border-radius: 50%; }
+#side .fcols button.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--fg); }
+#side .fcols button.none { display: grid; place-items: center; font-size: 10px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+#list .tag[style] { background: color-mix(in srgb, var(--fc) 22%, transparent); color: var(--fg); }
+#side .f.hascol .fi svg { width: 16px; height: 16px; }

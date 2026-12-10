@@ -29,7 +29,11 @@ const inFolder = (nf, f) => nf === f || (!f.includes('/') && String(nf || '').st
 const lsGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* ok */ } };
 let fClosed = new Set(lsGet('notas.fclosed', []));      // pastas com as subpastas fechadas
-let mOpen = lsGet('notas.mopen', {});                     // meses abertos/fechados à mão: { 'pasta|2026-11': true/false }
+let mOpen = lsGet('notas.mopen', {});
+// cores das pastas (as subpastas ficam com a cor da pasta-mãe, se não tiverem a sua)
+let fCol = lsGet('notas.fcol', {}), colPick = null;
+const F_COLS = ['#E5534B', '#F0883E', '#D4A72C', '#57AB5A', '#39C5CF', '#539BF5', '#986EE2', '#E275AD', '#8B949E'];
+const fColor = f => fCol[f] || (f && f.includes('/') ? fCol[f.split('/')[0]] : '') || '';                     // meses abertos/fechados à mão: { 'pasta|2026-11': true/false }
 let lastColor = '#c62828', lastHl = 'yellow';
 
 function when(ms) {
@@ -224,8 +228,10 @@ function renderSide() {
     const del = confirmDel === 'folder:' + name, isSub = own && name.includes('/');
     const subs = own && !isSub ? L.folders.filter(f => f.name.startsWith(name + '/')) : [];
     const tw = own && !isSub ? `<button class="tw ${subs.length ? '' : 'none'}" type="button" data-tw="${esc(name)}" aria-label="Abrir ou fechar as subpastas">${fClosed.has(name) ? '▸' : '▾'}</button>` : '';
-    return `<div class="f ${view === id ? 'on' : ''} ${isSub ? 'sub' : ''}" role="button" tabindex="0" title="${esc(own ? fNice(name) : name)}" data-view="${esc(id)}" ${own ? `data-drop="${esc(name)}"` : id === 'root' ? 'data-drop=""' : ''}>${tw}${icon}<span class="n">${esc(own ? fName(name) : name)}</span>
-      ${own ? `<span class="ops">${!isSub ? `<button class="ico" type="button" data-addsub="${esc(name)}" title="Nova subpasta">+</button>` : ''}<button class="ico" type="button" data-ren="${esc(name)}" title="Mudar o nome">✎</button><button class="ico ${del ? 'warn' : ''}" type="button" data-delf="${esc(name)}" title="${del ? `Carrega outra vez para apagar (as notas passam para ${isSub ? esc(name.split('/')[0]) : 'Sem pasta'})` : isSub ? 'Apagar a subpasta' : 'Apagar a pasta'}">✕</button></span>` : ''}
+    const col = own ? fColor(name) : '';
+    return `<div class="f ${view === id ? 'on' : ''} ${isSub ? 'sub' : ''} ${col ? 'hascol' : ''}" role="button" tabindex="0" title="${esc(own ? fNice(name) + (isSub ? '' : ' · duplo clique abre ou fecha as subpastas') : name)}" data-view="${esc(id)}" ${own ? `data-drop="${esc(name)}"` : id === 'root' ? 'data-drop=""' : ''} ${col ? `style="--fc:${col}"` : ''}>${tw}<span class="fi">${col && own ? icon.replace('fill="none"', `fill="${col}" fill-opacity=".6"`) : icon}</span><span class="n">${esc(own ? fName(name) : name)}</span>
+      ${own && colPick === name ? `<span class="fcols">${F_COLS.map(c => `<button type="button" data-setcol="${c}" style="background:${c}" class="${fCol[name] === c ? 'on' : ''}" aria-label="Cor"></button>`).join('')}<button type="button" data-setcol="" class="none" title="Sem cor">✕</button></span>` : ''}
+      ${own ? `<span class="ops"><button class="ico" type="button" data-col="${esc(name)}" title="Cor da pasta">●</button>${!isSub ? `<button class="ico" type="button" data-addsub="${esc(name)}" title="Nova subpasta">+</button>` : ''}<button class="ico" type="button" data-ren="${esc(name)}" title="Mudar o nome">✎</button><button class="ico ${del ? 'warn' : ''}" type="button" data-delf="${esc(name)}" title="${del ? `Carrega outra vez para apagar (as notas passam para ${isSub ? esc(name.split('/')[0]) : 'Sem pasta'})` : isSub ? 'Apagar a subpasta' : 'Apagar a pasta'}">✕</button></span>` : ''}
       <span class="c">${count || ''}</span></div>`;
   };
   const tops = L.folders.filter(f => !f.name.includes('/'));
@@ -255,6 +261,10 @@ $('#side').addEventListener('click', async e => {
   if (t.closest('#settings')) return openSettings();
   if (t.closest('#addF')) { addingFolder = true; return renderSide(); }
   const tw = t.closest('[data-tw]'); if (tw) { e.stopPropagation(); const k = tw.dataset.tw; fClosed.has(k) ? fClosed.delete(k) : fClosed.add(k); lsSet('notas.fclosed', [...fClosed]); return renderSide(); }
+  const cb = t.closest('[data-col]'); if (cb) { e.stopPropagation(); colPick = colPick === cb.dataset.col ? null : cb.dataset.col; return renderSide(); }
+  const sc = t.closest('[data-setcol]');
+  if (sc && colPick) { e.stopPropagation(); if (sc.dataset.setcol) fCol[colPick] = sc.dataset.setcol; else delete fCol[colPick]; lsSet('notas.fcol', fCol); colPick = null; renderSide(); renderList(); return; }
+  if (colPick) { colPick = null; renderSide(); }
   const as = t.closest('[data-addsub]'); if (as) { e.stopPropagation(); addingSub = as.dataset.addsub; fClosed.delete(addingSub); return renderSide(); }
   const ren = t.closest('[data-ren]'); if (ren) { e.stopPropagation(); editingFolder = ren.dataset.ren; return renderSide(); }
   const del = t.closest('[data-delf]');
@@ -267,8 +277,20 @@ $('#side').addEventListener('click', async e => {
     return load();
   }
   const v0 = t.closest('[data-view="trash"]'); if (v0) { await openTrash(); return; }
-  const v = t.closest('[data-view]'); if (v) { if (view === 'trash') leaveTrash(); const changed = view !== v.dataset.view; view = v.dataset.view; renderSide(); renderList(); const first = filtered()[0]; if (changed && first && (!cur || cur.id !== first.id)) openNote(first.id); }   // ao mudar de pasta, mostra a nota mais recente dessa pasta
+  const v = t.closest('[data-view]');
+  if (v && v.dataset.view.startsWith('f:')) { const now = Date.now(); if (lastFClick.v === v.dataset.view && now - lastFClick.t < 450) { lastFClick = { v: '', t: 0 }; getSelection().removeAllRanges(); return folderDbl(v.dataset.view.slice(2)); } lastFClick = { v: v.dataset.view, t: now }; }
+  if (v) { if (view === 'trash') leaveTrash(); const changed = view !== v.dataset.view; view = v.dataset.view; renderSide(); renderList(); const first = filtered()[0]; if (changed && first && (!cur || cur.id !== first.id)) openNote(first.id); }   // ao mudar de pasta, mostra a nota mais recente dessa pasta
 });
+// duplo clique numa pasta: abre ou fecha as subpastas (sem subpastas, começa uma nova).
+// Detetado à mão: o primeiro clique redesenha a barra e o navegador já não junta os dois cliques
+let lastFClick = { v: '', t: 0 };
+function folderDbl(name) {
+  if (!name || name.includes('/')) return;
+  const has = L.folders.some(f => f.name.startsWith(name + '/'));
+  if (!has) { addingSub = name; fClosed.delete(name); }
+  else if (fClosed.has(name)) fClosed.delete(name); else fClosed.add(name);
+  lsSet('notas.fclosed', [...fClosed]); renderSide();
+}
 $('#side').addEventListener('keydown', async e => {
   if (e.target.id === 'newF') {
     if (e.key === 'Enter') { const name = e.target.value.trim(); addingFolder = false; if (name) { const f = await Z.addFolder(name); if (f) view = 'f:' + f; } load(); }
@@ -279,7 +301,7 @@ $('#side').addEventListener('keydown', async e => {
     if (e.key === 'Escape') { addingSub = null; renderSide(); }
   }
   if (e.target.id === 'renF') {
-    if (e.key === 'Enter') { const old = e.target.dataset.old, name = e.target.value.trim(); editingFolder = null; await flush(); const f = name && name !== old ? await Z.renameFolder(old, name) : null; if (f && view === 'f:' + old) view = 'f:' + f; load(); }
+    if (e.key === 'Enter') { const old = e.target.dataset.old, name = e.target.value.trim(); editingFolder = null; await flush(); const f = name && name !== old ? await Z.renameFolder(old, name) : null; if (f && view === 'f:' + old) view = 'f:' + f; if (f) { for (const k of Object.keys(fCol)) if (k === old || k.startsWith(old + '/')) { fCol[f + k.slice(old.length)] = fCol[k]; delete fCol[k]; } lsSet('notas.fcol', fCol); } load(); }
     if (e.key === 'Escape') { editingFolder = null; renderSide(); }
   }
 });
@@ -318,7 +340,7 @@ function renderList() {
     const jb = j ? `<span class="busy">${j.stage === 'erro' ? 'erro na transcrição' : j.stage === 'resumir' ? 'a resumir' : j.stage === 'espera-modelo' ? 'à espera do modelo' : j.stage === 'pronto' ? 'transcrição pronta' : 'a transcrever'}</span>` : '';
     const made = Date.parse(n.created) || n.updated;
     const tagF = !n.folder ? '' : !view.startsWith('f:') ? fNice(n.folder) : n.folder !== view.slice(2) ? fName(n.folder) : '';
-    const meta = [dateTile ? '' : when(made), tagF ? `<span class="tag">${esc(tagF)}</span>` : '', n.audio ? '🎙' : ''].filter(Boolean).join(' · ') + jb;
+    const meta = [dateTile ? '' : when(made), tagF ? `<span class="tag" ${fColor(n.folder) ? `style="--fc:${fColor(n.folder)}"` : ''}>${esc(tagF)}</span>` : '', n.audio ? '🎙' : ''].filter(Boolean).join(' · ') + jb;
     const body = `<h3>${n.fav ? '★ ' : ''}${esc(n.title)}</h3>
       ${n.excerpt ? `<p>${esc(n.excerpt)}</p>` : ''}
       ${meta ? `<small>${meta}</small>` : ''}`;
