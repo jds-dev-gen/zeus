@@ -395,3 +395,7 @@ body.drive .list, body.drive .lresize, body.drive .ed { display: none !important
 .dfold:focus-visible, .dcard:focus-visible, .dli:focus-visible { outline: 2px solid var(--accent, #539BF5); }
 .dcard, .dli { -webkit-user-drag: element; user-select: none; }
 .dfold > *, .dcrumb button > * { pointer-events: none; }
+
+/* Pastas, Todas, Favoritas e Recentes ficam fixos no topo ao fazer scroll */
+.side { padding-top: 0; }
+.side .side-top { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; padding: 12px 8px 8px; background: var(--bg); border-bottom: 1px solid var(--line); }

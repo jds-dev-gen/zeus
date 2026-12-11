@@ -248,10 +248,10 @@ function renderSide() {
       + (addingSub === f.name ? `<div class="newf sub"><input id="newSub" data-parent="${esc(f.name)}" placeholder="Nome da subpasta" maxlength="80"></div>` : '');
   }).join('');
   $('#side').innerHTML =
-    item('drive', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>', 'Pastas', '') +
+    `<div class="side-top">` + item('drive', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>', 'Pastas', '') +
     item('all', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>', 'Todas', n.length) +
     item('fav', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.2-5.4 3.2 1.3-6-4.5-4 6-.6z"/></svg>', 'Favoritas', n.filter(x => x.fav).length) +
-    item('recent', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', 'Recentes', recent) +
+    item('recent', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', 'Recentes', recent) + `</div>` +
     `<div class="lbl">Pastas</div>` +
     tree +
     (rootN && L.folders.length ? item('root', FOLDER_SVG.replace('stroke-linejoin', 'stroke-dasharray="2 2" stroke-linejoin'), 'Sem pasta', rootN) : '') +
