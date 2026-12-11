@@ -30,7 +30,10 @@ function fileBase(title) {
   return b || 'Sem título';
 }
 const okFolder = name => { const n = fileBase(name); return n === 'Sem título' && !String(name || '').trim() ? '' : n; };
-const toText = html => unesc(String(html || '').replace(/<(br|\/p|\/h[1-3]|\/li|\/blockquote)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t ]+/g, ' ').replace(/\n\s*/g, '\n').trim();
+// entidades que aparecem no texto das notas (&nbsp;, &#8230;…): para os resumos e a pesquisa
+const ENT = { nbsp: ' ', hellip: '…', ndash: '–', mdash: '—', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', ordm: 'º', ordf: 'ª', euro: '€', copy: '©', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', agrave: 'à', acirc: 'â', ecirc: 'ê', ocirc: 'ô', atilde: 'ã', otilde: 'õ', ccedil: 'ç', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Agrave: 'À', Atilde: 'Ã', Otilde: 'Õ', Ccedil: 'Ç' };
+const deEnt = s => String(s || '').replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, k) => k[0] === '#' ? (() => { try { return String.fromCodePoint(k[1] === 'x' || k[1] === 'X' ? parseInt(k.slice(2), 16) : +k.slice(1)); } catch (e) { return m; } })() : (ENT[k] ?? ENT[k.toLowerCase()] ?? m));
+const toText = html => deEnt(unesc(String(html || '').replace(/<(br|\/p|\/h[1-3]|\/li|\/blockquote)[^>]*>/gi, '\n').replace(/<[^>]+>/g, ''))).replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*/g, '\n').trim();
 
 // pasta do Google Drive no Mac (app "Google Drive para computador"): ~/Library/CloudStorage/GoogleDrive-<conta>/<O meu disco>
 function findGoogleDrive() {
@@ -143,7 +146,7 @@ class Notas {
   list() {
     const ct = n => Date.parse(n.created) || n.updated || 0;
     const notes = [...this.index.values()].sort((a, b) => ct(b) - ct(a) || b.updated - a.updated)   // a criada mais recentemente em cima
-      .map(n => ({ id: n.id, title: n.title, folder: n.folder, fav: n.fav, created: n.created, updated: n.updated, excerpt: n.excerpt, audio: !!n.audio, words: n.words }));
+      .map(n => ({ id: n.id, title: n.title, folder: n.folder, fav: n.fav, created: n.created, updated: n.updated, excerpt: deEnt(n.excerpt).replace(/\s+/g, ' '), audio: !!n.audio, words: n.words }));
     const folders = (this.folderList || []).map(name => ({ name, count: notes.filter(n => n.folder === name).length }));
     return { where: this.where(), folders, notes };
   }

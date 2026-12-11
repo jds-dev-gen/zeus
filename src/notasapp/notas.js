@@ -196,6 +196,8 @@ function toBlocks(root) {
 /* ================================================================== */
 /* Lista e pastas                                                       */
 /* ================================================================== */
+let loadPending = false;
+document.addEventListener('dragend', () => setTimeout(() => { if (loadPending && !document.body.classList.contains('dragnote')) { loadPending = false; renderSide(); renderList(); renderSync(); renderDrive(); } }, 0));
 async function load(keepCur = true) {
   L = (await Z.list()) || L;
   if (cur && !L.notes.some(n => n.id === cur.id)) { cur = null; showNote(null); }
@@ -204,6 +206,8 @@ async function load(keepCur = true) {
     // a nota aberta mudou fora daqui (Apolo, tablet) e não há nada por gravar: mostra o que está mesmo guardado
     if (!dirty && !saving && n.updated && cur.updated && Math.abs(n.updated - cur.updated) > 1500) openNote(cur.id);
   }
+  // a meio de um arrasto não se redesenha nada (a pasta por baixo do rato era trocada e a largada perdia-se): fica para o fim
+  if (document.body.classList.contains('dragnote')) { loadPending = true; return; }
   renderSide(); renderList(); renderSync(); renderDrive();
   if (!keepCur && !cur && filtered().length) openNote(filtered()[0].id);
 }
@@ -600,8 +604,12 @@ function openDrive(path) {
 }
 function closeDrive() { drivePath = null; document.body.classList.remove('drive'); $('#drive').hidden = true; renderSide(); }
 function dDate(n) { const d = new Date(Date.parse(n.created) || n.updated); const s = d.toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', ''); return s.charAt(0).toUpperCase() + s.slice(1) + ' · ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }); }
+let drivePending = false;
 function renderDrive() {
   if (drivePath == null) return;
+  // a meio de um arrasto não se redesenha (o cartão arrastado deixaria de existir e o arrasto era cancelado)
+  if (document.body.classList.contains('dragnote')) { drivePending = true; return; }
+  drivePending = false;
   const p = drivePath, parts = p ? p.split('/') : [];
   const crumbs = [`<button type="button" data-dgo="" data-drop="">Pastas</button>`].concat(parts.map((x, i) => `<i>›</i><button type="button" data-dgo="${esc(parts.slice(0, i + 1).join('/'))}" ${i < parts.length - 1 ? `data-drop="${esc(parts.slice(0, i + 1).join('/'))}"` : 'class="here"'}>${esc(x)}</button>`)).join('');
   const kids = L.folders.filter(f => p ? f.name.startsWith(p + '/') && !f.name.slice(p.length + 1).includes('/') : !f.name.includes('/'));
@@ -611,7 +619,7 @@ function renderDrive() {
   const FOLD = c => `<svg width="26" height="22" viewBox="0 0 26 22"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2h5.2l2.3 2.6h9.5A2.5 2.5 0 0 1 24 7.1v10.4A2.5 2.5 0 0 1 21.5 20h-17A2.5 2.5 0 0 1 2 17.5z" fill="${c || 'var(--muted)'}" ${c ? '' : 'fill-opacity=".55"'}/></svg>`;
   const tiles = kids.map(f => { const n = count(f), nm = f.name.split('/').pop();
     if (dRen === f.name) return `<div class="dfold newing">${FOLD(fColor(f.name))}<input id="dRenF" data-old="${esc(f.name)}" value="${esc(nm)}" maxlength="80"></div>`;
-    return `<div role="button" tabindex="0" class="dfold" data-dfold="${esc(f.name)}" data-drop="${esc(f.name)}" title="${esc(fNice(f.name))}">${FOLD(fColor(f.name))}<span><b>${esc(nm)}</b><small>${n} ${n === 1 ? 'nota' : 'notas'}</small></span></div>`; }).join('');
+    return `<div role="button" tabindex="0" class="dfold" data-dfold="${esc(f.name)}" data-drop="${esc(f.name)}">${FOLD(fColor(f.name))}<span><b>${esc(nm)}</b><small>${n} ${n === 1 ? 'nota' : 'notas'}</small></span></div>`; }).join('');
   const cards = driveMode === 'list'
     ? `<div class="dlist"><div class="dlh"><span>Nome</span><span>Criada</span><span>Editada</span></div>${ns.map(n => `<div role="button" tabindex="0" class="dli" data-dnote="${esc(n.id)}" draggable="true"><span class="nm">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span>${esc(dDate(n))}</span><span>${esc(when(n.updated))}</span></div>`).join('')}</div>`
     : `<div class="dcards">${ns.map(n => `<div role="button" tabindex="0" class="dcard" data-dnote="${esc(n.id)}" draggable="true"><span class="pv">${esc((n.excerpt || '').slice(0, 220)) || '<i>Sem texto</i>'}</span><span class="t">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span class="d">${esc(dDate(n))}</span></div>`).join('')}</div>`;
@@ -656,7 +664,7 @@ $('#drive').addEventListener('dragstart', e => {
   dragChip.innerHTML = `<span>📄</span><b>${esc((n && n.title) || 'Nota')}</b>`; e.dataTransfer.setDragImage(dragChip, 14, 14);
   c.classList.add('dragging'); document.body.classList.add('dragnote');
 });
-$('#drive').addEventListener('dragend', e => { clearTimeout(dSpringT); dSpringOn = ''; const c = e.target.closest('[data-dnote]'); if (c) c.classList.remove('dragging'); document.body.classList.remove('dragnote'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
+$('#drive').addEventListener('dragend', e => { clearTimeout(dSpringT); dSpringOn = ''; setTimeout(() => { if (drivePending) renderDrive(); }, 0); const c = e.target.closest('[data-dnote]'); if (c) c.classList.remove('dragging'); document.body.classList.remove('dragnote'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
 $('#drive').addEventListener('dragover', e => {
   const d = e.target.closest('[data-drop]'); if (!d || !e.dataTransfer.types.includes('text/zeus-nota')) return;
   e.preventDefault(); e.dataTransfer.dropEffect = 'move';

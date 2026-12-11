@@ -393,3 +393,5 @@ body.drive .list, body.drive .lresize, body.drive .ed { display: none !important
 .fmenu .fm-cols button.none { display: grid; place-items: center; font-size: 10px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .dcrumb button.drop { background: color-mix(in srgb, var(--accent, #539BF5) 22%, transparent); color: var(--fg); outline: 1px solid var(--accent, #539BF5); }
 .dfold:focus-visible, .dcard:focus-visible, .dli:focus-visible { outline: 2px solid var(--accent, #539BF5); }
+.dcard, .dli { -webkit-user-drag: element; user-select: none; }
+.dfold > *, .dcrumb button > * { pointer-events: none; }
