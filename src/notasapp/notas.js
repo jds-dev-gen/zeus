@@ -204,7 +204,7 @@ async function load(keepCur = true) {
     // a nota aberta mudou fora daqui (Apolo, tablet) e não há nada por gravar: mostra o que está mesmo guardado
     if (!dirty && !saving && n.updated && cur.updated && Math.abs(n.updated - cur.updated) > 1500) openNote(cur.id);
   }
-  renderSide(); renderList(); renderSync();
+  renderSide(); renderList(); renderSync(); renderDrive();
   if (!keepCur && !cur && filtered().length) openNote(filtered()[0].id);
 }
 function filtered() {
@@ -229,7 +229,8 @@ function renderSide() {
     const subs = own && !isSub ? L.folders.filter(f => f.name.startsWith(name + '/')) : [];
     const tw = own && !isSub ? `<button class="tw ${subs.length ? '' : 'none'}" type="button" data-tw="${esc(name)}" aria-label="Abrir ou fechar as subpastas">${fClosed.has(name) ? '▸' : '▾'}</button>` : '';
     const col = own ? fColor(name) : '';
-    return `<div class="f ${view === id ? 'on' : ''} ${isSub ? 'sub' : ''} ${col ? 'hascol' : ''}" role="button" tabindex="0" title="${esc(own ? fNice(name) + (isSub ? '' : ' · duplo clique abre ou fecha as subpastas') : name)}" data-view="${esc(id)}" ${own ? `data-drop="${esc(name)}"` : id === 'root' ? 'data-drop=""' : ''} ${col ? `style="--fc:${col}"` : ''}>${tw}<span class="fi">${col && own ? icon.replace('fill="none"', `fill="${col}" fill-opacity=".6"`) : icon}</span><span class="n">${esc(own ? fName(name) : name)}</span>
+    const actId = drivePath != null ? (drivePath ? 'f:' + drivePath : 'drive') : view;
+    return `<div class="f ${actId === id ? 'on' : ''} ${isSub ? 'sub' : ''} ${col ? 'hascol' : ''}" role="button" tabindex="0" title="${esc(own ? fNice(name) + (isSub ? '' : ' · duplo clique abre ou fecha as subpastas') : name)}" data-view="${esc(id)}" ${own ? `data-drop="${esc(name)}"` : id === 'root' ? 'data-drop=""' : ''} ${col ? `style="--fc:${col}"` : ''}>${tw}<span class="fi">${col && own ? icon.replace('fill="none"', `fill="${col}" fill-opacity=".6"`) : icon}</span><span class="n">${esc(own ? fName(name) : name)}</span>
       ${own && colPick === name ? `<span class="fcols">${F_COLS.map(c => `<button type="button" data-setcol="${c}" style="background:${c}" class="${fCol[name] === c ? 'on' : ''}" aria-label="Cor"></button>`).join('')}<button type="button" data-setcol="" class="none" title="Sem cor">✕</button></span>` : ''}
       ${own ? `<span class="ops"><button class="ico" type="button" data-col="${esc(name)}" title="Cor da pasta">●</button>${!isSub ? `<button class="ico" type="button" data-addsub="${esc(name)}" title="Nova subpasta">+</button>` : ''}<button class="ico" type="button" data-ren="${esc(name)}" title="Mudar o nome">✎</button><button class="ico ${del ? 'warn' : ''}" type="button" data-delf="${esc(name)}" title="${del ? `Carrega outra vez para apagar (as notas passam para ${isSub ? esc(name.split('/')[0]) : 'Sem pasta'})` : isSub ? 'Apagar a subpasta' : 'Apagar a pasta'}">✕</button></span>` : ''}
       <span class="c">${count || ''}</span></div>`;
@@ -243,6 +244,7 @@ function renderSide() {
       + (addingSub === f.name ? `<div class="newf sub"><input id="newSub" data-parent="${esc(f.name)}" placeholder="Nome da subpasta" maxlength="80"></div>` : '');
   }).join('');
   $('#side').innerHTML =
+    item('drive', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>', 'Pastas', '') +
     item('all', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>', 'Todas', n.length) +
     item('fav', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.2-5.4 3.2 1.3-6-4.5-4 6-.6z"/></svg>', 'Favoritas', n.filter(x => x.fav).length) +
     item('recent', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', 'Recentes', recent) +
@@ -277,6 +279,14 @@ $('#side').addEventListener('click', async e => {
   }
   const v0 = t.closest('[data-view="trash"]'); if (v0) { await openTrash(); return; }
   const v = t.closest('[data-view]');
+  // vista de pastas: «Pastas» abre-a; com ela aberta, as pastas da barra navegam dentro dela
+  if (v && (v.dataset.view === 'drive' || (drivePath != null && (v.dataset.view.startsWith('f:') || v.dataset.view === 'root')))) {
+    const dv = v.dataset.view; if (dv.startsWith('f:') && lastFClick.v === dv && Date.now() - lastFClick.t < 450) { lastFClick = { v: '', t: 0 }; return folderDbl(dv.slice(2)); }
+    lastFClick = { v: dv, t: Date.now() };
+    return openDrive(dv === 'drive' || dv === 'root' ? '' : dv.slice(2));
+  }
+  if (v && drivePath != null) closeDrive();
+  if (v) driveBack = null;
   if (v && v.dataset.view.startsWith('f:')) { const now = Date.now(); if (lastFClick.v === v.dataset.view && now - lastFClick.t < 450) { lastFClick = { v: '', t: 0 }; getSelection().removeAllRanges(); return folderDbl(v.dataset.view.slice(2)); } lastFClick = { v: v.dataset.view, t: now }; }
   if (v) { if (view === 'trash') leaveTrash(); const changed = view !== v.dataset.view; view = v.dataset.view; renderSide(); renderList(); const first = filtered()[0]; if (changed && first && (!cur || cur.id !== first.id)) openNote(first.id); }   // ao mudar de pasta, mostra a nota mais recente dessa pasta
 });
@@ -332,6 +342,7 @@ $('#side').addEventListener('drop', async e => {
 
 function renderList() {
   if (view === 'trash') return renderTrashList();
+  if (driveBack != null) setTimeout(() => { if (driveBack != null && !$('#list .dback')) $('#list').insertAdjacentHTML('afterbegin', `<button class="dback" type="button" data-dback>‹ Pastas${driveBack ? ' · ' + esc(fNice(driveBack)) : ''}</button>`); });
   const ns = filtered();
   const busy = new Map(jobs.map(j => [j.id, j]));
   if (!ns.length) {
@@ -577,6 +588,72 @@ async function setFav(id, on) {
   await Z.save(id, { fav: on });
   load();
 }
+/* ---------- vista de pastas (ao estilo do Google Drive) ---------- */
+let drivePath = null, driveBack = null;
+let driveMode = lsGet('notas.dmode', 'grid');
+function openDrive(path) {
+  drivePath = path || ''; driveBack = null;
+  document.body.classList.add('drive'); $('#drive').hidden = false;
+  if (drivePath && drivePath.includes('/')) fClosed.delete(drivePath.split('/')[0]);
+  renderSide(); renderDrive();
+}
+function closeDrive() { drivePath = null; document.body.classList.remove('drive'); $('#drive').hidden = true; renderSide(); }
+function dDate(n) { const d = new Date(Date.parse(n.created) || n.updated); const s = d.toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', ''); return s.charAt(0).toUpperCase() + s.slice(1) + ' · ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }); }
+function renderDrive() {
+  if (drivePath == null) return;
+  const p = drivePath, parts = p ? p.split('/') : [];
+  const crumbs = [`<button type="button" data-dgo="">Pastas</button>`].concat(parts.map((x, i) => `<i>›</i><button type="button" data-dgo="${esc(parts.slice(0, i + 1).join('/'))}" ${i === parts.length - 1 ? 'class="here"' : ''}>${esc(x)}</button>`)).join('');
+  const kids = L.folders.filter(f => p ? f.name.startsWith(p + '/') && !f.name.slice(p.length + 1).includes('/') : !f.name.includes('/'));
+  const count = f => f.count + (f.name.includes('/') ? 0 : L.folders.filter(x => x.name.startsWith(f.name + '/')).reduce((a, x) => a + x.count, 0));
+  const ns = L.notes.filter(n => (n.folder || '') === p).sort((a, b) => (Date.parse(b.created) || b.updated) - (Date.parse(a.created) || a.updated));
+  const canSub = !p.includes('/');
+  const FOLD = c => `<svg width="26" height="22" viewBox="0 0 26 22"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2h5.2l2.3 2.6h9.5A2.5 2.5 0 0 1 24 7.1v10.4A2.5 2.5 0 0 1 21.5 20h-17A2.5 2.5 0 0 1 2 17.5z" fill="${c || 'var(--muted)'}" ${c ? '' : 'fill-opacity=".55"'}/></svg>`;
+  const tiles = kids.map(f => { const n = count(f); return `<button type="button" class="dfold" data-dfold="${esc(f.name)}" data-drop="${esc(f.name)}" title="${esc(fNice(f.name))}">${FOLD(fColor(f.name))}<span><b>${esc(fName(f.name).split('/').pop())}</b><small>${n} ${n === 1 ? 'nota' : 'notas'}</small></span></button>`; }).join('');
+  const cards = driveMode === 'list'
+    ? `<div class="dlist"><div class="dlh"><span>Nome</span><span>Criada</span><span>Editada</span></div>${ns.map(n => `<button type="button" class="dli" data-dnote="${esc(n.id)}" draggable="true"><span class="nm">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span>${esc(dDate(n))}</span><span>${esc(when(n.updated))}</span></button>`).join('')}</div>`
+    : `<div class="dcards">${ns.map(n => `<button type="button" class="dcard" data-dnote="${esc(n.id)}" draggable="true"><span class="pv">${esc((n.excerpt || '').slice(0, 220)) || '<i>Sem texto</i>'}</span><span class="t">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span class="d">${esc(dDate(n))}</span></button>`).join('')}</div>`;
+  $('#drive').innerHTML = `<div class="dtop"><div class="dcrumb">${crumbs}</div><span class="dsp"></span>
+      <span class="dseg"><button type="button" data-dmode="grid" class="${driveMode === 'grid' ? 'on' : ''}">▦ Grelha</button><button type="button" data-dmode="list" class="${driveMode === 'list' ? 'on' : ''}">☰ Lista</button></span>
+      ${canSub ? `<button type="button" class="dbtn" data-dnewf>+ ${p ? 'Subpasta' : 'Pasta'}</button>` : ''}<button type="button" class="dbtn pri" data-dnewn>+ Nova nota</button></div>
+    <div class="dscroll">
+    ${kids.length || canSub ? `<div class="dh">${p ? 'Subpastas' : 'Pastas'}</div><div class="dgrid">${tiles}${dNewF ? `<div class="dfold newing">${FOLD('')}<input id="dNewF" placeholder="Nome da ${p ? 'subpasta' : 'pasta'}" maxlength="80"></div>` : ''}${!kids.length && !dNewF ? `<div class="dempty">Ainda não há ${p ? 'subpastas' : 'pastas'} aqui.</div>` : ''}</div>` : ''}
+    <div class="dh">${p ? 'Notas' : 'Notas sem pasta'} · ${ns.length}</div>
+    ${ns.length ? cards : `<div class="dempty">${p ? 'Esta pasta ainda não tem notas. Carrega em <b>+ Nova nota</b> ou arrasta notas para aqui.' : 'Não há notas fora das pastas.'}</div>`}
+    </div>`;
+  const ni = $('#dNewF'); if (ni) ni.focus();
+}
+let dNewF = false;
+$('#drive').addEventListener('click', async e => {
+  const t = e.target;
+  const g = t.closest('[data-dgo]'); if (g) return openDrive(g.dataset.dgo);
+  const m = t.closest('[data-dmode]'); if (m) { driveMode = m.dataset.dmode; lsSet('notas.dmode', driveMode); return renderDrive(); }
+  const f = t.closest('[data-dfold]'); if (f) return openDrive(f.dataset.dfold);
+  if (t.closest('[data-dnewf]')) { dNewF = true; return renderDrive(); }
+  if (t.closest('[data-dnewn]')) { const p = drivePath; view = p ? 'f:' + p : 'all'; closeDrive(); driveBack = p; await newNote(); return; }
+  const n = t.closest('[data-dnote]');
+  if (n) { const p = drivePath; view = p ? 'f:' + p : 'root'; closeDrive(); driveBack = p; renderList(); return openNote(n.dataset.dnote); }
+});
+$('#drive').addEventListener('keydown', async e => {
+  if (e.target.id !== 'dNewF') return;
+  if (e.key === 'Enter') { const name = e.target.value.trim(), p = drivePath; dNewF = false; if (name) await Z.addFolder(name, p || ''); await load(); renderDrive(); }
+  if (e.key === 'Escape') { dNewF = false; renderDrive(); }
+});
+$('#drive').addEventListener('focusout', e => { if (e.target.id === 'dNewF') setTimeout(() => { if (dNewF && document.activeElement?.id !== 'dNewF') { dNewF = false; renderDrive(); } }, 150); });
+$('#list').addEventListener('click', e => { if (e.target.closest('[data-dback]')) { e.stopPropagation(); const p = driveBack; openDrive(p || ''); } }, true);
+// arrastar notas dentro da vista de pastas
+$('#drive').addEventListener('dragstart', e => {
+  const c = e.target.closest('[data-dnote]'); if (!c) return;
+  e.dataTransfer.setData('text/zeus-nota', c.dataset.dnote); e.dataTransfer.effectAllowed = 'move';
+  const n = L.notes.find(x => x.id === c.dataset.dnote);
+  dragChip.innerHTML = `<span>📄</span><b>${esc((n && n.title) || 'Nota')}</b>`; e.dataTransfer.setDragImage(dragChip, 14, 14);
+  c.classList.add('dragging'); document.body.classList.add('dragnote');
+});
+$('#drive').addEventListener('dragend', e => { const c = e.target.closest('[data-dnote]'); if (c) c.classList.remove('dragging'); document.body.classList.remove('dragnote'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
+$('#drive').addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (!d || !e.dataTransfer.types.includes('text/zeus-nota')) return; e.preventDefault(); document.querySelectorAll('#drive .drop').forEach(x => { if (x !== d) x.classList.remove('drop'); }); d.classList.add('drop'); });
+$('#drive').addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d && !d.contains(e.relatedTarget)) d.classList.remove('drop'); });
+$('#drive').addEventListener('drop', async e => { const d = e.target.closest('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.remove('drop'); const id = e.dataTransfer.getData('text/zeus-nota'); if (id) await moveNote(id, d.dataset.drop); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && drivePath != null && !e.target.closest('input, textarea, [contenteditable]')) closeDrive(); });
+
 async function moveNote(id, folder) {
   if (cur && cur.id === id) await flush();
   await Z.save(id, { folder });

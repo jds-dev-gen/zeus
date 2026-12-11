@@ -330,3 +330,49 @@ body.lresizing, body.lresizing * { cursor: col-resize !important; user-select: n
 body.dragnote #side [data-drop] { transition: background .1s; }
 body.dragnote #side [data-drop]:not(.drop) { background: color-mix(in srgb, var(--fg) 4%, transparent); }
 #side .f.drop { outline: 0; background: color-mix(in srgb, var(--fc, #539BF5) 28%, transparent) !important; box-shadow: inset 0 0 0 2px var(--fc, #539BF5); color: var(--fg); }
+
+/* vista de pastas (ao estilo do Google Drive): ocupa a lista e a nota */
+body.drive .stage { grid-template-columns: 210px minmax(0, 1fr); }
+body.drive .list, body.drive .lresize, body.drive .ed { display: none !important; }
+.drive { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); }
+.drive[hidden] { display: none; }
+.dtop { display: flex; align-items: center; gap: 8px; padding: 18px 26px 12px; }
+.dcrumb { display: flex; align-items: center; gap: 2px; font-size: 19px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.dcrumb button { all: unset; cursor: pointer; padding: 2px 6px; border-radius: 6px; color: var(--muted); }
+.dcrumb button:hover { background: var(--surface); color: var(--fg); }
+.dcrumb button.here { color: var(--fg); font-weight: 600; }
+.dcrumb i { font-style: normal; color: var(--muted); opacity: .6; }
+.dsp { flex: 1; }
+.dseg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.dseg button { all: unset; cursor: pointer; padding: 5px 11px; font-size: 12.5px; color: var(--muted); }
+.dseg button.on { background: var(--surface); color: var(--fg); }
+.dbtn { all: unset; cursor: pointer; padding: 5px 12px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 9px; color: var(--fg); white-space: nowrap; }
+.dbtn:hover { background: var(--surface); }
+.dbtn.pri { background: var(--accent, #2f6feb); border-color: transparent; color: #fff; font-weight: 600; }
+.dscroll { flex: 1; overflow-y: auto; padding: 4px 26px 30px; }
+.dh { font: 600 10.5px var(--mono, monospace); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 10px; }
+.dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+.dfold { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.dfold:hover { border-color: var(--line2, var(--muted)); }
+.dfold svg { flex-shrink: 0; }
+.dfold span { min-width: 0; display: flex; flex-direction: column; }
+.dfold b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dfold small { font-size: 11.5px; color: var(--muted); }
+.dfold.drop { outline: 2px solid var(--accent, #539BF5); background: color-mix(in srgb, var(--accent, #539BF5) 14%, var(--surface)); }
+.dfold.newing input { flex: 1; min-width: 0; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--accent, #539BF5); border-radius: 7px; padding: 4px 8px; outline: none; }
+.dcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.dcard { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); min-width: 0; }
+.dcard:hover { border-color: var(--line2, var(--muted)); transform: translateY(-1px); }
+.dcard .pv { height: 92px; padding: 11px 13px; font-size: 11.5px; line-height: 1.5; color: var(--muted); overflow: hidden; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--fg) 3%, transparent); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.dcard .t { padding: 9px 13px 2px; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dcard .d { padding: 0 13px 11px; font-size: 11.5px; color: var(--muted); }
+.dcard.dragging, .dli.dragging { opacity: .35; }
+.dlist { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.dlh, .dli { display: grid; grid-template-columns: minmax(0, 1fr) 190px 150px; gap: 12px; padding: 8px 14px; font-size: 12.5px; }
+.dlh { font: 600 10.5px var(--mono, monospace); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--surface); }
+.dli { all: unset; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) 190px 150px; gap: 12px; padding: 9px 14px; font-size: 13px; cursor: pointer; border-top: 1px solid var(--line); color: var(--muted); }
+.dli .nm { color: var(--fg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dli:hover { background: var(--surface); }
+.dempty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
+#list .dback { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: calc(100% - 16px); margin: 8px; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--surface); border: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#list .dback:hover { border-color: var(--line2, var(--muted)); }
