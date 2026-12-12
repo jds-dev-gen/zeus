@@ -545,10 +545,37 @@ function renderStamp() {
   el.textContent = dia.charAt(0).toUpperCase() + dia.slice(1) + ' · ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
 }
 function wordCount() { return (doc.innerText.match(/\S+/g) || []).length; }
+// contagem de palavras e caracteres: do texto todo, ou da seleção quando há texto selecionado na nota
+const nf = n => n.toLocaleString('pt-PT');
+function countOf(t) {
+  t = String(t || '').replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+  return { w: (t.match(/\S+/g) || []).length, c: [...t.replace(/\n/g, '')].length, cs: [...t.replace(/\s/g, '')].length };
+}
+function selText() {
+  const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return '';
+  const r = s.getRangeAt(0); if (!doc.contains(r.commonAncestorContainer)) return '';
+  return s.toString();
+}
+function renderCount() {
+  const el = $('#words'); if (!el || !cur) return;
+  const sel = selText();
+  if (sel.trim()) {
+    const k = countOf(sel);
+    el.classList.add('sel');
+    el.innerHTML = `<b>Seleção:</b> ${nf(k.w)} palavra${k.w === 1 ? '' : 's'} · ${nf(k.c)} caracteres <span>(${nf(k.cs)} sem espaços)</span>`;
+    el.title = 'Contagem do texto selecionado';
+  } else {
+    const k = countOf(doc.innerText);
+    el.classList.remove('sel');
+    el.innerHTML = `${nf(k.w)} palavra${k.w === 1 ? '' : 's'} · ${nf(k.c)} caracteres <span>(${nf(k.cs)} sem espaços)</span>${k.w > 200 ? ' · ' + Math.max(1, Math.round(k.w / 220)) + ' min de leitura' : ''}`;
+    el.title = 'Contagem do texto todo · seleciona texto para contar só essa parte';
+  }
+}
+let countT = null;
+document.addEventListener('selectionchange', () => { clearTimeout(countT); countT = setTimeout(renderCount, 80); });
 function renderStatus() {
   if (!cur) return;
-  const w = wordCount();
-  $('#words').textContent = `${w} palavra${w === 1 ? '' : 's'}${w > 200 ? ' · ' + Math.max(1, Math.round(w / 220)) + ' min de leitura' : ''}`;
+  renderCount();
   const where = L.where.drive ? `no ${L.where.drive}` : 'no Mac';
   $('#saved').innerHTML = saving ? 'A guardar…' : dirty ? 'Por guardar…' : `<span class="ok">✓ Guardado ${esc(where)}${L.where.wordCopy ? ', com cópia em Word' : ''}</span>`;
 }
