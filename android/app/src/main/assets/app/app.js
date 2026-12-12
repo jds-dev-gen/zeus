@@ -376,6 +376,9 @@ function renderTop() {
   $('#bSave').classList.toggle('saved', !!it);
   $('#hlN').textContent = it ? it.highlights.length : 0;
   $('#bHl').classList.toggle('on', S.hl);
+  // o contexto atual em destaque, à esquerda (como no Mac desde a 0.36.33)
+  const bc = $('#bCtx'); if (bc) { const k = ctxK(); bc.style.setProperty('--c', ctxColor(k)); bc.querySelector('b').textContent = ctxName(k); }
+  if ($('#nCount') && !$('#nCount').innerHTML) setTimeout(renderCount, 0);
 }
 
 /* a página do separador fica por cima de #page; escondida quando há janelas por cima */
@@ -453,13 +456,15 @@ function newNote(tplId) {
   const d = new Date();
   const tpl = tplId ? notasTpl().find(x => x.id === tplId) : null;
   const f = tpl ? (tpl.folder || '') : S.notesFolder && S.notesFolder.startsWith('f:') ? S.notesFolder.slice(2) : '';
-  if (tpl && f && !(notesDoc.folders || []).includes(f)) { notesDoc.folders = (notesDoc.folders || []).concat(f); notesDoc.foldersAt = Date.now(); }
-  const n = { id: 't' + uid(), title: tpl ? tplTitle(tpl, d) : `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())} Nova nota`, folder: f, fav: false, created: d.toISOString(), updated: Date.now(), html: tpl ? (tpl.html || '') : '' };
+  if (tpl && f) fAdd(f);
+  if (!tpl && ['fav', 'recent'].includes(S.notesFolder)) S.notesFolder = 'all';
+  if (!tpl && f) fAdd(f);
+  const n = { id: 't' + uid(), title: tpl ? tplTitleClean(tpl) : 'Nova nota', folder: f, fav: false, created: d.toISOString(), updated: Date.now(), html: tpl ? (tpl.html || '') : '' };
   notesDoc.notes.unshift(n);
   saveNotes();
   S.noteOpen = n.id; S.noteNew = true;
   render(true);
-  setTimeout(() => { const t = $('#nTitle'); if (t) { t.focus(); const k = t.value.indexOf('Nova nota'); if (k >= 0) t.setSelectionRange(k, t.value.length); } }, 60);
+  setTimeout(() => { const t = $('#nTitle'); if (t) { t.focus(); const k = t.value.lastIndexOf('Nova nota'); if (k >= 0) t.setSelectionRange(k, k + 9); else t.select(); } renderCount(); }, 60);
 }
 function closeNote() { flushEditor(); S.noteOpen = null; render(true); }
 // o que está no editor passa para a nota (limpo)
@@ -509,18 +514,15 @@ function dateTile(iso) {
 }
 const HL_COLORS = { yellow: '#fff1a6', green: '#c6f3cc', blue: '#c9e4ff', pink: '#ffd3e4', orange: '#ffe1bd' };
 function notesScreen() {
-  const f = S.notesFolder || 'all', q = (S.notesQ || '').toLowerCase();
-  const all = notesDoc.notes;
-  const list = all.filter(n => (f === 'all' || (f === 'fav' && n.fav) || (f.startsWith('f:') && n.folder === f.slice(2))) && (!q || (n.title + ' ' + textOf(n.html)).toLowerCase().includes(q)));
-  const chip = (id, name, k) => `<button class="chip ${f === id ? 'on' : ''}" data-act="nfolder" data-f="${esc(id)}">${esc(name)}${k != null ? ' · ' + k : ''}</button>`;
+  const f = S.notesFolder || 'all', q = (S.notesQ || '').toLowerCase().trim();
   const n = S.noteOpen ? noteById(S.noteOpen) : null;
   return `<div class="nt-wrap ${n ? 'open' : ''}">
     <div class="nt-list"><div class="nt-list-h">
       <div class="row"><h1>Notas</h1><button class="btn" data-act="nnew">+ Nova</button></div>
       <input class="inp" id="nq" type="search" placeholder="Procurar nas notas" value="${esc(S.notesQ || '')}">
-      <div class="chips">${chip('all', 'Todas', all.length)}${chip('fav', 'Favoritas', all.filter(x => x.fav).length)}${notesDoc.folders.map(x => chip('f:' + x, x, all.filter(y => y.folder === x).length)).join('')}<button class="chip add" data-act="naddfolder">+ Pasta</button></div>
+      <div class="chips">${notesChips(f)}</div>
     </div>
-    <div class="nt-items">${list.length ? list.map(x => `<button class="nt-i dt ${n && n.id === x.id ? 'on' : ''}" data-act="nopen" data-id="${esc(x.id)}" data-note="${esc(x.id)}">${dateTile(x.created)}<span class="nb"><b><span>${esc(x.title)}</span>${x.fav ? '★' : ''}</b>${x.folder && !f.startsWith('f:') ? `<small>${esc(x.folder)}</small>` : ''}<p>${esc(textOf(x.html).slice(0, 140))}</p></span></button>`).join('') : `<p class="empty" style="padding:12px">${Sync.st.connected ? 'Sem notas aqui.' : 'Sem notas. Liga a Drive nas Definições para trazer as notas do Mac.'}</p>`}</div></div>
+    <div class="nt-items">${notesListHTML(f, q, n && n.id)}</div></div>
     <div class="ned-pane">${n ? noteEditor(n) : '<div class="ned"><div class="ned-empty">Escolhe uma nota, ou cria uma nova.</div></div>'}</div>
   </div>`;
 }
@@ -528,8 +530,8 @@ function noteEditor(n) {
   const tb = (act, label, aria, v) => `<button data-act="${act}" ${v ? `data-v="${v}"` : ''} aria-label="${aria}">${label}</button>`;
   return `<div class="ned">
     <div class="ned-top"><button class="tb" data-act="nclose" aria-label="Voltar às notas">${I.back}</button>
-      <select id="nFolder" aria-label="Pasta"><option value="">Sem pasta</option>${notesDoc.folders.map(x => `<option ${n.folder === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
-      <span class="grow"></span><small class="hint">Criada a ${fmtDate(n.created)}</small>
+      <select id="nFolder" aria-label="Pasta"><option value="">Sem pasta</option>${fOrdered().map(x => `<option value="${esc(x)}" ${n.folder === x ? 'selected' : ''}>${esc(fNice(x))}</option>`).join('')}</select>
+      <span class="grow"></span>
       <button class="tb star ${n.fav ? 'fav' : ''}" data-act="nfav" aria-label="Favorita">${I.star}</button>
       <button class="tb ${S.delArmed === 'note' ? 'on' : ''}" data-act="ndel" aria-label="Apagar a nota">${S.delArmed === 'note' ? 'Apagar?' : I.trash}</button></div>
     <div class="ned-tools" id="nTools">
@@ -538,7 +540,8 @@ function noteEditor(n) {
       ${tb('nfmt', '•', 'Lista', 'insertUnorderedList')}${tb('nfmt', '1.', 'Lista numerada', 'insertOrderedList')}${tb('ntodo', '☐', 'Tarefas')}<span class="sep"></span>
       ${Object.entries(HL_COLORS).map(([k, c]) => `<button class="sw" data-act="nhl" data-v="${c}" style="background:${c}" aria-label="Destacar a ${COLOR_NAMES[k]}"></button>`).join('')}${tb('nhl', 'Tirar', 'Tirar o destaque', 'transparent')}
     </div>
-    <div class="ned-scroll"><input class="ned-title" id="nTitle" value="${esc(n.title)}" aria-label="Título"><div class="ned-body" id="nBody" contenteditable="true">${cleanHtml(n.html)}</div></div>
+    <div class="ned-scroll"><input class="ned-title" id="nTitle" value="${esc(n.title)}" aria-label="Título"><div class="ned-stamp">${esc(noteStamp(n.created))}</div><div class="ned-body" id="nBody" contenteditable="true">${cleanHtml(n.html)}</div></div>
+    <div class="ned-count" id="nCount"></div>
   </div>`;
 }
 // a barra do editor não pode tirar o cursor do texto
@@ -565,7 +568,7 @@ const SCREENS = {
     const items = zoom.data().items.slice(0, 6);
     return `<div class="scr">
       ${S.update ? `<div class="banner"><span>Há uma versão nova do Zeus para Android: ${esc(S.update.version)}</span><button class="btn" data-act="update">Descarregar</button></div>` : ''}
-      ${ctxSeg()}
+
       <div class="home-head"><div><div class="clock" id="clock">${fmtTime(now)}</div><div class="date"><i class="cdot" style="background:${ctxColor(ctxK())}"></i>${esc(CTX[ctxK()].name)} · ${esc(now.toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }))}</div></div>${wxNow()}</div>
       ${wxForecast()}
       <form id="homeSearch" autocomplete="off"><input class="inp" id="homeQ" type="text" enterkeyhint="go" placeholder="Pesquisar ou escrever um endereço" autocapitalize="off" spellcheck="false"></form>
@@ -598,7 +601,7 @@ const SCREENS = {
     const k = ctxK(), allMac = S.macTabs || [], macCtx = t => (!t.ctx ? k : CTXS.includes(t.ctx) ? t.ctx : ctxBase(t.ctx)), mac = allMac.filter(t => macCtx(t) === k), other = allMac.length - mac.length, list = spaceTabs();
     const macBy = {}; mac.forEach(t => { (macBy[t.space || ''] = macBy[t.space || ''] || []).push(t); });
     return `<div class="scr">
-      ${ctxSeg()}
+
       <div class="tabs-head"><h1>Separadores</h1>${S.tabs.length ? `<button class="btn ${S.closeAll ? 'armed' : 'ghost'}" data-act="closeAll">${S.closeAll ? `Fechar os ${S.tabs.length}?` : 'Fechar todos'}</button>` : ''}<button class="btn" data-act="newTab">+ Novo separador</button></div>
       <div class="sp-chips">${ctxSpaces().map(x => `<button class="chip ${x.id === S.space ? 'on' : ''}" data-act="space" data-s="${esc(x.id)}">${esc(x.name)} · ${S.tabs.filter(t => t.space === x.id).length}</button>`).join('')}<button class="chip add" data-act="spaceAdd">+ Espaço</button><button class="chip add" data-act="spaceEdit">Mudar o nome…</button></div>
       ${list.length ? `<div class="tgrid" id="tgrid">${list.map(t => `<div class="tcard ${t.id === S.current ? 'cur' : ''}" data-tab="${t.id}">
@@ -657,6 +660,7 @@ function renderHlPanel() {
 }
 function renderOverlay(force) {
   const ov = $('#overlay');
+  if (S.overlay === 'nfol') { ov.innerHTML = folderSheet(); ov.dataset.k = 'nfol'; ov.classList.add('on'); return; }
   if (S.overlay === 'ctx') { ov.innerHTML = ctxSheet(); ov.dataset.k = 'ctx'; ov.classList.add('on'); return; }
   if (S.overlay === 'task' || S.overlay === 'area') {
     const key = S.overlay + ':' + (S.overlay === 'task' ? S.taskOpen : S.areaOpen);
@@ -709,6 +713,7 @@ function renderOverlay(force) {
 document.addEventListener('click', async e => {
   if (Date.now() - (S.longAt || 0) < 800 && !e.target.closest('#overlay .sheet')) return;   // o toque longo não abre o separador
   if (zeus6Click(e)) return;
+  if (notas9Click(e)) return;
   const g = e.target.closest('[data-go]');
   if (g) { go(g.dataset.go); return; }
   const b = e.target.closest('[data-act]');
@@ -754,7 +759,7 @@ document.addEventListener('click', async e => {
     case 'nopen': flushEditor(); S.noteOpen = b.dataset.id; S.delArmed = null; render(true); break;
     case 'nclose': closeNote(); break;
     case 'nfolder': flushEditor(); S.notesFolder = b.dataset.f; render(true); break;
-    case 'naddfolder': { const name = prompt('Nome da pasta nova'); if (name && name.trim()) { const v = name.trim().replace(/[\/\\:*?"<>|]/g, ' ').slice(0, 80); if (!notesDoc.folders.includes(v)) { notesDoc.folders.push(v); notesDoc.foldersAt = Date.now(); saveNotes(); } S.notesFolder = 'f:' + v; render(true); } break; }
+    case 'naddfolder': { const v = cleanFolderName(prompt('Nome da pasta nova')); if (v) { fAdd(v); S.notesFolder = 'f:' + v; render(true); } break; }
     case 'nfav': { flushEditor(); const n = noteById(S.noteOpen); if (n) { touchNote(n.id, { fav: !n.fav }); render(true); } break; }
     case 'ndel': {
       if (S.delArmed !== 'note') { S.delArmed = 'note'; render(true); setTimeout(() => { if (S.delArmed === 'note') { S.delArmed = null; render(true); } }, 4000); break; }

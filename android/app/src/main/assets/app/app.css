@@ -557,3 +557,41 @@ h1 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
 [data-skin="olimpo"] .tcard { border-color: color-mix(in srgb, var(--ctx) 45%, transparent); }
 [data-skin="olimpo"] .tcard.cur { border-color: var(--ctx); }
 .ctxsheet .list button { justify-content: flex-start; }
+
+/* ================= 0.9.0: Notas como no Mac (pastas, cores, meses, data, contagem, links) + contexto em destaque ================= */
+.ctxtop { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; background: color-mix(in srgb, var(--c, var(--ctx)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c, var(--ctx)) 45%, transparent); flex-shrink: 0; max-width: 190px; }
+.ctxtop i { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--ctx)); flex-shrink: 0; }
+.ctxtop b { font-size: 16px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (orientation: portrait) { .ctxtop { max-width: 130px; padding: 0 10px; } .ctxtop b { font-size: 14px; } }
+.chip.sub { font-size: 12.5px; opacity: .9; }
+.ftag { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
+.ftag i { width: 8px; height: 8px; border-radius: 2px; background: var(--fc, var(--line2)); }
+.nt-mh { display: flex; align-items: center; gap: 8px; width: 100%; padding: 14px 12px 6px; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); text-align: left; }
+.nt-mh i { font-style: normal; width: 12px; }
+.nt-mh span { margin-left: auto; font-weight: 500; }
+.nt-sec { padding: 16px 12px 4px; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ftiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 6px 4px 10px; }
+.ftile { --fc: var(--muted); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px 12px; border-radius: 14px; border: 1px solid var(--line2); background: var(--card, #fff); text-align: left; min-height: 92px; border-top: 4px solid var(--fc); }
+.ftile .fic { color: var(--fc); }
+.ftile b { font-size: 14.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.ftile small { color: var(--muted); font-size: 12px; }
+.nt-fhead { --fc: var(--muted); display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; }
+.nt-fhead .nt-back { font-size: 13.5px; color: var(--soft); padding: 8px 4px; }
+.nt-fhead b { flex: 1; min-width: 0; font-size: 16px; display: flex; align-items: center; gap: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-fhead b i { width: 11px; height: 11px; border-radius: 3px; background: var(--fc); flex-shrink: 0; }
+.nt-fhead .more { width: 40px; height: 36px; border-radius: 10px; font-size: 20px; color: var(--muted); }
+.aswatch .none { background: transparent; border: 1px dashed var(--line2) !important; color: var(--muted); }
+.aswatch .none.on { border: 3px solid var(--fg) !important; }
+.sheet h2 .cdot { width: 12px; height: 12px; }
+.ned-stamp { padding: 0 32px 10px; color: var(--muted); font-size: 13px; }
+.ned { display: flex; flex-direction: column; }
+.ned-count { flex-shrink: 0; padding: 8px 18px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ned-count span { opacity: .75; }
+.ned-count.sel { color: var(--fg); }
+.ned-body a { color: #1a5fb4; text-decoration: underline; }
+.linkchip { position: fixed; z-index: 60; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: #1a1a1a; color: #fff; font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.linkchip span { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .8; }
+.linkchip button { height: 34px; padding: 0 14px; border-radius: 9px; background: #fff; color: #1a1a1a; font-weight: 600; }
+[data-skin="olimpo"] .ftile { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .12); border-top-color: var(--fc); }
+[data-skin="olimpo"] .linkchip { background: rgba(16, 20, 30, .95); border: 1px solid rgba(255, 255, 255, .16); }
+[data-skin="olimpo"] .linkchip button { background: var(--acento); color: #04060a; }
