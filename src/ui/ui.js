@@ -1058,7 +1058,7 @@ function renderScores(list) {
   const bar = $('#scorebar');
   // um golo novo faz a barra voltar a aparecer, mesmo que tenha sido fechada
   scoreList.forEach(m => { if (m.goalAt && scoreGoalSeen.get(m.id) !== m.goalAt) { scoreGoalSeen.set(m.id, m.goalAt); scoreHidden.delete(m.id); } });
-  const show = scoreList.filter(m => !scoreHidden.has(m.id) && (!simpleLay() || m.state === 'live' || m.state === 'break'));   // layout simples: a barra só aparece com jogo a decorrer
+  const show = scoreList.filter(m => !scoreHidden.has(m.id));   // os jogos de hoje (marcados, a decorrer e acabados), em qualquer layout
   const was = !bar.hidden;
   bar.hidden = !show.length;
   if (show.length) {
