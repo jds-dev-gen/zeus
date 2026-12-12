@@ -29,6 +29,13 @@ function newer(a, b) {
 const q = s => "'" + String(s).replace(/'/g, "'\\''") + "'";
 const run = (cmd, args) => new Promise((res, rej) => execFile(cmd, args, (err, out) => err ? rej(err) : res(out)));
 
+// apaga as pastas de atualizações antigas em userData/updates (fica só a da versão keep, se houver)
+function cleanUpdates(keep) {
+  const base = path.join(app.getPath('userData'), 'updates');
+  let names = []; try { names = fs.readdirSync(base); } catch (e) { return; }
+  for (const n of names) if (n !== keep && n !== 'instalar.sh') { try { fs.rmSync(path.join(base, n), { recursive: true, force: true }); } catch (e) { /* ok */ } }
+}
+
 class Updater {
   constructor({ getRepo, isEnabled, onStatus }) {
     this.getRepo = getRepo;
@@ -37,6 +44,8 @@ class Updater {
     this.status = { state: 'idle', current: app.getVersion() };
     this.pending = null;    // { version, appPath }
     this.busy = false;
+    // ao abrir, o que ficou de atualizações anteriores já não serve (a versão pronta só fica em memória)
+    setTimeout(() => { if (!this.busy && !this.pending) cleanUpdates(''); }, 8000);
     this.timer = null;
     this.installing = false;
   }
@@ -81,6 +90,8 @@ class Updater {
       if (!expected || !/^[a-f0-9]{64}$/.test(expected)) throw new Error('Falta a soma de verificação da versão ' + version + '.');
 
       const dir = path.join(app.getPath('userData'), 'updates', version);
+      // as versões descarregadas antes e nunca instaladas (cada uma ocupa ~0,5 GB) saem antes de descarregar a nova
+      cleanUpdates(version);
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
       const zip = path.join(dir, name);
@@ -101,7 +112,11 @@ class Updater {
       this.pending = { version, appPath };
       this.set({ state: 'ready', version });
     } catch (e) {
-      this.set({ state: 'error', message: e.message || String(e) });
+      // disco cheio: apaga o que ficou a meio e explica em português
+      if (/ENOSPC|No space left on device/i.test(String(e && e.message))) {
+        try { cleanUpdates(''); } catch (x) { /* ok */ }
+        this.set({ state: 'error', message: 'O disco do Mac está cheio: não há espaço para a atualização (precisa de cerca de 1 GB livre). Liberta espaço (Definições do Sistema › Geral › Armazenamento) e volta a tentar. O que ficou a meio já foi apagado.' });
+      } else this.set({ state: 'error', message: e.message || String(e) });
     } finally {
       this.busy = false;
     }
