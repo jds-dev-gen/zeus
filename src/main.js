@@ -328,7 +328,7 @@ function saveNow() {
       tabs: S.tabs.map(t => ({ url: t.url, title: t.title, favicon: t.favicon, space: t.space, partition: t.partition || null, sessionLabel: t.sessionLabel || null, label: t.label || undefined, labelHost: t.labelHost || undefined })),
       currentIndex: Math.max(0, S.tabs.findIndex(t => t.id === S.currentId)),
       spaces: S.spaces, later: S.later.slice(0, 40), closed: S.closed.slice(0, 15),
-      pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], ctxs: S.ctxs || null, ctxDefs: S.ctxDefs || [], ctxOrder: S.ctxOrder || null, ctxMeta: S.ctxMeta || {}, ctxLast: S.ctxLast || 'obs', favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
+      pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], ctxs: S.ctxs || null, ctxDefs: S.ctxDefs || [], appsShared: !!S.appsShared, ctxOrder: S.ctxOrder || null, ctxMeta: S.ctxMeta || {}, ctxLast: S.ctxLast || 'obs', favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
       siteZoom: S.siteZoom || {}, downloads: (S.downloads || []).slice(0, DL_MAX).map(d => d.state === 'progressing' ? { ...d, state: 'interrupted', paused: false } : d), visits: S.visits, history: S.history.slice(0, HISTORY_MAX), appLast: S.appLast, bounds: (encaixe && encaixe.boundsGuardar()) || (win && !win.isDestroyed() ? win.getNormalBounds() : S.bounds),
       claudeOpen: S.claudeOpen
     };
@@ -683,8 +683,13 @@ function ctxEnsure() {
       .slice(0, 40).map(t => ({ title: String(t.title || hostOfTab(t.url)).slice(0, 80), url: t.url, favicon: /^data:/.test(t.favicon || '') ? t.favicon : '', favHint: /^https?:/.test(t.favicon || '') ? t.favicon : undefined }));
     ch = true;
   });
+  // o menu das apps é o mesmo em todos os contextos (pedido do João): parte do que estava no Observador
+  if (!S.appsShared) { const base = ((S.ctxs.obs || {}).apps || []).slice(); CTX_KEYS.forEach(k => { if (S.ctxs[k]) S.ctxs[k].apps = base.slice(); }); S.appsShared = true; ch = true; }
+  else { const base = ((S.ctxs.obs || {}).apps || []); CTX_KEYS.forEach(k => { if (S.ctxs[k] && JSON.stringify(S.ctxs[k].apps) !== JSON.stringify(base)) { S.ctxs[k].apps = base.slice(); ch = true; } }); }
   if (ch) { saveState(); ctxFavicons(); }
 }
+// muda o menu das apps em todos os contextos de uma vez
+function ctxAppsAll(list) { CTX_KEYS.forEach(k => { if (S.ctxs[k]) S.ctxs[k].apps = list.slice(); }); }
 const linkKey = u => String(u || '').replace(/#.*$/, '').replace(/\/$/, '');
 // abrir um link de um espaço: se já está aberto, vai para esse separador; senão abre-o nesse espaço
 function linkOpen(url, spaceId) {
@@ -743,8 +748,9 @@ function ctxPin(k, appId, on) {
   ctxEnsure();
   if (!CTX_KEYS.includes(k)) k = kindOfSpace(k);
   const c = S.ctxs[k], a = appById(appId); if (!c || !a) return false;
-  c.apps = c.apps.filter(x => x !== appId && appById(x));
-  if (on) c.apps.push(appId);
+  const list = c.apps.filter(x => x !== appId && appById(x));
+  if (on) list.push(appId);
+  ctxAppsAll(list);
   saveState(); pushState(true); return true;
 }
 // os separadores recentes deste contexto, com a imagem (para o «Continuar» do Início)
@@ -3641,7 +3647,7 @@ function setupIPC() {
     saveState(); pushState(true); ctxFavicons(); return true;
   });
   handle('ctx:skin', (k, cor) => { ctxEnsure(); if (!CTX_KEYS.includes(k)) return false; S.ctxs[k].skin = cor ? String(cor).replace(/[^a-z]/g, '').slice(0, 20) : null; saveState(); pushState(true); return true; });
-  handle('ctx:order', (k, ids) => { ctxEnsure(); if (!CTX_KEYS.includes(k) || !Array.isArray(ids)) return false; const c = S.ctxs[k]; const set = new Set(c.apps); const nw = ids.map(String).filter(id => set.has(id)); c.apps.forEach(id => { if (!nw.includes(id)) nw.push(id); }); c.apps = nw; saveState(); pushState(true); return true; });
+  handle('ctx:order', (k, ids) => { ctxEnsure(); if (!CTX_KEYS.includes(k) || !Array.isArray(ids)) return false; const c = S.ctxs[k]; const set = new Set(c.apps); const nw = ids.map(String).filter(id => set.has(id)); c.apps.forEach(id => { if (!nw.includes(id)) nw.push(id); }); ctxAppsAll(nw); saveState(); pushState(true); return true; });
   handle('url:copy', u => { const url = String(u || ''); if (!/^(https?|file|zeus):/i.test(url)) return ''; clipboard.writeText(url); return url; });
   // fechar todos os separadores de um contexto (ficam em «reabrir fechados», ⇧⌘T); fica o Início desse contexto
   handle('tabs:closeCtx', k => {
@@ -3668,7 +3674,7 @@ function setupIPC() {
     const from = CTX_KEYS.includes(o.from) ? S.ctxs[o.from] : null;
     const starter = ['tarefas', 'notas'].filter(x => appById(x));
     S.ctxDefs.push({ id, name, color, base });
-    S.ctxs[id] = { apps: from ? (from.apps || []).slice() : starter, pages: from ? JSON.parse(JSON.stringify(from.pages || [])) : [], feed: (S.ctxs[base] || {}).feed || null };
+    S.ctxs[id] = { apps: ((S.ctxs.obs || {}).apps || starter).slice(), pages: from ? JSON.parse(JSON.stringify(from.pages || [])) : [], feed: (S.ctxs[base] || {}).feed || null };
     ctxSync();
     S.spaces.push({ id: 's' + Date.now().toString(36) + id.slice(-4), name, kind: id, links: [], holder: true });   // onde ficam os separadores deste contexto (não aparece nos Espaços)
     saveState(); pushState(true); return id;
@@ -4008,6 +4014,7 @@ app.on('open-file', (e, p) => {
 });
 app.whenReady().then(async () => {
   loadState();
+  try { ctxEnsure(); } catch (e) { /* o menu partilhado das apps acerta-se na primeira ação */ }
   zoom = new Zoom(app.getPath('userData'), zoomChanged);
   nativeTheme.themeSource = themeSource();
   vigiarOlimpo();
