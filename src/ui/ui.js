@@ -1103,6 +1103,7 @@ $('#scorebar').addEventListener('click', e => {
 });
 /* ---------- Futebol: a bola abre a página "Futebol hoje" (página própria do Zeus, como o Radar) ---------- */
 $('#scBall').addEventListener('click', () => Z.invoke('app:open', 'futebol'));
+$('#scSofa').addEventListener('click', () => Z.invoke('tab:new', { url: 'https://www.sofascore.com/pt/futebol' }));
 const renderBallOn = () => $('#scBall').classList.toggle('on', S && S.fullApp === 'futebol');
 
 function openTeams() {
