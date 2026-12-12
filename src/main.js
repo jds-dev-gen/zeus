@@ -1146,7 +1146,9 @@ async function captureThumb(id) {
 // os separadores abertos há menos tempo ficam no topo do seu espaço
 function toTop(tab) {
   const i = S.tabs.indexOf(tab); if (i >= 0) S.tabs.splice(i, 1);
-  const first = S.tabs.findIndex(x => x.space === tab.space);
+  // no layout simples a lista da direita junta os espaços todos do contexto: a página nova vai para o topo do contexto
+  const k = S.settings.layout === 'simple' ? kindOfSpace(tab.space) : null;
+  const first = S.tabs.findIndex(x => k ? kindOfSpace(x.space) === k : x.space === tab.space);
   if (first < 0) S.tabs.push(tab); else S.tabs.splice(first, 0, tab);
 }
 function newTab({ url, space, activate = true, title, partition = null, sessionLabel = null } = {}) {
