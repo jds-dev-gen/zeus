@@ -196,7 +196,13 @@ function toBlocks(root) {
 /* ================================================================== */
 /* Lista e pastas                                                       */
 /* ================================================================== */
-let loadPending = false;
+let loadPending = false, dragSince = 0;
+// «a arrastar» só conta enquanto há mesmo um arrasto: se o fim se perder, desliga-se sozinho (senão nada novo aparecia no ecrã)
+const dragging = () => document.body.classList.contains('dragnote') && Date.now() - dragSince < 20000;
+function dragDone() { if (!document.body.classList.contains('dragnote')) return; document.body.classList.remove('dragnote'); setTimeout(() => { if (loadPending) { loadPending = false; renderSide(); renderList(); renderSync(); renderDrive(); } else if (drivePending) renderDrive(); }, 0); }
+['dragend', 'drop'].forEach(k => window.addEventListener(k, () => setTimeout(dragDone, 0), true));
+['mouseup', 'pointerdown', 'keydown'].forEach(k => window.addEventListener(k, () => setTimeout(dragDone, 0), true));
+new MutationObserver(() => { if (document.body.classList.contains('dragnote')) dragSince = Date.now(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 document.addEventListener('dragend', () => setTimeout(() => { if (loadPending && !document.body.classList.contains('dragnote')) { loadPending = false; renderSide(); renderList(); renderSync(); renderDrive(); } }, 0));
 async function load(keepCur = true) {
   L = (await Z.list()) || L;
@@ -207,7 +213,7 @@ async function load(keepCur = true) {
     if (!dirty && !saving && n.updated && cur.updated && Math.abs(n.updated - cur.updated) > 1500) openNote(cur.id);
   }
   // a meio de um arrasto não se redesenha nada (a pasta por baixo do rato era trocada e a largada perdia-se): fica para o fim
-  if (document.body.classList.contains('dragnote')) { loadPending = true; return; }
+  if (dragging()) { loadPending = true; return; }
   renderSide(); renderList(); renderSync(); renderDrive();
   if (!keepCur && !cur && filtered().length) openNote(filtered()[0].id);
 }
@@ -319,8 +325,9 @@ $('#side').addEventListener('keydown', async e => {
   }
 });
 $('#side').addEventListener('focusout', e => {
-  if (e.target.id === 'newF' && addingFolder) { setTimeout(() => { if (addingFolder && document.activeElement && document.activeElement.id !== 'newF') { addingFolder = false; renderSide(); } }, 150); }
-  if (e.target.id === 'newSub' && addingSub) { setTimeout(() => { if (addingSub && (!document.activeElement || document.activeElement.id !== 'newSub')) { addingSub = null; renderSide(); } }, 150); }
+  if (e.target.id === 'newF' && addingFolder) { const inp = e.target; setTimeout(async () => { if (addingFolder && (!document.activeElement || document.activeElement.id !== 'newF')) { const name = inp.value.trim(); addingFolder = false; if (name) { const f = await Z.addFolder(name); if (f) view = 'f:' + f; await load(); } else renderSide(); } }, 150); }
+  // clicar fora também cria (se houver nome)
+  if (e.target.id === 'newSub' && addingSub) { const inp = e.target; setTimeout(async () => { if (addingSub && (!document.activeElement || document.activeElement.id !== 'newSub')) { const name = inp.value.trim(), par = addingSub; addingSub = null; if (name) { const f = await Z.addFolder(name, par); if (f) view = 'f:' + f; await load(); } else renderSide(); } }, 150); }
   if (e.target.id === 'renF' && editingFolder) { setTimeout(() => { if (editingFolder && (!document.activeElement || document.activeElement.id !== 'renF')) { editingFolder = null; renderSide(); } }, 150); }
 });
 // arrastar uma nota para uma pasta
@@ -608,7 +615,7 @@ let drivePending = false;
 function renderDrive() {
   if (drivePath == null) return;
   // a meio de um arrasto não se redesenha (o cartão arrastado deixaria de existir e o arrasto era cancelado)
-  if (document.body.classList.contains('dragnote')) { drivePending = true; return; }
+  if (dragging()) { drivePending = true; return; }
   drivePending = false;
   const p = drivePath, parts = p ? p.split('/') : [];
   const crumbs = [`<button type="button" data-dgo="" data-drop="">Pastas</button>`].concat(parts.map((x, i) => `<i>›</i><button type="button" data-dgo="${esc(parts.slice(0, i + 1).join('/'))}" ${i < parts.length - 1 ? `data-drop="${esc(parts.slice(0, i + 1).join('/'))}"` : 'class="here"'}>${esc(x)}</button>`)).join('');
@@ -654,7 +661,7 @@ $('#drive').addEventListener('keydown', async e => {
   if (e.key === 'Enter') { const name = e.target.value.trim(), p = drivePath; dNewF = false; if (name) await Z.addFolder(name, p || ''); await load(); renderDrive(); }
   if (e.key === 'Escape') { dNewF = false; renderDrive(); }
 });
-$('#drive').addEventListener('focusout', e => { if (e.target.id === 'dRenF') setTimeout(() => { if (dRen && document.activeElement?.id !== 'dRenF') { dRen = null; renderDrive(); } }, 150); if (e.target.id === 'dNewF') setTimeout(() => { if (dNewF && document.activeElement?.id !== 'dNewF') { dNewF = false; renderDrive(); } }, 150); });
+$('#drive').addEventListener('focusout', e => { if (e.target.id === 'dNewF') { const inp = e.target; setTimeout(async () => { if (dNewF && document.activeElement?.id !== 'dNewF') { const name = inp.value.trim(), p = drivePath; dNewF = false; if (name) { await Z.addFolder(name, p || ''); await load(); } renderDrive(); } }, 150); return; } if (e.target.id === 'dRenF') setTimeout(() => { if (dRen && document.activeElement?.id !== 'dRenF') { dRen = null; renderDrive(); } }, 150); if (e.target.id === 'dNewF') setTimeout(() => { if (dNewF && document.activeElement?.id !== 'dNewF') { dNewF = false; renderDrive(); } }, 150); });
 $('#list').addEventListener('click', e => { if (e.target.closest('[data-dback]')) { e.stopPropagation(); const p = driveBack; openDrive(p || ''); } }, true);
 // arrastar notas dentro da vista de pastas
 $('#drive').addEventListener('dragstart', e => {
