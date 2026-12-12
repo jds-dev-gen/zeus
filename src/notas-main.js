@@ -38,6 +38,13 @@ function setupNotas(x) {
   const TPL_SEED = [{ id: 'editores', name: 'Reunião de editores', title: 'Reunião de editores — {data}', folder: 'Observador',
     html: ['Destaques do dia', 'Política', 'Economia', 'Sociedade', 'Mundo', 'Desporto · Cultura', 'Multimédia · Podcasts · Rádio'].map(h => `<h2>${h}</h2><ul><li><br></li></ul>`).join('') + '<h2>Tarefas saídas da reunião</h2><ul class="todo"><li><br></li></ul>' }];
   const tplClean = list => (Array.isArray(list) ? list : []).slice(0, 60).map(t => ({ id: str(t && t.id, 40) || ('t' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), name: str(t && t.name, 80).trim() || 'Template', title: str(t && t.title, 160), folder: str(t && t.folder, 120), html: str(t && t.html, 400000) }));
+  // cores das pastas: guardadas aqui (e não só no ecrã) para irem também para o Apolo
+  const FCOL_FILE = path.join(UD, 'notas-pastas.json');
+  const fcolRead = () => { try { const o = JSON.parse(fs.readFileSync(FCOL_FILE, 'utf8')); return { fcols: o.fcols || {}, at: +o.at || 0 }; } catch (e) { return { fcols: {}, at: 0 }; } };
+  const fcolWrite = (fcols, at) => { try { const tmp = FCOL_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify({ fcols, at })); fs.renameSync(tmp, FCOL_FILE); } catch (e) { /* ok */ } };
+  const fcolOk = o => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).filter(([k, v]) => k && /^#[0-9a-f]{6}$/i.test(String(v))).slice(0, 500));
+  h('folderColors', () => fcolRead());
+  h('setFolderColors', o => { fcolWrite(fcolOk(o), Date.now()); return true; });
   h('templates', () => { try { return tplClean(JSON.parse(fs.readFileSync(TPL_FILE, 'utf8'))); } catch (e) { return tplClean(TPL_SEED); } });
   h('setTemplates', list => { const l = tplClean(list); try { fs.writeFileSync(TPL_FILE, JSON.stringify(l, null, 1)); } catch (e) { return { ok: false, error: 'Não consegui guardar os templates.' }; } return { ok: true, list: l }; });
 
@@ -504,7 +511,8 @@ function setupNotas(x) {
       for (const id of Object.keys(mirror.notes)) if (!live.has(id)) { mirror.del[id] = Math.max(+mirror.del[id] || 0, Date.now()); delete mirror.notes[id]; }
       const folders = (notas.folderList || []).slice();
       if (JSON.stringify(folders) !== JSON.stringify(mirror.folders)) { mirror.folders = folders; mirror.foldersAt = Date.now(); }
-      const doc = mergeNotas({ notes: out, folders: mirror.folders, foldersAt: mirror.foldersAt, del: mirror.del }, {});
+      const fc = fcolRead();
+      const doc = mergeNotas({ notes: out, folders: mirror.folders, foldersAt: mirror.foldersAt, fcols: fc.fcols, fcolsAt: fc.at, del: mirror.del }, {});
       mirror.del = doc.del;   // os apagados com mais de 120 dias esquecem-se
       saveMirror();
       return doc;
@@ -544,6 +552,7 @@ function setupNotas(x) {
       }
       mirror.folders = (notas.folderList || []).slice();
       mirror.foldersAt = Math.max(mirror.foldersAt || 0, d.foldersAt || 0);
+      { const fc = fcolRead(); if ((d.fcolsAt || 0) > fc.at) fcolWrite(fcolOk(d.fcols), d.fcolsAt); }
       saveMirror();
       send('changed');
     })

@@ -24,6 +24,9 @@ function normalizeNotas(j) {
     })) : [],
     folders: Array.isArray(d.folders) ? d.folders.filter(f => typeof f === 'string' && f) : [],
     foldersAt: +d.foldersAt || 0,
+    // cores das pastas ({ pasta: '#rrggbb' }) e quando mudaram (ganha a mudança mais recente)
+    fcols: Object.fromEntries(Object.entries(obj(d.fcols)).filter(([k, v]) => k && /^#[0-9a-f]{6}$/i.test(String(v)))),
+    fcolsAt: +d.fcolsAt || 0,
     del: obj(d.del)
   };
 }
@@ -40,7 +43,8 @@ function mergeNotas(a, b, now) {
     .sort((p, q) => (Date.parse(q.created) || 0) - (Date.parse(p.created) || 0) || (p.id < q.id ? -1 : 1));
   const first = b.foldersAt > a.foldersAt ? b : a;
   const folders = [...new Set([...first.folders, ...notes.map(n => n.folder).filter(Boolean)])].sort((x, y) => x.localeCompare(y, 'pt'));
-  return { v: 1, notes, folders, foldersAt: Math.max(a.foldersAt, b.foldersAt), del };
+  const fc = b.fcolsAt > a.fcolsAt ? b : a;
+  return { v: 1, notes, folders, foldersAt: Math.max(a.foldersAt, b.foldersAt), fcols: fc.fcols, fcolsAt: fc.fcolsAt, del };
 }
 
 const api = { mergeNotas, normalizeNotas };

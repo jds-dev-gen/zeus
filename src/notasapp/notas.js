@@ -32,6 +32,15 @@ let fClosed = new Set(lsGet('notas.fclosed', []));      // pastas com as subpast
 let mOpen = lsGet('notas.mopen', {});
 // cores das pastas (as subpastas ficam com a cor da pasta-mãe, se não tiverem a sua)
 let fCol = lsGet('notas.fcol', {}), colPick = null;
+// as cores vêm do Zeus (ficam iguais no Apolo); as que só estavam neste ecrã passam para lá da primeira vez
+async function fColLoad() {
+  try {
+    const r = await Z.folderColors();
+    if (r && r.at) { if (JSON.stringify(r.fcols) !== JSON.stringify(fCol)) { fCol = r.fcols || {}; lsSet('notas.fcol', fCol); renderSide(); renderList(); renderDrive(); } }
+    else if (Object.keys(fCol).length) await Z.setFolderColors(fCol);
+  } catch (e) { /* fica a cópia local */ }
+}
+function fColSave() { lsSet('notas.fcol', fCol); Z.setFolderColors(fCol).catch(() => {}); }
 const F_COLS = ['#E5534B', '#F0883E', '#D4A72C', '#57AB5A', '#39C5CF', '#539BF5', '#986EE2', '#E275AD', '#8B949E'];
 const fColor = f => fCol[f] || (f && f.includes('/') ? fCol[f.split('/')[0]] : '') || '';                     // meses abertos/fechados à mão: { 'pasta|2026-11': true/false }
 let lastColor = '#c62828', lastHl = 'yellow';
@@ -206,6 +215,7 @@ new MutationObserver(() => { if (document.body.classList.contains('dragnote')) d
 document.addEventListener('dragend', () => setTimeout(() => { if (loadPending && !document.body.classList.contains('dragnote')) { loadPending = false; renderSide(); renderList(); renderSync(); renderDrive(); } }, 0));
 async function load(keepCur = true) {
   L = (await Z.list()) || L;
+  fColLoad();
   if (cur && !L.notes.some(n => n.id === cur.id)) { cur = null; showNote(null); }
   else if (cur) {
     const n = L.notes.find(x => x.id === cur.id); cur.folder = n.folder; cur.fav = n.fav; renderMeta();
@@ -274,7 +284,7 @@ $('#side').addEventListener('click', async e => {
   const tw = t.closest('[data-tw]'); if (tw) { e.stopPropagation(); const k = tw.dataset.tw; fClosed.has(k) ? fClosed.delete(k) : fClosed.add(k); lsSet('notas.fclosed', [...fClosed]); return renderSide(); }
   const cb = t.closest('[data-col]'); if (cb) { e.stopPropagation(); colPick = colPick === cb.dataset.col ? null : cb.dataset.col; return renderSide(); }
   const sc = t.closest('[data-setcol]');
-  if (sc && colPick) { e.stopPropagation(); if (sc.dataset.setcol) fCol[colPick] = sc.dataset.setcol; else delete fCol[colPick]; lsSet('notas.fcol', fCol); colPick = null; renderSide(); renderList(); return; }
+  if (sc && colPick) { e.stopPropagation(); if (sc.dataset.setcol) fCol[colPick] = sc.dataset.setcol; else delete fCol[colPick]; fColSave(); colPick = null; renderSide(); renderList(); return; }
   if (colPick) { colPick = null; renderSide(); }
   const as = t.closest('[data-addsub]'); if (as) { e.stopPropagation(); addingSub = as.dataset.addsub; fClosed.delete(addingSub); return renderSide(); }
   const ren = t.closest('[data-ren]'); if (ren) { e.stopPropagation(); editingFolder = ren.dataset.ren; return renderSide(); }
@@ -320,7 +330,7 @@ $('#side').addEventListener('keydown', async e => {
     if (e.key === 'Escape') { addingSub = null; renderSide(); }
   }
   if (e.target.id === 'renF') {
-    if (e.key === 'Enter') { const old = e.target.dataset.old, name = e.target.value.trim(); editingFolder = null; await flush(); const f = name && name !== old ? await Z.renameFolder(old, name) : null; if (f && view === 'f:' + old) view = 'f:' + f; if (f) { for (const k of Object.keys(fCol)) if (k === old || k.startsWith(old + '/')) { fCol[f + k.slice(old.length)] = fCol[k]; delete fCol[k]; } lsSet('notas.fcol', fCol); } load(); }
+    if (e.key === 'Enter') { const old = e.target.dataset.old, name = e.target.value.trim(); editingFolder = null; await flush(); const f = name && name !== old ? await Z.renameFolder(old, name) : null; if (f && view === 'f:' + old) view = 'f:' + f; if (f) { for (const k of Object.keys(fCol)) if (k === old || k.startsWith(old + '/')) { fCol[f + k.slice(old.length)] = fCol[k]; delete fCol[k]; } fColSave(); } load(); }
     if (e.key === 'Escape') { editingFolder = null; renderSide(); }
   }
 });
@@ -680,7 +690,7 @@ $('#drive').addEventListener('click', async e => {
 });
 $('#drive').addEventListener('keydown', async e => {
   if (e.target.id === 'dRenF') {
-    if (e.key === 'Enter') { const old = e.target.dataset.old, name = e.target.value.trim(); dRen = null; const f = name && name !== old.split('/').pop() ? await Z.renameFolder(old, name) : null; if (f) { for (const k of Object.keys(fCol)) if (k === old || k.startsWith(old + '/')) { fCol[f + k.slice(old.length)] = fCol[k]; delete fCol[k]; } lsSet('notas.fcol', fCol); } await load(); renderDrive(); }
+    if (e.key === 'Enter') { const old = e.target.dataset.old, name = e.target.value.trim(); dRen = null; const f = name && name !== old.split('/').pop() ? await Z.renameFolder(old, name) : null; if (f) { for (const k of Object.keys(fCol)) if (k === old || k.startsWith(old + '/')) { fCol[f + k.slice(old.length)] = fCol[k]; delete fCol[k]; } fColSave(); } await load(); renderDrive(); }
     if (e.key === 'Escape') { dRen = null; renderDrive(); }
     return;
   }
@@ -735,7 +745,7 @@ fMenu.addEventListener('mousedown', e => e.preventDefault());
 fMenu.addEventListener('click', async e => {
   const f = fMenuF; if (!f) return;
   const c = e.target.closest('[data-fmcol]');
-  if (c) { if (c.dataset.fmcol) fCol[f] = c.dataset.fmcol; else delete fCol[f]; lsSet('notas.fcol', fCol); renderFMenu(); renderSide(); renderList(); renderDrive(); return; }
+  if (c) { if (c.dataset.fmcol) fCol[f] = c.dataset.fmcol; else delete fCol[f]; fColSave(); renderFMenu(); renderSide(); renderList(); renderDrive(); return; }
   const a = e.target.closest('[data-fm]'); if (!a) return;
   const k = a.dataset.fm;
   if (k === 'del' && !fMenuDel) { fMenuDel = true; renderFMenu(); return; }
