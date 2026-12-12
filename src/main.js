@@ -3818,6 +3818,57 @@ function setupIPC() {
     catch (e) { try { zeusSession.extensions.removeExtension(id); } catch (_) { /* ok */ } }
     pushExtensions();
   });
+  // ---------- espaço em disco: o que o Zeus ocupa e o que se pode limpar ----------
+  const CACHE_DIRS = new Set(['Cache', 'Code Cache', 'GPUCache', 'DawnCache', 'DawnGraphiteCache', 'DawnWebGPUCache', 'ShaderCache', 'GrShaderCache', 'CacheStorage', 'component_crx_cache', 'blob_storage']);
+  async function duSize(p) {
+    let st; try { st = await fs.promises.lstat(p); } catch (e) { return 0; }
+    if (!st.isDirectory()) return st.size;
+    let n = 0, list = []; try { list = await fs.promises.readdir(p); } catch (e) { return 0; }
+    for (const x of list) n += await duSize(path.join(p, x));
+    return n;
+  }
+  async function duCaches(p, depth) {   // soma das pastas de cache (também dentro de cada app/sessão)
+    let n = 0, list = []; try { list = await fs.promises.readdir(p, { withFileTypes: true }); } catch (e) { return 0; }
+    for (const d of list) {
+      if (!d.isDirectory()) continue;
+      const q = path.join(p, d.name);
+      if (CACHE_DIRS.has(d.name)) n += await duSize(q);
+      else if (depth < 5 && d.name !== 'updates' && d.name !== 'gravacoes' && d.name !== 'whisper') n += await duCaches(q, depth + 1);
+    }
+    return n;
+  }
+  handle('storage:usage', async () => {
+    const UD = app.getPath('userData');
+    let free = null, disk = null;
+    try { const f = fs.statfsSync(UD); free = f.bavail * f.bsize; disk = f.blocks * f.bsize; } catch (e) { /* sem informação */ }
+    const [total, cache, updates, rec, whisper, videos] = await Promise.all([
+      duSize(UD), duCaches(UD, 0), duSize(path.join(UD, 'updates')), duSize(path.join(UD, 'gravacoes')), duSize(path.join(UD, 'whisper')), duSize(path.join(UD, 'videos'))
+    ]);
+    const pend = updater && updater.pending ? updater.pending.version : null;
+    return { free, disk, total, cache, updates, rec, whisper, videos, other: Math.max(0, total - cache - updates - rec - whisper - videos), pending: pend };
+  });
+  handle('storage:clear', async what => {
+    const UD = app.getPath('userData');
+    if (what === 'cache') {
+      const parts = []; try { for (const d of fs.readdirSync(path.join(UD, 'Partitions'))) parts.push('persist:' + d); } catch (e) { /* ok */ }
+      const sessions = [zeusSession, session.defaultSession, ...parts.map(p => { try { return session.fromPartition(p); } catch (e) { return null; } })].filter(Boolean);
+      for (const ses of new Set(sessions)) {
+        try { await ses.clearCache(); } catch (e) { /* ok */ }
+        try { await ses.clearCodeCaches({}); } catch (e) { /* ok */ }
+        try { await ses.clearStorageData({ storages: ['shadercache'] }); } catch (e) { /* ok */ }
+      }
+      return true;
+    }
+    if (what === 'updates') {   // as versões descarregadas e nunca instaladas (fica a que está pronta a instalar)
+      const base = path.join(UD, 'updates'), keep = updater && updater.pending ? updater.pending.version : '';
+      let names = []; try { names = fs.readdirSync(base); } catch (e) { return true; }
+      for (const n of names) if (n !== keep && n !== 'instalar.sh') { try { fs.rmSync(path.join(base, n), { recursive: true, force: true }); } catch (e) { /* ok */ } }
+      return true;
+    }
+    if (what === 'show-rec') { shell.openPath(path.join(UD, 'gravacoes')); return true; }
+    if (what === 'show-ud') { shell.openPath(UD); return true; }
+    return false;
+  });
   handle('data:clear', async what => {
     if (what === 'cache') await zeusSession.clearCache();
     if (what === 'history' || what === 'all') { S.history = []; S.visits = {}; S.closed = []; saveState(); pushState(); }

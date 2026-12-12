@@ -2340,6 +2340,7 @@ async function openSettings() {
       <div class="row-btns"><button class="btn ghost" type="button" id="clrHist">Apagar o histórico</button><button class="btn ghost" type="button" id="clrCache">Limpar a cache</button><button class="btn danger" type="button" id="clrAll">Apagar todos os dados</button></div></div>
     <div class="set-sec"><h3>Sincronização com o tablet</h3><div id="syncBox"><p class="hint">A carregar…</p></div></div>
     <div class="set-sec"><h3>Apolo — tarefas e notas</h3><div id="apoloBox"><p class="hint">A carregar…</p></div></div>
+    <div class="set-sec" id="setDisk"><h3>Espaço em disco</h3><div id="diskBox"><p class="hint">A calcular o espaço…</p></div></div>
     <div class="set-sec"><h3>Atualizações</h3>
       <div class="set-row"><span>Versão instalada: ${esc(S.versions.zeus)}</span>${segHTML('autoUpdate', String(st.autoUpdate !== false), [['true', 'Automáticas'], ['false', 'Desligadas']])}</div>
       <p class="hint" id="updLine"></p>
@@ -2348,7 +2349,7 @@ async function openSettings() {
       <div class="row-btns"><button class="btn ghost" type="button" id="updCheck">Procurar agora</button><button class="btn" type="button" id="updInstall" hidden>Reiniciar e instalar</button></div>
     </div>
     <div class="set-sec"><h3>Acerca</h3><p class="hint">Zeus ${esc(S.versions.zeus)} · Electron ${esc(S.versions.electron)} · Chromium ${esc(S.versions.chrome)}</p></div>`, 'wide');
-  setNav(); setFoldVals(); fillCtxThemes();
+  setNav(); setFoldVals(); fillCtxThemes(); renderDisk();
   refreshSettingsApps();
   $('#modal').querySelectorAll('[data-setting]').forEach(seg => seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -2602,6 +2603,35 @@ function renderSync(st) {
 Z.on('sync', renderSync);
 /* ---------- tarefas ⇄ Diário do Apolo ---------- */
 let AP = null;
+/* ---------- espaço em disco ---------- */
+const gb = n => n == null ? '—' : n >= 1e9 ? (n / 1e9).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + ' GB' : n >= 1e6 ? Math.round(n / 1e6).toLocaleString('pt-PT') + ' MB' : Math.max(0, Math.round(n / 1e3)) + ' KB';
+async function renderDisk(busy) {
+  const box = $('#diskBox'); if (!box) return;
+  let u; try { u = await Z.invoke('storage:usage'); } catch (e) { box.innerHTML = '<p class="hint">Não foi possível calcular o espaço.</p>'; return; }
+  if (!$('#diskBox')) return;
+  const low = u.free != null && u.free < 2e9, pct = u.disk ? Math.min(100, Math.round((1 - u.free / u.disk) * 100)) : null;
+  const row = (label, n, hint, btn) => `<div class="disk-row"><span class="dl">${label}<small>${hint}</small></span><b>${gb(n)}</b>${btn || '<span class="disk-sp"></span>'}</div>`;
+  box.innerHTML = `
+    <div class="disk-free ${low ? 'low' : ''}"><div><b>${gb(u.free)}</b> livres no Mac${u.disk ? ` de ${gb(u.disk)}` : ''}</div>${pct != null ? `<div class="disk-bar"><i style="width:${pct}%"></i></div>` : ''}
+      ${low ? `<p>O Mac tem pouco espaço. As atualizações do Zeus precisam de cerca de 1 GB livre. Limpar a cache do Zeus ajuda, mas o que mais ocupa costuma estar fora dele: vê em Definições do Sistema › Geral › Armazenamento.</p>` : ''}</div>
+    <div class="disk-list">
+      ${row('Cache dos sites e das apps', u.cache, 'Cópias temporárias. Limpar não termina sessões; os sites voltam a descarregá-las.', `<button class="btn ghost sm" type="button" data-diskclr="cache" ${busy === 'cache' ? 'disabled' : ''}>${busy === 'cache' ? 'A limpar…' : 'Limpar'}</button>`)}
+      ${row('Atualizações descarregadas', u.updates, u.pending ? `A versão ${esc(u.pending)} está pronta a instalar e fica.` : 'Versões descarregadas e ainda não instaladas.', u.updates > 1e6 ? `<button class="btn ghost sm" type="button" data-diskclr="updates">Apagar</button>` : '')}
+      ${row('Gravações das reuniões', u.rec, 'O áudio das reuniões gravadas nas Notas.', u.rec > 0 ? `<button class="btn ghost sm" type="button" data-diskclr="show-rec">Mostrar</button>` : '')}
+      ${row('Modelo de transcrição', u.whisper, 'Usado para transcrever as reuniões no Mac.', '')}
+      ${u.videos ? row('Vídeos descarregados', u.videos, 'Vídeos guardados pelo Zeus.', '') : ''}
+      ${row('Sessões e dados dos sites', u.other, 'Contas, definições e notas. Não se apaga daqui.', '')}
+    </div>
+    <div class="disk-tot"><span>Total ocupado pelo Zeus: <b>${gb(u.total)}</b></span><button class="btn ghost sm" type="button" data-diskclr="show-ud">Mostrar a pasta</button><button class="btn ghost sm" type="button" data-diskre>Recalcular</button></div>`;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-diskclr]'); if (b && b.closest('#diskBox')) {
+    const k = b.dataset.diskclr;
+    if (k === 'cache') { await renderDisk('cache'); await Z.invoke('storage:clear', 'cache'); toast('Cache do Zeus limpa'); return renderDisk(); }
+    await Z.invoke('storage:clear', k); if (k === 'updates') { toast('Atualizações descarregadas apagadas'); renderDisk(); } return;
+  }
+  if (e.target.closest('#diskBox [data-diskre]')) { $('#diskBox').innerHTML = '<p class="hint">A calcular o espaço…</p>'; renderDisk(); }
+});
 function renderApolo(st) {
   if (st) AP = st;
   const box = $('#apoloBox'); if (!box || !AP) return;
