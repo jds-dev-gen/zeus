@@ -426,12 +426,29 @@ body.drivenote .list, body.drivenote .lresize { display: none !important; }
 .pop .hd { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 6px 10px 3px; }
 .pop .spacing .hint { padding: 6px 10px 2px; font-size: 11.5px; }
 
-/* modo foco: a nota fica numa folha com margens, ao centro, como no Google Docs */
-body.focus .ed { background: var(--canvas); }
+/* modo foco: barra arredondada */
 body.focus .tools { margin: 10px 14px 0; border: 1px solid var(--line2); border-radius: 24px; background: var(--bg); padding: 4px 10px; }
-body.focus .page { padding: 18px 16px 0; }
-body.focus .docwrap { max-width: 816px; min-height: calc(100% - 18px); background: var(--paper); border: 1px solid var(--paperline); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); padding: 64px 80px 120px; }
-body.focus .status { background: var(--canvas); }
+/* vista de página: a nota fica numa folha com margens, ao centro, como no Google Docs (escolhe-se no botão da barra; por defeito só no modo foco) */
+body.paged .ed { background: var(--canvas); }
+body.paged .page { padding: 18px 16px 0; }
+body.paged .page > .docwrap { max-width: 816px; width: 100%; min-height: calc(100% - 18px); background: var(--paper); border: 1px solid var(--paperline); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); padding: 64px 80px 120px; }
+body.paged .status { background: var(--canvas); }
+/* índice dos títulos, à esquerda da nota */
+body.outl .page { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; column-gap: 8px; }
+body.outl .page > .docwrap { grid-column: 2; }
+.outline { grid-column: 1; grid-row: 1; position: sticky; top: 0; max-height: calc(100vh - 160px); overflow-y: auto; padding: 22px 6px 22px 14px; font-size: 13px; }
+.outline .oh { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); padding: 0 8px 8px; display: flex; justify-content: space-between; align-items: center; }
+.outline .oh button { border: 0; background: none; color: var(--faint); font-size: 14px; padding: 0 2px; }
+.outline .oh button:hover { color: var(--fg); }
+.outline a { display: block; padding: 5px 8px; border-radius: 7px; color: var(--soft); text-decoration: none; cursor: pointer; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; border-left: 2px solid transparent; }
+.outline a:hover { background: var(--surface); color: var(--fg); }
+.outline a.l1 { font-weight: 600; color: var(--fg); }
+.outline a.l2 { padding-left: 20px; }
+.outline a.l3 { padding-left: 32px; font-size: 12.5px; color: var(--muted); }
+.outline a.on { background: var(--surface2); color: var(--fg); }
+.outline .none { color: var(--muted); font-size: 12.5px; line-height: 1.5; padding: 4px 8px; }
+body.paged.outl .outline { padding-top: 6px; }
+.ed.off .outline { visibility: hidden; }
 /* janela estreita: anular/refazer saem da barra (continuam no ⌘Z / ⌘⇧Z) para a barra caber numa linha */
 .ed { container-type: inline-size; }
-@container (max-width: 760px) { .tools .ur { display: none; } .pstyle { min-width: 108px; padding: 0 6px 0 8px; } .tools .t { min-width: 25px; padding: 0 3px; } .tools .sep { margin: 0 2px; } .size { padding: 0 7px; } }
+@container (max-width: 760px) { .tools .ur { display: none; } .pstyle { min-width: 0; width: 106px; padding: 0 5px 0 7px; gap: 4px; } .pstyle span { overflow: hidden; text-overflow: ellipsis; } .tools [data-cmd="strikeThrough"], .tools #tMic { display: none; } .tools .t { min-width: 25px; padding: 0 3px; } .tools .sep { margin: 0 2px; } .size { padding: 0 7px; } }

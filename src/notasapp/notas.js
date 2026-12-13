@@ -544,7 +544,7 @@ function showNote(n) {
   if (!has) { doc.innerHTML = ''; titleEl.value = ''; $('#player').hidden = true; renderJob(); return; }
   titleEl.value = n.title; requestAnimationFrame(fitTitle);
   doc.innerHTML = sanitize(n.html) || '<p><br></p>';
-  doc.scrollTop = 0; $('#page').scrollTop = 0;
+  doc.scrollTop = 0; $('#page').scrollTop = 0; renderOutline();
   const a = $('#audio');
   if (n.audioUrl) { if (a.getAttribute('src') !== n.audioUrl) a.src = n.audioUrl; $('#player').hidden = false; } else { a.removeAttribute('src'); $('#player').hidden = true; }
   dirty = false;
@@ -606,7 +606,7 @@ function renderStatus() {
   const where = L.where.drive ? `no ${L.where.drive}` : 'no Mac';
   $('#saved').innerHTML = saving ? 'A guardar…' : dirty ? 'Por guardar…' : `<span class="ok">✓ Guardado ${esc(where)}${L.where.wordCopy ? ', com cópia em Word' : ''}</span>`;
 }
-function touch() { if (!cur) return; dirty = true; renderStatus(); clearTimeout(saveT); saveT = setTimeout(save, 900); }
+function touch() { if (!cur) return; dirty = true; renderStatus(); clearTimeout(saveT); saveT = setTimeout(save, 900); clearTimeout(outlT); outlT = setTimeout(renderOutline, 250); }
 async function save() {
   clearTimeout(saveT);
   if (!cur || !dirty) return;
@@ -887,6 +887,8 @@ $('#tools').addEventListener('click', e => {
   if (b.id === 'tMic') return rec ? null : startRec(cur.id);
   if (b.id === 'tMore') { const r = b.getBoundingClientRect(); return Z.noteMenu(cur.id, { x: r.left, y: r.bottom + 4 }); }
   if (b.id === 'mFocus') return setFocusMode(!document.body.classList.contains('focus'));
+  if (b.id === 'tPaged') return togglePaged();
+  if (b.id === 'tOutline') return setOutline($('#outline').hidden);
   const c = b.dataset.cmd; if (!c) return;
   restoreRange();
   if (c === 'undo' || c === 'redo') exec(c);
@@ -1246,7 +1248,47 @@ function setFocusMode(on) {
   document.body.classList.toggle('focus', on);
   $('#mFocus').classList.toggle('on', on);
   try { localStorage.setItem('notas.focus', on ? '1' : ''); } catch (e) { /* ok */ }
+  applyPaged();
 }
+/* vista de página ou vista limpa: escolhe-se no botão; fica guardada à parte para o modo normal (limpa por defeito) e para o modo foco (página por defeito) */
+const pagedKey = () => document.body.classList.contains('focus') ? 'notas.paged.focus' : 'notas.paged.normal';
+function isPaged() { let v = null; try { v = localStorage.getItem(pagedKey()); } catch (e) { /* ok */ } return v == null ? document.body.classList.contains('focus') : v === '1'; }
+function applyPaged() { const on = isPaged(); document.body.classList.toggle('paged', on); $('#tPaged').classList.toggle('on', on); }
+function togglePaged() { const on = !isPaged(); try { localStorage.setItem(pagedKey(), on ? '1' : '0'); } catch (e) { /* ok */ } applyPaged(); }
+/* índice: os títulos da nota (H1, H2, H3) para saltar para cada um */
+function setOutline(on) {
+  document.body.classList.toggle('outl', on); $('#outline').hidden = !on; $('#tOutline').classList.toggle('on', on);
+  try { localStorage.setItem('notas.outline', on ? '1' : ''); } catch (e) { /* ok */ }
+  if (on) renderOutline();
+}
+let outlT = null;
+function renderOutline() {
+  const box = $('#outline'); if (box.hidden) return;
+  const hs = [...doc.querySelectorAll('h1, h2, h3')].filter(h => h.textContent.trim());
+  box.innerHTML = `<div class="oh">Índice<button type="button" id="outX" title="Fechar o índice">×</button></div>` + (hs.length
+    ? hs.map((h, i) => `<a data-oi="${i}" class="l${h.tagName[1]}">${esc(h.textContent.trim())}</a>`).join('')
+    : '<div class="none">Ainda não há títulos nesta nota. Usa o menu do estilo (Título, Título 2, Título 3) para os criar.</div>');
+  markOutline();
+}
+function markOutline() {
+  const box = $('#outline'); if (box.hidden) return;
+  const hs = [...doc.querySelectorAll('h1, h2, h3')].filter(h => h.textContent.trim());
+  const top = $('#page').getBoundingClientRect().top + 90;
+  let k = -1; hs.forEach((h, i) => { if (h.getBoundingClientRect().top <= top) k = i; });
+  if (k < 0 && hs.length) k = 0;
+  box.querySelectorAll('a').forEach(a => a.classList.toggle('on', +a.dataset.oi === k));
+}
+$('#outline').addEventListener('mousedown', e => e.preventDefault());
+$('#outline').addEventListener('click', e => {
+  if (e.target.closest('#outX')) return setOutline(false);
+  const a = e.target.closest('[data-oi]'); if (!a) return;
+  const h = [...doc.querySelectorAll('h1, h2, h3')].filter(x => x.textContent.trim())[+a.dataset.oi]; if (!h) return;
+  const pg = $('#page');
+  pg.scrollTo({ top: pg.scrollTop + h.getBoundingClientRect().top - pg.getBoundingClientRect().top - 24, behavior: 'smooth' });
+  const r = document.createRange(); r.selectNodeContents(h); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); doc.focus({ preventScroll: true }); keepRange();
+});
+$('#page').addEventListener('scroll', () => { clearTimeout(outlT); outlT = setTimeout(markOutline, 60); });
+doc.addEventListener('input', () => { clearTimeout(outlT); outlT = setTimeout(renderOutline, 250); });
 
 /* ================================================================== */
 /* Menu da nota (vem do processo principal)                             */
@@ -1546,6 +1588,8 @@ Z.onChanged(() => { clearTimeout(window.__lt); window.__lt = setTimeout(() => lo
   setTheme(await Z.theme());
   tema = await Z.getTema() || 'zeus';
   try { if (localStorage.getItem('notas.focus')) setFocusMode(true); } catch (e) { /* ok */ }
+  applyPaged();
+  try { if (localStorage.getItem('notas.outline')) setOutline(true); } catch (e) { /* ok */ }
   jobs = await Z.jobs() || [];
   model = await Z.modelState() || model;
   await loadTrash();
