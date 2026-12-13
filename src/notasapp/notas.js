@@ -86,6 +86,18 @@ function cleanStyle(el, tag) {
   if (/line-through/.test(td)) out.push((/underline/.test(td) ? 'text-decoration:underline line-through' : 'text-decoration:line-through'));
   return out.join(';');
 }
+/* espaçamento dos parágrafos (como no Google Docs): entre linhas e antes/depois, guardado em cada parágrafo */
+const LH = [['Simples', '1.2'], ['1,15', '1.4'], ['1,5', '1.6', 'normal'], ['Duplo', '2.1']];
+const LH_OK = new Set(LH.map(x => x[1]));
+const MT = '14px';
+function blockStyle(n, tag) {
+  const st = n.style, out = [];
+  if ((tag === 'p' || /^h/.test(tag)) && okSize(st.fontSize)) out.push('font-size:' + okSize(st.fontSize) + 'px');
+  const lh = String(st.lineHeight || '').trim(); if (LH_OK.has(lh)) out.push('line-height:' + lh);
+  if (st.marginTop === '0px' || st.marginTop === '0') out.push('margin-top:0'); else if (st.marginTop === MT) out.push('margin-top:' + MT);
+  if (st.marginBottom === '0px' || st.marginBottom === '0') out.push('margin-bottom:0'); else if (st.marginBottom === MT) out.push('margin-bottom:' + MT);
+  return out.join(';');
+}
 function cleanInto(src, dst, doc) {
   for (const n of [...src.childNodes]) {
     if (n.nodeType === 3) { dst.appendChild(doc.createTextNode(n.nodeValue)); continue; }
@@ -109,7 +121,7 @@ function cleanInto(src, dst, doc) {
     }
     if (tag === 'ul' && /\btodo\b/.test(n.getAttribute('class') || '')) el.className = 'todo';
     if (tag === 'li' && n.hasAttribute('data-done')) el.setAttribute('data-done', '');
-    if ((tag === 'p' || /^h/.test(tag)) && n.style && okSize(n.style.fontSize)) el.setAttribute('style', 'font-size:' + okSize(n.style.fontSize) + 'px');
+    if (/^(p|h1|h2|h3|li|blockquote)$/.test(tag) && n.style) { const bs = blockStyle(n, tag); if (bs) el.setAttribute('style', bs); }
     cleanInto(n, el, doc);
     // <div> com blocos lá dentro: desfaz-se em vez de criar parágrafos dentro de parágrafos
     if ((T === 'DIV' || BLOCK.has(tag) && tag !== 'li' && tag !== 'blockquote' && tag !== 'ul' && tag !== 'ol') && [...el.children].some(c => BLOCK.has(c.tagName.toLowerCase()))) { while (el.firstChild) dst.appendChild(el.firstChild); continue; }
@@ -847,6 +859,7 @@ function syncTools() {
   const s = getSelection();
   if (!s.rangeCount || !inDoc(s.getRangeAt(0))) return;
   $('#tSizeV').textContent = curSize();
+  $('#tStyleV').textContent = PSTYLES.find(x => x[0] === curPStyle())[1];
   const st = c => { try { return document.queryCommandState(c); } catch (e) { return false; } };
   document.querySelectorAll('#tools [data-cmd]').forEach(b => {
     const c = b.dataset.cmd;
@@ -865,6 +878,8 @@ $('#tools').addEventListener('mousedown', e => { if (e.target.closest('button') 
 $('#tools').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !cur) return;
   if (b.id === 'tSize') return sizePop(b);
+  if (b.id === 'tStyle') return stylePop(b);
+  if (b.id === 'tSpace') return spacePop(b);
   if (b.id === 'tColor') return colorPop(b);
   if (b.id === 'tHl') return hlPop(b);
   if (b.id === 'tLink') return linkPop(b);
@@ -874,7 +889,8 @@ $('#tools').addEventListener('click', e => {
   if (b.id === 'mFocus') return setFocusMode(!document.body.classList.contains('focus'));
   const c = b.dataset.cmd; if (!c) return;
   restoreRange();
-  if (['bold', 'italic', 'underline', 'strikeThrough'].includes(c)) { css(false); exec(c); }
+  if (c === 'undo' || c === 'redo') exec(c);
+  else if (['bold', 'italic', 'underline', 'strikeThrough'].includes(c)) { css(false); exec(c); }
   else if (c === 'h1' || c === 'h2' || c === 'h3') { const blk = closestIn(getSelection().anchorNode, c); exec('formatBlock', blk ? 'p' : c); }
   else if (c === 'quote') { const blk = closestIn(getSelection().anchorNode, 'blockquote'); exec('formatBlock', blk ? 'p' : 'blockquote'); }
   else if (c === 'ul' || c === 'ol' || c === 'todo') {
@@ -982,6 +998,63 @@ function sizePop(b) {
   const now = curSize();
   openPop(b, `<div class="sizes">${SIZES.map(s => `<button type="button" data-size="${s}" class="${s === now ? 'on' : ''}" style="font-size:${Math.min(PX(s), 24)}px;font-family:Arial">${s} pt${s === BASE ? ' <span style="color:var(--muted);font-size:11px">normal</span>' : ''}</button>`).join('')}</div>`);
 }
+/* estilo do parágrafo: Texto normal tira o título (como o «Normal text» do Google Docs) */
+const PSTYLES = [['p', 'Texto normal', '⌘⌥0'], ['h1', 'Título', '⌘⌥1'], ['h2', 'Título 2', '⌘⌥2'], ['h3', 'Título 3', '⌘⌥3'], ['blockquote', 'Citação', '']];
+function curPStyle() {
+  const s = getSelection(); const n = s.rangeCount ? s.anchorNode : null;
+  if (closestIn(n, 'blockquote')) return 'blockquote';
+  const h = closestIn(n, 'h1, h2, h3'); return h ? h.tagName.toLowerCase() : 'p';
+}
+function stylePop(b) {
+  if (popFor === b) return closePop();
+  const now = curPStyle();
+  const look = { p: 'font-size:14px', h1: 'font-size:21px;font-weight:750', h2: 'font-size:17px;font-weight:700', h3: 'font-size:14.5px;font-weight:700', blockquote: 'font-size:13.5px;font-style:italic;border-left:3px solid var(--quote-line);padding-left:8px' };
+  openPop(b, `<div class="temas pstyles">${PSTYLES.map(([t, n, k]) => `<button type="button" data-pstyle="${t}" class="${t === now ? 'on' : ''}"><i>${t === now ? '✓' : ''}</i><span style="font-family:var(--note);${look[t]}">${n}</span>${k ? `<small>${k}</small>` : ''}</button>`).join('')}<hr><button type="button" data-pstyle="clear"><i></i><span class="mut">Limpar estilo do parágrafo</span></button></div>`);
+}
+function setPStyle(t) {
+  restoreRange();
+  if (t === 'clear') {
+    const blks = selBlocks();
+    exec('formatBlock', 'p');
+    selBlocks().concat(blks).forEach(x => { if (doc.contains(x)) { x.style.lineHeight = ''; x.style.marginTop = ''; x.style.marginBottom = ''; x.style.fontSize = ''; if (!x.getAttribute('style')) x.removeAttribute('style'); } });
+  } else if (t === 'blockquote') { if (!closestIn(getSelection().anchorNode, 'blockquote')) exec('formatBlock', 'blockquote'); }
+  else if (closestIn(getSelection().anchorNode, 'blockquote')) { exec('formatBlock', 'p'); if (t !== 'p') exec('formatBlock', t); }
+  else exec('formatBlock', t);
+  fixNesting(); touch(); syncTools(); keepRange();
+}
+/* espaçamento: aplica-se aos parágrafos selecionados (⌘A para a nota toda), como no Docs */
+function selBlocks() {
+  const s = getSelection(); if (!s.rangeCount || !inDoc(s.getRangeAt(0))) return [];
+  const r = s.getRangeAt(0);
+  const all = [...doc.querySelectorAll('p, h1, h2, h3, li, blockquote')].filter(x => !(x.tagName === 'BLOCKQUOTE' && x.querySelector('p, li')) && !(x.tagName === 'P' && x.parentElement.closest('li')));
+  const hit = all.filter(x => r.intersectsNode(x));
+  if (hit.length) return hit;
+  const b = blockOf(r.startContainer); return b ? [b] : [];
+}
+function hasSpace(x, which) { const v = parseFloat(getComputedStyle(x)[which === 'before' ? 'marginTop' : 'marginBottom']); return v > 0.5; }
+function curLH(blks) {
+  const x = blks[0]; if (!x) return '1.6';
+  const v = x.style.lineHeight; if (LH_OK.has(v)) return v;
+  return /^H/.test(x.tagName) ? '' : '1.6';
+}
+function spacePop(b, keep) {
+  if (popFor === b && !keep) return closePop();
+  restoreRange();
+  const blks = selBlocks(), lh = curLH(blks);
+  const bef = blks.length && blks.every(x => hasSpace(x, 'before')), aft = blks.length && blks.every(x => hasSpace(x, 'after'));
+  openPop(b, `<div class="temas spacing"><div class="hd">Espaço entre linhas</div>${LH.map(([n, v, d]) => `<button type="button" data-lh="${v}" class="${v === lh ? 'on' : ''}"><i>${v === lh ? '✓' : ''}</i>${n}${d ? `<small>${d}</small>` : ''}</button>`).join('')}<hr><div class="hd">Entre parágrafos</div><button type="button" data-sp="before" class="${bef ? 'on' : ''}"><i>${bef ? '✓' : ''}</i>Espaço antes do parágrafo</button><button type="button" data-sp="after" class="${aft ? 'on' : ''}"><i>${aft ? '✓' : ''}</i>Espaço depois do parágrafo</button><div class="hint">Muda os parágrafos selecionados. ⌘A muda a nota toda.</div></div>`);
+}
+function setSpacing(o) {
+  restoreRange();
+  const blks = selBlocks(); if (!blks.length) return;
+  blks.forEach(x => {
+    if (o.lh) x.style.lineHeight = o.lh === '1.6' && !/^H/.test(x.tagName) ? '' : o.lh;
+    if ('before' in o) { x.style.marginTop = ''; const def = hasSpace(x, 'before'); if (o.before !== def) x.style.marginTop = o.before ? MT : '0'; }
+    if ('after' in o) { x.style.marginBottom = ''; const def = hasSpace(x, 'after'); if (o.after !== def) x.style.marginBottom = o.after ? MT : '0'; }
+    if (!x.getAttribute('style')) x.removeAttribute('style');
+  });
+  touch(); keepRange();
+}
 function colorPop(b) {
   if (popFor === b) return closePop();
   openPop(b, `<div class="sws">${COLORS.map(([c, n]) => `<button type="button" class="swc ${c ? '' : 'auto'}" data-color="${c}" title="${n}" style="${c ? 'background:' + c : ''}"></button>`).join('')}</div>`);
@@ -999,6 +1072,9 @@ function linkPop(b) {
 pop.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.size) { applySize(+b.dataset.size); closePop(); }
+  else if (b.dataset.pstyle) { setPStyle(b.dataset.pstyle); closePop(); }
+  else if (b.dataset.lh) { setSpacing({ lh: b.dataset.lh }); spacePop(popFor, true); }
+  else if (b.dataset.sp) { const blks = selBlocks(); const on = blks.length && blks.every(x => hasSpace(x, b.dataset.sp)); setSpacing({ [b.dataset.sp]: !on }); spacePop(popFor, true); }
   else if ('color' in b.dataset) { applyColor(b.dataset.color); closePop(); }
   else if ('hl' in b.dataset) { applyHl(b.dataset.hl); closePop(); }
   else if (b.id === 'unlink') { restoreRange(); const a = closestIn(getSelection().anchorNode, 'a'); if (a) { const r = document.createRange(); r.selectNodeContents(a); getSelection().removeAllRanges(); getSelection().addRange(r); } exec('unlink'); touch(); closePop(); }
@@ -1150,6 +1226,7 @@ doc.addEventListener('keydown', e => {
   // Enter numa tarefa feita: a nova tarefa começa por fazer
   if (e.key === 'Enter') setTimeout(() => { const li = closestIn(getSelection().anchorNode, 'ul.todo > li'); if (li && li.hasAttribute('data-done') && !li.textContent.trim()) li.removeAttribute('data-done'); }, 0);
   if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); keepRange(); linkPop($('#tLink')); }
+  if ((e.metaKey || e.ctrlKey) && e.altKey && /^Digit[0-3]$/.test(e.code)) { e.preventDefault(); keepRange(); setPStyle(['p', 'h1', 'h2', 'h3'][+e.code.slice(5)]); }
 });
 /* cliques no texto: caixas das tarefas, marcas de tempo, ligações com ⌘ */
 doc.addEventListener('mousedown', e => {
