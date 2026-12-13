@@ -311,7 +311,7 @@ $('#side').addEventListener('click', async e => {
     return openDrive(dv === 'drive' || dv === 'root' ? '' : dv.slice(2));
   }
   if (v && drivePath != null) closeDrive();
-  if (v) driveBack = null;
+  if (v) { driveBack = null; leaveDriveNote(); }
   if (v && v.dataset.view.startsWith('f:')) { const now = Date.now(); if (lastFClick.v === v.dataset.view && now - lastFClick.t < 450) { lastFClick = { v: '', t: 0 }; getSelection().removeAllRanges(); return folderDbl(v.dataset.view.slice(2)); } lastFClick = { v: v.dataset.view, t: now }; }
   if (v) { if (view === 'trash') leaveTrash(); const changed = view !== v.dataset.view; view = v.dataset.view; renderSide(); renderList(); const first = filtered()[0]; if (changed && first && (!cur || cur.id !== first.id)) openNote(first.id); }   // ao mudar de pasta, mostra a nota mais recente dessa pasta
 });
@@ -645,7 +645,23 @@ async function setFav(id, on) {
 /* ---------- vista de pastas (ao estilo do Google Drive) ---------- */
 let drivePath = null, driveBack = null;
 let driveMode = lsGet('notas.dmode', 'grid');
+// nota aberta a partir das Pastas: editor largo, sem a lista da pasta, com «‹ Pastas» para voltar
+async function openDriveNote(id) {
+  const p = drivePath; view = p ? 'f:' + p : 'root';
+  closeDrive(); driveBack = p;
+  document.body.classList.add('drivenote');
+  renderList(); await openNote(id); dvBackBtn();
+}
+function dvBackBtn() {
+  let b = $('#dvBack');
+  if (!document.body.classList.contains('drivenote')) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('button'); b.id = 'dvBack'; b.type = 'button'; b.className = 'dvback'; $('#tools').prepend(b); b.addEventListener('click', () => openDrive(driveBack || '')); }
+  b.innerHTML = `‹ Pastas${driveBack ? ' <span>› ' + esc(fNice(driveBack)) + '</span>' : ''}`;
+  b.title = 'Voltar às pastas, onde estavas';
+}
+function leaveDriveNote() { if (document.body.classList.contains('drivenote')) { document.body.classList.remove('drivenote'); dvBackBtn(); } }
 function openDrive(path) {
+  leaveDriveNote();
   drivePath = path || ''; driveBack = null;
   document.body.classList.add('drive'); $('#drive').hidden = false;
   if (drivePath && drivePath.includes('/')) fClosed.delete(drivePath.split('/')[0]);
@@ -689,9 +705,9 @@ $('#drive').addEventListener('click', async e => {
   const m = t.closest('[data-dmode]'); if (m) { driveMode = m.dataset.dmode; lsSet('notas.dmode', driveMode); return renderDrive(); }
   const f = t.closest('[data-dfold]'); if (f) return openDrive(f.dataset.dfold);
   if (t.closest('[data-dnewf]')) { dNewF = true; return renderDrive(); }
-  if (t.closest('[data-dnewn]')) { const p = drivePath; view = p ? 'f:' + p : 'all'; closeDrive(); driveBack = p; await newNote(); return; }
+  if (t.closest('[data-dnewn]')) { const p = drivePath; view = p ? 'f:' + p : 'all'; closeDrive(); driveBack = p; document.body.classList.add('drivenote'); await newNote(); dvBackBtn(); return; }
   const n = t.closest('[data-dnote]');
-  if (n) { const p = drivePath; view = p ? 'f:' + p : 'root'; closeDrive(); driveBack = p; renderList(); return openNote(n.dataset.dnote); }
+  if (n) return openDriveNote(n.dataset.dnote);
 });
 $('#drive').addEventListener('keydown', async e => {
   if (e.target.id === 'dRenF') {
@@ -1433,6 +1449,7 @@ let searchT = null;
 $('#q').addEventListener('input', e => {
   q = e.target.value.trim(); qIds = null;
   if (q && drivePath != null) closeDrive();   // na vista de pastas, os resultados aparecem na lista
+  if (q) leaveDriveNote();
   renderList();
   clearTimeout(searchT);
   if (q) searchT = setTimeout(async () => { const ids = await Z.search(q); qIds = ids ? new Set(ids) : null; renderList(); }, 250);
