@@ -404,3 +404,4 @@ body.drive .list, body.drive .lresize, body.drive .ed { display: none !important
 #words span { opacity: .7; }
 #words.sel { color: var(--fg); }
 #words.sel b { color: var(--accent, #539BF5); font-weight: 600; }
+#list .qhead { padding: 8px 12px 4px; font: 600 10.5px var(--mono, monospace); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }

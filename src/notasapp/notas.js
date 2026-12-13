@@ -230,6 +230,11 @@ async function load(keepCur = true) {
 function filtered() {
   if (view === 'trash') return [];
   let ns = L.notes;
+  // a pesquisa procura em todas as notas, seja qual for a pasta aberta
+  if (q) {
+    const words = fold(q).split(/\s+/).filter(Boolean);
+    return ns.filter(n => (qIds && qIds.has(n.id)) || words.every(w => fold(n.title + ' ' + n.excerpt).includes(w)));
+  }
   if (view === 'fav') ns = ns.filter(n => n.fav);
   else if (view === 'recent') ns = ns.filter(n => Date.now() - n.updated < 7 * 864e5);
   else if (view === 'root') ns = ns.filter(n => !n.folder);
@@ -367,7 +372,7 @@ function renderList() {
   const ns = filtered();
   const busy = new Map(jobs.map(j => [j.id, j]));
   if (!ns.length) {
-    $('#list').innerHTML = `<div class="none">${q ? `Nada encontrado para “${esc(q)}”.` : L.notes.length ? 'Não há notas aqui.' : 'Ainda não há notas.<br>Carrega em <b>+ Nova nota</b> ou em <b>Gravar reunião</b>.'}</div>`;
+    $('#list').innerHTML = `<div class="none">${q ? `Nada encontrado para “${esc(q)}” em nenhuma nota.` : L.notes.length ? 'Não há notas aqui.' : 'Ainda não há notas.<br>Carrega em <b>+ Nova nota</b> ou em <b>Gravar reunião</b>.'}</div>`;
     return;
   }
   // arrumadas por mês (a data de criação); os meses antigos começam fechados
@@ -381,7 +386,7 @@ function renderList() {
     const j = busy.get(n.id);
     const jb = j ? `<span class="busy">${j.stage === 'erro' ? 'erro na transcrição' : j.stage === 'resumir' ? 'a resumir' : j.stage === 'espera-modelo' ? 'à espera do modelo' : j.stage === 'pronto' ? 'transcrição pronta' : 'a transcrever'}</span>` : '';
     const made = Date.parse(n.created) || n.updated;
-    const tagF = !n.folder ? '' : !view.startsWith('f:') ? fNice(n.folder) : n.folder !== view.slice(2) ? fName(n.folder) : '';
+    const tagF = !n.folder ? '' : (q || !view.startsWith('f:')) ? fNice(n.folder) : n.folder !== view.slice(2) ? fName(n.folder) : '';
     const meta = [dateTile ? '' : when(made), tagF ? `<span class="tag" ${fColor(n.folder) ? `style="--fc:${fColor(n.folder)}"` : ''}>${esc(tagF)}</span>` : '', n.audio ? '🎙' : ''].filter(Boolean).join(' · ') + jb;
     const body = `<h3>${n.fav ? '★ ' : ''}${esc(n.title)}</h3>
       ${n.excerpt ? `<p>${esc(n.excerpt)}</p>` : ''}
@@ -389,7 +394,7 @@ function renderList() {
     return `<button class="n ${cur && cur.id === n.id ? 'on' : ''}${dateTile ? ' dt' : ''}" type="button" data-id="${esc(n.id)}" draggable="true">
       ${dateTile ? `${tileHTML(made)}<span class="nb">${body}</span>` : body}</button>`;
   };
-  if (!grouped) { $('#list').innerHTML = ns.map(card).join(''); return; }
+  if (!grouped) { $('#list').innerHTML = (q ? `<div class="qhead">${ns.length} resultado${ns.length === 1 ? '' : 's'} em todas as notas</div>` : '') + ns.map(card).join(''); return; }
   $('#list').innerHTML = groups.map(g => {
     const o = isOpen(g), y = Math.floor(g.k / 12), m = g.k % 12;
     return `<button class="mh ${o ? 'open' : ''}" type="button" data-mk="${g.k}"><i>${o ? '▾' : '▸'}</i>${MES[m]} ${y}<span>${g.ns.length}</span></button>` + (o ? g.ns.map(card).join('') : '');
@@ -1426,7 +1431,9 @@ function closeSettings() { $('#modal').hidden = true; }
 /* ================================================================== */
 let searchT = null;
 $('#q').addEventListener('input', e => {
-  q = e.target.value.trim(); qIds = null; renderList();
+  q = e.target.value.trim(); qIds = null;
+  if (q && drivePath != null) closeDrive();   // na vista de pastas, os resultados aparecem na lista
+  renderList();
   clearTimeout(searchT);
   if (q) searchT = setTimeout(async () => { const ids = await Z.search(q); qIds = ids ? new Set(ids) : null; renderList(); }, 250);
 });
