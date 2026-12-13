@@ -452,3 +452,6 @@ body.paged.outl .outline { padding-top: 6px; }
 /* janela estreita: anular/refazer saem da barra (continuam no ⌘Z / ⌘⇧Z) para a barra caber numa linha */
 .ed { container-type: inline-size; }
 @container (max-width: 760px) { .tools .ur { display: none; } .pstyle { min-width: 0; width: 106px; padding: 0 5px 0 7px; gap: 4px; } .pstyle span { overflow: hidden; text-overflow: ellipsis; } .tools [data-cmd="strikeThrough"], .tools #tMic { display: none; } .tools .t { min-width: 25px; padding: 0 3px; } .tools .sep { margin: 0 2px; } .size { padding: 0 7px; } }
+/* vista de páginas: folhas A4 (816 × 1154) separadas por uma faixa do fundo, como no Google Docs */
+body.pbreaks .page > .docwrap { background: repeating-linear-gradient(to bottom, var(--paper) 0 1154px, var(--canvas) 1154px 1172px); border: 0; box-shadow: none; padding: 64px 80px; min-height: 1154px; margin-bottom: 40px; }
+.doc [data-pb] { margin-top: var(--pb) !important; }

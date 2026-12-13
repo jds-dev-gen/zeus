@@ -544,7 +544,7 @@ function showNote(n) {
   if (!has) { doc.innerHTML = ''; titleEl.value = ''; $('#player').hidden = true; renderJob(); return; }
   titleEl.value = n.title; requestAnimationFrame(fitTitle);
   doc.innerHTML = sanitize(n.html) || '<p><br></p>';
-  doc.scrollTop = 0; $('#page').scrollTop = 0; renderOutline();
+  doc.scrollTop = 0; $('#page').scrollTop = 0; renderOutline(); paginate();
   const a = $('#audio');
   if (n.audioUrl) { if (a.getAttribute('src') !== n.audioUrl) a.src = n.audioUrl; $('#player').hidden = false; } else { a.removeAttribute('src'); $('#player').hidden = true; }
   dirty = false;
@@ -606,7 +606,7 @@ function renderStatus() {
   const where = L.where.drive ? `no ${L.where.drive}` : 'no Mac';
   $('#saved').innerHTML = saving ? 'A guardar…' : dirty ? 'Por guardar…' : `<span class="ok">✓ Guardado ${esc(where)}${L.where.wordCopy ? ', com cópia em Word' : ''}</span>`;
 }
-function touch() { if (!cur) return; dirty = true; renderStatus(); clearTimeout(saveT); saveT = setTimeout(save, 900); clearTimeout(outlT); outlT = setTimeout(renderOutline, 250); }
+function touch() { if (!cur) return; dirty = true; renderStatus(); clearTimeout(saveT); saveT = setTimeout(save, 900); clearTimeout(outlT); outlT = setTimeout(renderOutline, 250); paginateSoon(); }
 async function save() {
   clearTimeout(saveT);
   if (!cur || !dirty) return;
@@ -887,7 +887,7 @@ $('#tools').addEventListener('click', e => {
   if (b.id === 'tMic') return rec ? null : startRec(cur.id);
   if (b.id === 'tMore') { const r = b.getBoundingClientRect(); return Z.noteMenu(cur.id, { x: r.left, y: r.bottom + 4 }); }
   if (b.id === 'mFocus') return setFocusMode(!document.body.classList.contains('focus'));
-  if (b.id === 'tPaged') return togglePaged();
+  if (b.id === 'tPaged') return vistaPop(b);
   if (b.id === 'tOutline') return setOutline($('#outline').hidden);
   const c = b.dataset.cmd; if (!c) return;
   restoreRange();
@@ -1074,6 +1074,7 @@ function linkPop(b) {
 pop.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.size) { applySize(+b.dataset.size); closePop(); }
+  else if (b.dataset.vista) { setVista(b.dataset.vista); closePop(); }
   else if (b.dataset.pstyle) { setPStyle(b.dataset.pstyle); closePop(); }
   else if (b.dataset.lh) { setSpacing({ lh: b.dataset.lh }); spacePop(popFor, true); }
   else if (b.dataset.sp) { const blks = selBlocks(); const on = blks.length && blks.every(x => hasSpace(x, b.dataset.sp)); setSpacing({ [b.dataset.sp]: !on }); spacePop(popFor, true); }
@@ -1252,9 +1253,52 @@ function setFocusMode(on) {
 }
 /* vista de página ou vista limpa: escolhe-se no botão; fica guardada à parte para o modo normal (limpa por defeito) e para o modo foco (página por defeito) */
 const pagedKey = () => document.body.classList.contains('focus') ? 'notas.paged.focus' : 'notas.paged.normal';
-function isPaged() { let v = null; try { v = localStorage.getItem(pagedKey()); } catch (e) { /* ok */ } return v == null ? document.body.classList.contains('focus') : v === '1'; }
-function applyPaged() { const on = isPaged(); document.body.classList.toggle('paged', on); $('#tPaged').classList.toggle('on', on); }
-function togglePaged() { const on = !isPaged(); try { localStorage.setItem(pagedKey(), on ? '1' : '0'); } catch (e) { /* ok */ } applyPaged(); }
+/* três vistas, como no Google Docs: limpa, página contínua (só margens dos lados) e páginas (com quebras em cima e em baixo) */
+const VISTAS = [['clean', 'Vista limpa', 'só o texto, sem folha'], ['page', 'Página contínua', 'folha com margens dos lados'], ['pages', 'Páginas', 'folhas A4 com quebras de página']];
+function vista() { let v = null; try { v = localStorage.getItem(pagedKey()); } catch (e) { /* ok */ } if (v === '1') v = 'page'; if (v === '0') v = 'clean'; return VISTAS.some(x => x[0] === v) ? v : document.body.classList.contains('focus') ? 'page' : 'clean'; }
+function isPaged() { return vista() !== 'clean'; }
+function applyPaged() {
+  const v = vista();
+  document.body.classList.toggle('paged', v !== 'clean'); document.body.classList.toggle('pbreaks', v === 'pages');
+  $('#tPaged').classList.toggle('on', v !== 'clean');
+  paginate();
+}
+function vistaPop(b) {
+  if (popFor === b) return closePop();
+  const v = vista();
+  openPop(b, `<div class="temas">${VISTAS.map(([id, n, d]) => `<button type="button" data-vista="${id}" class="${v === id ? 'on' : ''}"><i>${v === id ? '✓' : ''}</i>${n}<small>${d}</small></button>`).join('')}<div class="hint">Fica guardado à parte para o modo normal e para o modo foco.</div></div>`);
+}
+function setVista(v) { try { localStorage.setItem(pagedKey(), v); } catch (e) { /* ok */ } applyPaged(); }
+/* quebras de página: um parágrafo que não cabe no fim de uma folha passa para o início da seguinte (só no ecrã; não muda o texto guardado) */
+const PG_H = 1154, PG_GAP = 18, PG_M = 64;
+let pagT = null;
+function paginate() {
+  const wrap = $('#page > .docwrap'); if (!wrap) return;
+  doc.querySelectorAll('[data-pb]').forEach(x => { x.removeAttribute('data-pb'); x.style.removeProperty('--pb'); if (!x.getAttribute('style')) x.removeAttribute('style'); });
+  wrap.style.minHeight = '';
+  if (!document.body.classList.contains('pbreaks')) return;
+  const step = PG_H + PG_GAP;
+  const blocks = [...doc.querySelectorAll('p, h1, h2, h3, li, blockquote')].filter(x => !(x.tagName === 'BLOCKQUOTE' && x.querySelector('p, li')) && !(x.tagName === 'P' && x.parentElement.closest('li, blockquote')));
+  const wt = () => wrap.getBoundingClientRect().top;
+  const push = (el, target) => { const top = el.getBoundingClientRect().top - wt(); const mt = parseFloat(getComputedStyle(el).marginTop) || 0; el.setAttribute('data-pb', ''); el.style.setProperty('--pb', Math.round(mt + target - top) + 'px'); };
+  blocks.forEach((el, i) => {
+    const r = el.getBoundingClientRect(), top = r.top - wt(), bot = top + r.height;
+    if (r.height > PG_H - 2 * PG_M) return;                         // maior do que uma folha: fica como está
+    const k = Math.floor(top / step), start = k * step;
+    let target = null;
+    if (k > 0 && top < start + PG_M) target = start + PG_M;             // caiu na margem de cima de uma folha
+    else if (bot > start + PG_H - PG_M) target = start + step + PG_M;    // não cabe no fim desta folha
+    if (target == null) return;
+    // um título não fica sozinho no fim da folha: passa com o parágrafo seguinte
+    const prev = blocks[i - 1];
+    if (prev && /^H[123]$/.test(prev.tagName) && !prev.hasAttribute('data-pb') && Math.floor((prev.getBoundingClientRect().top - wt()) / step) === k) push(prev, target);
+    else push(el, target);
+  });
+  const h = wrap.scrollHeight, pages = Math.max(1, Math.ceil((h + PG_GAP) / step));
+  wrap.style.minHeight = (pages * step - PG_GAP) + 'px';
+}
+function paginateSoon() { clearTimeout(pagT); pagT = setTimeout(paginate, 300); }
+window.addEventListener('resize', paginateSoon);
 /* índice: os títulos da nota (H1, H2, H3) para saltar para cada um */
 function setOutline(on) {
   document.body.classList.toggle('outl', on); $('#outline').hidden = !on; $('#tOutline').classList.toggle('on', on);
