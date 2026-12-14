@@ -998,3 +998,6 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 /* botão para abrir o Sofascore, no fim da barra dos jogos */
 .sc-sofa { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; border: 0; border-left: 1px solid var(--line); background: var(--rail); color: var(--soft); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .sc-sofa:hover { background: var(--surface); color: var(--fg); }
+/* Definições › Notificações: resultado dos testes */
+.notif-res { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface, rgba(127,127,127,.08)); font-size: 12.5px; line-height: 1.5; color: var(--soft); }
+.notif-res.bad { background: rgba(229, 83, 75, .1); color: var(--fg); }

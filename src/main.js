@@ -1662,7 +1662,9 @@ function ensureAppView(a) {
   if (!a.url) return null;
   if (a.internal && INTERNAL[a.internal]) return ensureInternalView(a);
   const { ses, ext, ready } = sessionForApp(a);
-  const view = new WebContentsView({ webPreferences: WEB_PREFS(ses) });
+  // as apps que ficam carregadas por trás (WhatsApp, Email…) não abrandam quando estão escondidas: as mensagens e as notificações chegam logo
+  const keepAlive = a.preload || /(^|\.)(web\.whatsapp\.com|mail\.google\.com|mail\.proton\.me)$/.test(hostOf(a.url || ''));
+  const view = new WebContentsView({ webPreferences: Object.assign(WEB_PREFS(ses), keepAlive ? { backgroundThrottling: false } : {}) });
   view.setBackgroundColor('#ffffff');
   appViews.set(a.id, view);
   win.contentView.addChildView(view);
@@ -3839,6 +3841,36 @@ function setupIPC() {
     }
     return n;
   }
+  // notificações: diagnóstico (Definições › Notificações) — teste do próprio Zeus, estado do WhatsApp e atalho para as definições do Mac
+  handle('notif:test', () => new Promise(resolve => {
+    if (!Notification.isSupported()) return resolve({ ok: false, why: 'unsupported' });
+    let done = false; const fin = r => { if (!done) { done = true; resolve(r); } };
+    try {
+      const n = new Notification({ title: 'Zeus — notificação de teste', body: 'Se estás a ver isto, o Mac deixa o Zeus mostrar notificações.', silent: false });
+      n.on('show', () => fin({ ok: true }));
+      n.on('failed', (e, err) => fin({ ok: false, why: String(err || 'failed') }));
+      n.show();
+      setTimeout(() => fin({ ok: null }), 2500);
+    } catch (e) { fin({ ok: false, why: e.message }); }
+  }));
+  handle('notif:wa', async send => {
+    const a = S.apps.find(x => hostOf(x.url || '') === 'web.whatsapp.com');
+    if (!a) return { app: false };
+    const v = appViews.get(a.id);
+    if (!v || v.webContents.isDestroyed()) return { app: true, loaded: false };
+    const wc = v.webContents;
+    let info = null;
+    try {
+      info = await wc.executeJavaScript(`(() => {
+        const r = { perm: typeof Notification === 'undefined' ? 'none' : Notification.permission, title: document.title, hidden: document.hidden,
+          logged: !!document.querySelector('#pane-side, [data-testid="chat-list"], div[aria-label][role="grid"]'), qr: !!document.querySelector('canvas[aria-label], [data-ref]') };
+        if (${send ? 'true' : 'false'} && r.perm === 'granted') { try { new Notification('WhatsApp (teste do Zeus)', { body: 'As notificações do WhatsApp chegam ao Mac.' }); r.sent = true; } catch (e) { r.err = e.message; } }
+        return r;
+      })()`, true);
+    } catch (e) { info = { err: e.message }; }
+    return Object.assign({ app: true, loaded: true, name: a.name, badge: badges[a.id] || 0, url: wc.getURL(), throttled: wc.getBackgroundThrottling ? wc.getBackgroundThrottling() : null }, info);
+  });
+  handle('notif:settings', () => { if (isMac) shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension').catch(() => shell.openExternal('x-apple.systempreferences:com.apple.preference.notifications').catch(() => {})); });
   handle('storage:usage', async () => {
     const UD = app.getPath('userData');
     let free = null, disk = null;

@@ -2341,6 +2341,10 @@ async function openSettings() {
       <div class="row-btns"><button class="btn ghost" type="button" id="clrHist">Apagar o histórico</button><button class="btn ghost" type="button" id="clrCache">Limpar a cache</button><button class="btn danger" type="button" id="clrAll">Apagar todos os dados</button></div></div>
     <div class="set-sec"><h3>Sincronização com o tablet</h3><div id="syncBox"><p class="hint">A carregar…</p></div></div>
     <div class="set-sec"><h3>Apolo — tarefas e notas</h3><div id="apoloBox"><p class="hint">A carregar…</p></div></div>
+    <div class="set-sec" id="setNotif"><h3>Notificações</h3>
+      <p class="hint">As notificações do WhatsApp, do Email e dos golos aparecem no Mac em nome do Zeus. Se não estão a chegar, testa aqui onde está o problema.</p>
+      <div class="row-btns"><button class="btn ghost" type="button" data-notif="test">Enviar notificação de teste</button><button class="btn ghost" type="button" data-notif="wa">Testar o WhatsApp</button><button class="btn ghost" type="button" data-notif="mac">Abrir as definições do Mac</button></div>
+      <div id="notifBox"></div></div>
     <div class="set-sec" id="setDisk"><h3>Espaço em disco</h3><div id="diskBox"><p class="hint">A calcular o espaço…</p></div></div>
     <div class="set-sec"><h3>Atualizações</h3>
       <div class="set-row"><span>Versão instalada: ${esc(S.versions.zeus)}</span>${segHTML('autoUpdate', String(st.autoUpdate !== false), [['true', 'Automáticas'], ['false', 'Desligadas']])}</div>
@@ -2632,6 +2636,29 @@ document.addEventListener('click', async e => {
     await Z.invoke('storage:clear', k); if (k === 'updates') { toast('Atualizações descarregadas apagadas'); renderDisk(); } return;
   }
   if (e.target.closest('#diskBox [data-diskre]')) { $('#diskBox').innerHTML = '<p class="hint">A calcular o espaço…</p>'; renderDisk(); }
+});
+/* ---------- notificações: diagnóstico ---------- */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-notif]'); if (!b || !b.closest('#setNotif')) return;
+  const box = $('#notifBox'), k = b.dataset.notif;
+  const say = (cls, html) => { box.innerHTML = `<div class="notif-res ${cls}">${html}</div>`; };
+  if (k === 'mac') return Z.invoke('notif:settings');
+  if (k === 'test') {
+    say('', 'A enviar…');
+    const r = await Z.invoke('notif:test');
+    if (r.ok === false) return say('bad', `O Mac recusou a notificação${r.why && r.why !== 'failed' ? ` (${esc(r.why)})` : ''}. Em <b>Definições do Sistema › Notificações › Zeus</b>, liga <b>Permitir notificações</b>.`);
+    return say('', `Enviada. <b>Apareceu no canto do ecrã?</b> Se não apareceu, o Mac está a bloquear o Zeus: em <b>Definições do Sistema › Notificações › Zeus</b>, liga <b>Permitir notificações</b> e escolhe o estilo <b>Faixas</b> ou <b>Alertas</b>. Vê também se não tens um <b>Foco</b> (Não incomodar) ligado.`);
+  }
+  if (k === 'wa') {
+    say('', 'A verificar o WhatsApp…');
+    const r = await Z.invoke('notif:wa', true);
+    if (!r.app) return say('bad', 'Não encontrei o WhatsApp nas apps da barra.');
+    if (!r.loaded) return say('bad', 'O WhatsApp não está aberto por trás. Abre-o uma vez na barra da esquerda: a partir daí fica sempre carregado e as mensagens chegam.');
+    if (r.err && !r.perm) return say('bad', `Não consegui ler o WhatsApp (${esc(r.err)}).`);
+    if (!r.logged && r.qr) return say('bad', 'O WhatsApp está desligado (mostra o código QR). Abre-o e volta a ligar com o telemóvel.');
+    if (r.perm !== 'granted') return say('bad', `O WhatsApp não tem autorização para notificações (estado: ${esc(r.perm)}). Abre o WhatsApp na barra e, se aparecer «Ativar notificações no computador», carrega aí.`);
+    return say('', `O WhatsApp está ligado e autorizado${r.badge ? ` (${r.badge} por ler)` : ''}. Enviei uma notificação de teste em nome dele: <b>apareceu?</b> Se a do teste do Zeus aparece e esta não, nas definições do WhatsApp (⚙ › Notificações) vê se as notificações estão ligadas.`);
+  }
 });
 function renderApolo(st) {
   if (st) AP = st;
