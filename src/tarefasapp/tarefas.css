@@ -360,3 +360,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .fq.dragging { box-shadow: 0 18px 44px rgba(0,0,0,.45); transform: rotate(.6deg); opacity: .97; }
 #fqList { position: relative; }
 .fq.dragging, .fq.first.dragging { background: color-mix(in srgb, var(--cc) 40%, var(--bg)) !important; }
+/* notas com links clicáveis (fora da edição) */
+.dnotesv { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.dnotesv .nlink { color: var(--accent, #2f6fde); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.dnotesv .nlink:hover { text-decoration-thickness: 2px; }

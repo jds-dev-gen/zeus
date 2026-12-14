@@ -306,13 +306,33 @@ function renderDrawer() {
       <div class="f"><span>Data</span><div class="two"><input type="date" id="dDue" value="${esc(t.due)}"><input type="time" id="dTime" value="${esc(t.time)}" title="Com hora, o MacGyver avisa-te a essa hora" ${g ? 'disabled' : ''}></div></div>
       <div class="f"><span></span><div class="qd">${[['', 'Sem data'], [S.today, 'Hoje'], [S.tomorrow, 'Amanhã']].map(([v, l]) => `<button type="button" data-qd="${v}" class="${(t.due || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="f"><span>Repetir</span><select id="dRep"><option value="">Não se repete</option>${Object.entries(REP_NAMES).map(([k, l]) => `<option value="${k}" ${t.repeat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <textarea class="dnotes" id="dNotes" placeholder="Notas…" ${g ? 'disabled title="Arruma-a num tema para poderes escrever notas"' : ''}>${esc(t.notes)}</textarea>
+      ${hasURL(t.notes) && notesEditing !== t.id ? `<div class="dnotes dnotesv" id="dNotesV" title="Clica no texto para editar; clica num link para o abrir">${linkify(t.notes)}</div>` : ''}<textarea class="dnotes" id="dNotes" placeholder="Notas…" ${hasURL(t.notes) && notesEditing !== t.id ? 'hidden' : ''} ${g ? 'disabled title="Arruma-a num tema para poderes escrever notas"' : ''}>${esc(t.notes)}</textarea>
       ${t.link ? `<a class="dlink" href="#" data-dlink title="${esc(t.link.url)}">${t.link.kind === 'email' ? '✉' : '🔗'} ${esc(t.link.title || t.link.url)}</a>` : ''}
       <div class="dmeta">${[t.created ? 'Criada a ' + new Date(t.created).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }) : '', t.source ? 'Origem: ' + esc(t.source) : '', t.synced && !g ? 'Também no Google Tasks (telemóvel)' : '', g ? 'Do Google Tasks. Põe-na num tema ou dá-lhe prioridade para passar a ser arrumada aqui (continua ligada à do Google).' : ''].filter(Boolean).join('<br>')}</div>
     </div>
     <div class="dfoot"><button class="btn p" type="button" data-ddone>${t.done ? 'Voltar a pôr por fazer' : '✓ Feita'}</button><span class="spacer"></span><button class="btn del ${delSure ? 'sure' : ''}" type="button" data-ddel>${delSure ? 'Apagar mesmo?' : 'Apagar'}</button></div>`;
   d.hidden = false;
   fitTitle();
+}
+/* notas com links: fora da edição, os links ficam clicáveis (abrem num separador do Zeus); clicar no resto do texto volta a editar */
+let notesEditing = null;
+const URL_RE = /\b(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+\.[^\s<>"]+)/gi;
+function hasURL(s) { URL_RE.lastIndex = 0; return !!s && URL_RE.test(s); }
+function linkify(s) {
+  URL_RE.lastIndex = 0;
+  let out = '', last = 0, m;
+  while ((m = URL_RE.exec(s))) {
+    let u = m[0]; const trail = /[.,;:!?)\]»”'"]+$/.exec(u); if (trail) u = u.slice(0, -trail[0].length);
+    out += esc(s.slice(last, m.index)) + `<a href="#" class="nlink" data-nurl="${esc(/^www\./i.test(u) ? 'https://' + u : u)}" title="Abrir ${esc(u)}">${esc(u)}</a>`;
+    last = m.index + u.length;
+  }
+  return out + esc(s.slice(last));
+}
+function editNotes(atEnd) {
+  const t = byId(openId); if (!t) return;
+  notesEditing = t.id;
+  const v = $('#dNotesV'), ta = $('#dNotes'); if (v) v.remove(); if (!ta) return;
+  ta.hidden = false; ta.focus(); if (atEnd !== false) ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 // o título cresce com o texto (nunca fica cortado)
 function fitTitle() { const ta = $('#dTitle'); if (!ta) return; ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
@@ -334,7 +354,11 @@ $('#drawer').addEventListener('change', e => {
 $('#drawer').addEventListener('focusout', e => {
   const t = byId(openId); if (!t) return;
   if (e.target.id === 'dTitle' && e.target.value.trim() && e.target.value.trim() !== t.title) change(t.id, { title: e.target.value.trim() });
-  if (e.target.id === 'dNotes' && e.target.value !== t.notes) change(t.id, { notes: e.target.value });
+  if (e.target.id === 'dNotes') {
+    notesEditing = null;
+    if (e.target.value !== t.notes) change(t.id, { notes: e.target.value });
+    else if (hasURL(t.notes)) setTimeout(() => { if (openId === t.id && document.activeElement !== $('#dNotes')) renderDrawer(); }, 0);
+  }
 });
 $('#drawer').addEventListener('keydown', e => { if (e.target.id === 'dTitle' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
 let delT = null;
@@ -344,6 +368,8 @@ $('#drawer').addEventListener('click', async e => {
   const p = e.target.closest('[data-p]'); if (p) { change(t.id, { prio: p.dataset.p }); return; }
   if (e.target.closest('[data-dfirst]')) { fqToggle(t.id, !(+t.first > 0)); return; }
   const qd = e.target.closest('[data-qd]'); if (qd) { const due = qd.dataset.qd; change(t.id, due ? { due } : { due: '', time: '' }); $('#drawer').dataset.id = ''; return; }
+  const nl = e.target.closest('[data-nurl]'); if (nl) { e.preventDefault(); TF.open(nl.dataset.nurl); return; }
+  if (e.target.closest('#dNotesV')) { if (!getSelection().toString()) editNotes(); return; }
   if (e.target.closest('[data-dlink]')) { e.preventDefault(); TF.open(t.id); return; }
   if (e.target.closest('[data-ddone]')) { await doneToggle(t); return; }
   if (e.target.closest('[data-ddel]')) {
