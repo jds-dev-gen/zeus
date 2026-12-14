@@ -408,9 +408,8 @@ body.drive .list, body.drive .lresize, body.drive .ed { display: none !important
 #words.sel b { color: var(--accent, #539BF5); font-weight: 600; }
 #list .qhead { padding: 8px 12px 4px; font: 600 10.5px var(--mono, monospace); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 
-/* nota aberta a partir das Pastas: editor largo, sem a lista da pasta */
-body.drivenote .stage { grid-template-columns: var(--sidew) minmax(0, 1fr); }
-body.drivenote .list, body.drivenote .lresize { display: none !important; }
+/* nota aberta a partir das Pastas: botão «‹ Pastas» na barra (a lista da pasta continua ao lado) */
+@container (max-width: 900px) { .dvback span { display: none; } .dvback { margin-right: 4px; padding: 5px 9px; } }
 .dvback { all: unset; cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; padding: 5px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 600; color: var(--fg); background: var(--surface); border: 1px solid var(--line); white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .dvback span { font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
 .dvback:hover { border-color: var(--line2, var(--muted)); }
@@ -474,3 +473,5 @@ body.focus .sresize { display: none; }
 .side.sz2 .f .c { font-size: 13px; }
 .side.sz2 .f svg { width: 19px; height: 19px; }
 @container (max-width: 650px) { .tools [data-cmd="quote"], .tools #tLink { display: none; } }
+/* com a lista da pasta à vista, o «‹ Pastas» já está no topo da lista; na barra só aparece no modo foco */
+body:not(.focus) #dvBack { display: none; }

@@ -657,7 +657,7 @@ async function setFav(id, on) {
 /* ---------- vista de pastas (ao estilo do Google Drive) ---------- */
 let drivePath = null, driveBack = null;
 let driveMode = lsGet('notas.dmode', 'grid');
-// nota aberta a partir das Pastas: editor largo, sem a lista da pasta, com «‹ Pastas» para voltar
+// nota aberta a partir das Pastas: mostra a lista das notas dessa pasta ao lado (só desaparece no modo foco), com «‹ Pastas» para voltar
 async function openDriveNote(id) {
   const p = drivePath; view = p ? 'f:' + p : 'root';
   closeDrive(); driveBack = p;
