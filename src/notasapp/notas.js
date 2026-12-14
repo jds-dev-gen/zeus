@@ -285,7 +285,7 @@ function renderSide() {
     item('all', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>', 'Todas', n.length) +
     item('fav', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .6-4.5 4 1.3 6-5.4-3.2-5.4 3.2 1.3-6-4.5-4 6-.6z"/></svg>', 'Favoritas', n.filter(x => x.fav).length) +
     item('recent', '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>', 'Recentes', recent) + `</div>` +
-    `<div class="lbl">Pastas</div>` +
+    `<div class="lbl lblsz">Pastas<span class="szb"><button type="button" data-sidesz="-1" title="Pastas mais pequenas"${sideSz() <= 0 ? ' disabled' : ''}>A−</button><button type="button" data-sidesz="1" title="Pastas maiores"${sideSz() >= 2 ? ' disabled' : ''}>A+</button></span></div>` +
     tree +
     (rootN && L.folders.length ? item('root', FOLDER_SVG.replace('stroke-linejoin', 'stroke-dasharray="2 2" stroke-linejoin'), 'Sem pasta', rootN) : '') +
     `<div class="f trash ${view === 'trash' ? 'on' : ''}" role="button" tabindex="0" data-view="trash"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg><span class="n">Lixo</span><span class="c">${TR.length || ''}</span></div>` +
@@ -1642,10 +1642,40 @@ Z.onChanged(() => { clearTimeout(window.__lt); window.__lt = setTimeout(() => lo
   applyResults();
 })();
 
+// menu das pastas: tamanho do texto (3 tamanhos) e largura (arrasta-se o separador); ficam lembrados
+function sideSz() { let v = 0; try { v = +localStorage.getItem('notas.sidesz') || 0; } catch (e) { /* ok */ } return Math.max(0, Math.min(2, v)); }
+function applySideSz() { const s = sideSz(), el = $('#side'); el.classList.toggle('sz1', s === 1); el.classList.toggle('sz2', s === 2); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-sidesz]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const s = Math.max(0, Math.min(2, sideSz() + +b.dataset.sidesz));
+  try { localStorage.setItem('notas.sidesz', String(s)); } catch (err) { /* ok */ }
+  applySideSz(); renderSide();
+  // com letra maior, o menu alarga um pouco se ainda estiver na largura de origem
+  if (window.setSideW && s > 0 && sideW() < 210 + s * 30) setSideW(210 + s * 30, true);
+}, true);
+applySideSz();
+let sideW = () => 210, setSideW = null;
+(() => {
+  const stage = document.querySelector('.stage'), h = $('#sresize'); if (!stage || !h) return;
+  const MIN = 170, DEF = 210, max = () => Math.max(MIN, Math.min(420, window.innerWidth - 300 - 380));
+  let cur = DEF;
+  const set = (w, save) => { w = Math.round(Math.max(MIN, Math.min(max(), w))); stage.style.setProperty('--sidew', w + 'px'); cur = w; if (save) { try { localStorage.setItem('notas.sidew', String(w)); } catch (e) { /* ok */ } } if (typeof fitTitle === 'function') requestAnimationFrame(fitTitle); return w; };
+  try { cur = +localStorage.getItem('notas.sidew') || DEF; } catch (e) { /* ok */ }
+  set(cur); sideW = () => cur; setSideW = set; window.setSideW = set;
+  let drag = null;
+  h.addEventListener('pointerdown', e => { if (e.button !== 0) return; e.preventDefault(); h.setPointerCapture(e.pointerId); drag = { x: e.clientX, w: cur }; h.classList.add('on'); document.body.classList.add('lresizing'); });
+  h.addEventListener('pointermove', e => { if (drag) set(drag.w + e.clientX - drag.x); });
+  const end = () => { if (!drag) return; drag = null; h.classList.remove('on'); document.body.classList.remove('lresizing'); set(cur, true); };
+  h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end); h.addEventListener('lostpointercapture', end);
+  h.addEventListener('dblclick', () => { set(DEF); try { localStorage.removeItem('notas.sidew'); } catch (e) { /* ok */ } });
+  window.addEventListener('resize', () => set(cur));
+})();
+
 // largura da lista das notas: arrasta-se o separador; fica lembrada
 (() => {
   const stage = document.querySelector('.stage'), h = $('#lresize'); if (!stage || !h) return;
-  const MIN = 220, DEF = 300, max = () => Math.max(MIN, Math.min(680, window.innerWidth - 210 - 380));
+  const MIN = 220, DEF = 300, max = () => Math.max(MIN, Math.min(680, window.innerWidth - sideW() - 380));
   const set = w => { w = Math.round(Math.max(MIN, Math.min(max(), w))); stage.style.setProperty('--listw', w + 'px'); if (typeof fitTitle === 'function') requestAnimationFrame(fitTitle); return w; };
   let cur = DEF; try { cur = +localStorage.getItem('notas.listw') || DEF; } catch (e) { /* ok */ }
   cur = set(cur);
