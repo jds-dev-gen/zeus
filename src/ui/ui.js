@@ -1452,17 +1452,8 @@ async function suggInput(e, input, box) {
   const list = await Z.invoke('history:suggest', q);
   if (seq !== sug.seq || document.activeElement !== input) return;
   sug.list = list || []; sug.sel = -1;
-  // completar o endereço enquanto se escreve ("obs" → "observador.pt"), exceto quando se está a apagar
-  const deleting = e && e.inputType && e.inputType.startsWith('delete');
-  const first = sug.list[0];
-  if (first && !deleting && !/\s/.test(q)) {
-    const b = first.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
-    if (b.toLowerCase().startsWith(q.toLowerCase()) && b.length > q.length) {
-      input.value = q + b.slice(q.length);
-      input.setSelectionRange(q.length, input.value.length);
-      sug.sel = 0;
-    }
-  }
+  // Enter sem escolher nada no menu faz sempre a pesquisa (Google) com o que se escreveu — ou abre o endereço, se for um endereço;
+  // os sites visitados só se abrem escolhendo-os com as setas ou o rato
   renderSugg();
 }
 function renderSugg() {
