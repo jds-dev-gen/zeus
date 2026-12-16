@@ -405,3 +405,9 @@ input, textarea, select { font: inherit; color: inherit; }
 .qadd.tgq { position: absolute; left: 3px; right: 3px; z-index: 4; }
 .calhead .cseg { flex: none; }
 .calhead small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* calendários da Google a mostrar */
+.ccals { display: inline-flex; gap: 4px; margin-left: 6px; flex: none; }
+.ccals button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); font: 500 12px inherit; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.ccals button i { width: 9px; height: 9px; border-radius: 50%; }
+.ccals button.off { color: var(--faint); border-style: dashed; }
+.ccals button.off i { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--faint); }

@@ -134,6 +134,12 @@ const WDS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 /* vistas do calendário: Mês, Semana e Dia (fica lembrada) */
+/* calendários da Google a mostrar: cada um liga/desliga (fica lembrado) */
+let calHide = new Set(), calLabels = [];
+try { calHide = new Set(JSON.parse(localStorage.getItem('tarefas.calhide') || '[]')); calLabels = JSON.parse(localStorage.getItem('tarefas.callabels') || '[]'); } catch (e) { /* ok */ }
+function noteLabels(evs) { let ch = false; for (const e of evs) if (e.label && !calLabels.includes(e.label)) { calLabels.push(e.label); ch = true; } if (ch) { calLabels.sort((a, b) => a.localeCompare(b, 'pt')); try { localStorage.setItem('tarefas.callabels', JSON.stringify(calLabels)); } catch (e) { /* ok */ } } }
+const CAL_DOT = ['#4f8ef7', '#e8915a', '#5bb37f', '#b07ce8', '#e2b93b'];
+const calColor = l => CAL_DOT[Math.max(0, calLabels.indexOf(l)) % CAL_DOT.length];
 let calMode = 'month', calDay = null;   // calDay: 'AAAA-MM-DD' (semana/dia)
 try { calMode = localStorage.getItem('tarefas.calmode') || 'month'; } catch (e) { /* ok */ }
 const WDL = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -175,12 +181,13 @@ function renderCal() {
   const byDay = {};
   for (const t of tasks) if (t.due) (byDay[t.due] = byDay[t.due] || []).push(t);
   const evDay = {};
-  for (const e of calEvents) { const d = ymdOf(new Date(e.start)); (evDay[d] = evDay[d] || []).push(e); }
+  noteLabels(calEvents);
+  for (const e of calEvents.filter(e => !calHide.has(e.label))) { const d = ymdOf(new Date(e.start)); (evDay[d] = evDay[d] || []).push(e); }
   const nodate = S.tasks.filter(t => !t.due && matches(t));
   const seg = `<span class="cseg">${[['month', 'Mês'], ['week', 'Semana'], ['day', 'Dia']].map(([k, n]) => `<button type="button" data-cmode="${k}" class="${calMode === k ? 'on' : ''}">${n}</button>`).join('')}</span>`;
   const ttl = calMode === 'month' ? `${MESES[m - 1]} ${y}` : calMode === 'day' ? `${WDL[days[0].getDay()]}, ${days[0].getDate()} de ${MESES[days[0].getMonth()]}` : (() => { const a = days[0], b = days[6]; return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}` : `${a.getDate()} ${MES[a.getMonth()]} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}`; })();
   const what = calMode === 'month' ? 'Mês' : calMode === 'week' ? 'Semana' : 'Dia';
-  const head = `<div class="calhead"><button class="ib" type="button" data-cal="-1" aria-label="${what} anterior">‹</button><h2 class="${calMode}">${ttl}</h2><button class="ib" type="button" data-cal="1" aria-label="${what} seguinte">›</button><button class="btn" type="button" data-cal="0">Hoje</button>${seg}<span class="spacer"></span><small>${calMode === 'month' ? 'Arrasta uma tarefa para outro dia para mudar a data · clica num dia para criar' : 'Arrasta uma tarefa para outra hora ou dia · clica numa hora para criar'}</small></div>`;
+  const head = `<div class="calhead"><button class="ib" type="button" data-cal="-1" aria-label="${what} anterior">‹</button><h2 class="${calMode}">${ttl}</h2><button class="ib" type="button" data-cal="1" aria-label="${what} seguinte">›</button><button class="btn" type="button" data-cal="0">Hoje</button>${seg}${calLabels.length ? `<span class="ccals" title="Calendários da Google a mostrar">${calLabels.map(l => `<button type="button" data-calsrc="${esc(l)}" class="${calHide.has(l) ? 'off' : ''}" title="${calHide.has(l) ? 'Mostrar' : 'Esconder'} o calendário ${esc(l)}"><i style="background:${calColor(l)}"></i>${esc(l)}</button>`).join('')}</span>` : ''}<span class="spacer"></span><small>${calMode === 'month' ? 'Arrasta uma tarefa para outro dia para mudar a data · clica num dia para criar' : 'Arrasta uma tarefa para outra hora ou dia · clica numa hora para criar'}</small></div>`;
   const side = `<aside class="nodate" data-date=""><h3>Sem data <span>${nodate.length}</span></h3><p>Arrasta para um dia do calendário.</p>${nodate.map(t => { const a = areaById(t.area); return `<div class="ct ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}"><span class="ck" data-ck></span><span class="cx">${esc(t.title)}</span></div>`; }).join('') || '<p class="empty-col">Todas as tarefas têm data.</p>'}</aside>`;
   if (calMode !== 'month') { renderTimeGrid(days, byDay, evDay, head, side); loadCalEvents(); return; }
   let h = `<div class="cal"><div class="calmain">
@@ -188,7 +195,7 @@ function renderCal() {
     <div class="calgrid" style="grid-template-rows: auto repeat(${days.length / 7}, minmax(108px, 1fr))">${WDS.map(w => `<div class="wd">${w}</div>`).join('')}`;
   for (const d of days) {
     const k = ymdOf(d), inM = d.getMonth() === m - 1, tt = (byDay[k] || []).sort((a, b) => (a.done - b.done) || (a.time || '99').localeCompare(b.time || '99')), ee = evDay[k] || [];
-    const items = ee.slice(0, 2).map(e => `<div class="cev" title="${esc(e.title)} — ${esc(e.label)}">${e.allDay ? '' : `<b>${esc(new Date(e.start).toTimeString().slice(0, 5))}</b>`}${esc(e.title)}</div>`).join('') + (ee.length > 2 ? `<div class="cev more">+${ee.length - 2} na agenda</div>` : '')
+    const items = ee.slice(0, 2).map(e => `<div class="cev" style="border-left:3px solid ${calColor(e.label)}" title="${esc(e.title)} — ${esc(e.label)}">${e.allDay ? '' : `<b>${esc(new Date(e.start).toTimeString().slice(0, 5))}</b>`}${esc(e.title)}</div>`).join('') + (ee.length > 2 ? `<div class="cev more">+${ee.length - 2} na agenda</div>` : '')
       + tt.slice(0, 5).map(t => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.time ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}</div>`; }).join('')
       + (tt.length > 5 ? `<div class="cev more" data-daymore="${k}">+${tt.length - 5} tarefas</div>` : '');
     h += `<div class="day ${inM ? '' : 'out'} ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-date="${k}"><div class="dn">${d.getDate() === 1 ? d.getDate() + ' ' + MES[d.getMonth()] : d.getDate()}</div><div class="dl">${items}</div></div>`;
@@ -215,7 +222,7 @@ function renderTimeGrid(days, byDay, evDay, head, side) {
   const chip = (t, extra = '', style = '') => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'} ${extra}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color});` : ''}${style}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.time && !extra ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}</div>`; };
   let h = `<div class="cal"><div class="calmain">${head}<div class="tg ${calMode}" style="--n:${days.length};--hh:${HH}px">`;
   h += `<div class="tgrow tghead"><div class="tgaxis"></div>${days.map(d => { const k = ymdOf(d); return `<div class="tgdh ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-goday="${k}" title="Ver este dia"><span>${WDS[(d.getDay() + 6) % 7]}</span><b>${d.getDate()}</b></div>`; }).join('')}</div>`;
-  h += `<div class="tgrow tgall"><div class="tgaxis">dia todo</div>${days.map(d => { const k = ymdOf(d); const tt = (byDay[k] || []).filter(t => !t.time).sort((a, b) => a.done - b.done); const ee = (evDay[k] || []).filter(e => e.allDay); return `<div class="tgallc" data-date="${k}" data-allday><div class="dl">${ee.map(e => `<div class="cev" title="${esc(e.title)} — ${esc(e.label)}">${esc(e.title)}</div>`).join('')}${tt.map(t => chip(t)).join('')}</div></div>`; }).join('')}</div>`;
+  h += `<div class="tgrow tgall"><div class="tgaxis">dia todo</div>${days.map(d => { const k = ymdOf(d); const tt = (byDay[k] || []).filter(t => !t.time).sort((a, b) => a.done - b.done); const ee = (evDay[k] || []).filter(e => e.allDay); return `<div class="tgallc" data-date="${k}" data-allday><div class="dl">${ee.map(e => `<div class="cev" style="border-left:3px solid ${calColor(e.label)}" title="${esc(e.title)} — ${esc(e.label)}">${esc(e.title)}</div>`).join('')}${tt.map(t => chip(t)).join('')}</div></div>`; }).join('')}</div>`;
   h += `<div class="tgbody" id="tgbody"><div class="tgrow tggrid"><div class="tgaxis tghours">${Array.from({ length: 24 }, (_, i) => `<span style="top:${i * HH}px">${i ? String(i).padStart(2, '0') + ':00' : ''}</span>`).join('')}</div>`;
   for (const d of days) {
     const k = ymdOf(d);
@@ -228,7 +235,7 @@ function renderTimeGrid(days, byDay, evDay, head, side) {
       const top = it.s * HH / 60, ht = Math.max(18, (it.e - it.s) * HH / 60 - 2), w = 100 / it.ncol, left = it.col * w;
       const pos = `top:${top}px;height:${ht}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px)`;
       h += it.kind === 'ev'
-        ? `<div class="tgev" style="${pos}" title="${esc(it.evt.title)} — ${esc(it.evt.label)}"><b>${esc(m2hm(it.s))}</b> ${esc(it.evt.title)}</div>`
+        ? `<div class="tgev" style="${pos};border-left-color:${calColor(it.evt.label)}" title="${esc(it.evt.title)} — ${esc(it.evt.label)}"><b>${esc(m2hm(it.s))}</b> ${esc(it.evt.title)}</div>`
         : chip(it.t, 'tgt', pos + ';position:absolute');
     }
     if (k === S.today) h += `<div class="tgnow" style="top:${nowM * HH / 60}px"></div>`;
@@ -267,6 +274,7 @@ function calQuickAdd(dayEl) {
 $('#stage').addEventListener('click', e => {
   if (view !== 'cal' || dragJustEnded) return;
   const nav = e.target.closest('[data-cal]');
+  const cs = e.target.closest('[data-calsrc]'); if (cs) { const l = cs.dataset.calsrc; if (calHide.has(l)) calHide.delete(l); else calHide.add(l); try { localStorage.setItem('tarefas.calhide', JSON.stringify([...calHide])); } catch (x) { /* ok */ } renderCal(); return; }
   const cm = e.target.closest('[data-cmode]'); if (cm) { calMode = cm.dataset.cmode; try { localStorage.setItem('tarefas.calmode', calMode); } catch (x) { /* ok */ } if (calMode !== 'month' && !calDay) calDay = calMonth && calMonth !== S.today.slice(0, 7) ? calMonth + '-01' : S.today; if (calMode === 'month' && calDay) calMonth = calDay.slice(0, 7); calEvKey = ''; renderCal(); return; }
   const gd = e.target.closest('[data-goday]'); if (gd && calMode === 'week') { calDay = gd.dataset.goday; calMode = 'day'; try { localStorage.setItem('tarefas.calmode', calMode); } catch (x) { /* ok */ } calEvKey = ''; renderCal(); return; }
   if (nav && calMode !== 'month') { const k = +nav.dataset.cal; calDay = !k ? S.today : addD(calDay || S.today, k * (calMode === 'week' ? 7 : 1)); calMonth = calDay.slice(0, 7); calEvKey = ''; renderCal(); return; }
