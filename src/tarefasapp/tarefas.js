@@ -133,7 +133,21 @@ let calEvents = [], calEvKey = '';
 const WDS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const ymdOf = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+/* vistas do calendário: Mês, Semana e Dia (fica lembrada) */
+let calMode = 'month', calDay = null;   // calDay: 'AAAA-MM-DD' (semana/dia)
+try { calMode = localStorage.getItem('tarefas.calmode') || 'month'; } catch (e) { /* ok */ }
+const WDL = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const dOf = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+const addD = (k, n) => { const d = dOf(k); d.setDate(d.getDate() + n); return ymdOf(d); };
 function calGrid() {
+  if (calMode !== 'month') {
+    if (!calDay) calDay = S.today;
+    let start = dOf(calDay);
+    if (calMode === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const n = calMode === 'week' ? 7 : 1, days = [];
+    for (let i = 0; i < n; i++) { const d = new Date(start); d.setDate(start.getDate() + i); days.push(d); }
+    return { y: start.getFullYear(), m: start.getMonth() + 1, days };
+  }
   const [y, m] = calMonth.split('-').map(Number);
   const first = new Date(y, m - 1, 1, 12);
   const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));   // segunda-feira
@@ -163,8 +177,14 @@ function renderCal() {
   const evDay = {};
   for (const e of calEvents) { const d = ymdOf(new Date(e.start)); (evDay[d] = evDay[d] || []).push(e); }
   const nodate = S.tasks.filter(t => !t.due && matches(t));
+  const seg = `<span class="cseg">${[['month', 'Mês'], ['week', 'Semana'], ['day', 'Dia']].map(([k, n]) => `<button type="button" data-cmode="${k}" class="${calMode === k ? 'on' : ''}">${n}</button>`).join('')}</span>`;
+  const ttl = calMode === 'month' ? `${MESES[m - 1]} ${y}` : calMode === 'day' ? `${WDL[days[0].getDay()]}, ${days[0].getDate()} de ${MESES[days[0].getMonth()]}` : (() => { const a = days[0], b = days[6]; return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}` : `${a.getDate()} ${MES[a.getMonth()]} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}`; })();
+  const what = calMode === 'month' ? 'Mês' : calMode === 'week' ? 'Semana' : 'Dia';
+  const head = `<div class="calhead"><button class="ib" type="button" data-cal="-1" aria-label="${what} anterior">‹</button><h2 class="${calMode}">${ttl}</h2><button class="ib" type="button" data-cal="1" aria-label="${what} seguinte">›</button><button class="btn" type="button" data-cal="0">Hoje</button>${seg}<span class="spacer"></span><small>${calMode === 'month' ? 'Arrasta uma tarefa para outro dia para mudar a data · clica num dia para criar' : 'Arrasta uma tarefa para outra hora ou dia · clica numa hora para criar'}</small></div>`;
+  const side = `<aside class="nodate" data-date=""><h3>Sem data <span>${nodate.length}</span></h3><p>Arrasta para um dia do calendário.</p>${nodate.map(t => { const a = areaById(t.area); return `<div class="ct ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}"><span class="ck" data-ck></span><span class="cx">${esc(t.title)}</span></div>`; }).join('') || '<p class="empty-col">Todas as tarefas têm data.</p>'}</aside>`;
+  if (calMode !== 'month') { renderTimeGrid(days, byDay, evDay, head, side); loadCalEvents(); return; }
   let h = `<div class="cal"><div class="calmain">
-    <div class="calhead"><button class="ib" type="button" data-cal="-1" aria-label="Mês anterior">‹</button><h2>${MESES[m - 1]} ${y}</h2><button class="ib" type="button" data-cal="1" aria-label="Mês seguinte">›</button><button class="btn" type="button" data-cal="0">Hoje</button><span class="spacer"></span><small>Arrasta uma tarefa para outro dia para mudar a data · clica num dia para criar</small></div>
+    ${head}
     <div class="calgrid" style="grid-template-rows: auto repeat(${days.length / 7}, minmax(108px, 1fr))">${WDS.map(w => `<div class="wd">${w}</div>`).join('')}`;
   for (const d of days) {
     const k = ymdOf(d), inM = d.getMonth() === m - 1, tt = (byDay[k] || []).sort((a, b) => (a.done - b.done) || (a.time || '99').localeCompare(b.time || '99')), ee = evDay[k] || [];
@@ -173,9 +193,66 @@ function renderCal() {
       + (tt.length > 5 ? `<div class="cev more" data-daymore="${k}">+${tt.length - 5} tarefas</div>` : '');
     h += `<div class="day ${inM ? '' : 'out'} ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-date="${k}"><div class="dn">${d.getDate() === 1 ? d.getDate() + ' ' + MES[d.getMonth()] : d.getDate()}</div><div class="dl">${items}</div></div>`;
   }
-  h += `</div></div><aside class="nodate" data-date=""><h3>Sem data <span>${nodate.length}</span></h3><p>Arrasta para um dia do calendário.</p>${nodate.map(t => { const a = areaById(t.area); return `<div class="ct ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}"><span class="ck" data-ck></span><span class="cx">${esc(t.title)}</span></div>`; }).join('') || '<p class="empty-col">Todas as tarefas têm data.</p>'}</aside></div>`;
+  h += `</div></div>${side}</div>`;
   $('#stage').innerHTML = h;
   loadCalEvents();
+}
+/* vista de Semana / Dia: grelha de horas como no Google Calendar */
+const HH = 46;   // altura de uma hora, em px
+const hm2m = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+const m2hm = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+let tgScroll = null;
+function lanes(items) {   // arruma os blocos que se sobrepõem lado a lado
+  items.sort((a, b) => a.s - b.s || b.e - a.e);
+  let group = [], end = -1;
+  const flush = () => { const cols = []; for (const it of group) { let c = cols.findIndex(e => e <= it.s); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = it.e; it.col = c; } group.forEach(it => { it.ncol = cols.length; }); group = []; };
+  for (const it of items) { if (it.s >= end && group.length) { flush(); end = -1; } group.push(it); end = Math.max(end, it.e); }
+  if (group.length) flush();
+  return items;
+}
+function renderTimeGrid(days, byDay, evDay, head, side) {
+  const nowM = (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); })();
+  const chip = (t, extra = '', style = '') => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'} ${extra}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color});` : ''}${style}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.time && !extra ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}</div>`; };
+  let h = `<div class="cal"><div class="calmain">${head}<div class="tg ${calMode}" style="--n:${days.length};--hh:${HH}px">`;
+  h += `<div class="tgrow tghead"><div class="tgaxis"></div>${days.map(d => { const k = ymdOf(d); return `<div class="tgdh ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-goday="${k}" title="Ver este dia"><span>${WDS[(d.getDay() + 6) % 7]}</span><b>${d.getDate()}</b></div>`; }).join('')}</div>`;
+  h += `<div class="tgrow tgall"><div class="tgaxis">dia todo</div>${days.map(d => { const k = ymdOf(d); const tt = (byDay[k] || []).filter(t => !t.time).sort((a, b) => a.done - b.done); const ee = (evDay[k] || []).filter(e => e.allDay); return `<div class="tgallc" data-date="${k}" data-allday><div class="dl">${ee.map(e => `<div class="cev" title="${esc(e.title)} — ${esc(e.label)}">${esc(e.title)}</div>`).join('')}${tt.map(t => chip(t)).join('')}</div></div>`; }).join('')}</div>`;
+  h += `<div class="tgbody" id="tgbody"><div class="tgrow tggrid"><div class="tgaxis tghours">${Array.from({ length: 24 }, (_, i) => `<span style="top:${i * HH}px">${i ? String(i).padStart(2, '0') + ':00' : ''}</span>`).join('')}</div>`;
+  for (const d of days) {
+    const k = ymdOf(d);
+    const items = [];
+    for (const e of (evDay[k] || []).filter(e => !e.allDay)) { const st = new Date(e.start), en = e.end ? new Date(e.end) : new Date(+st + 3600e3); const s = st.getHours() * 60 + st.getMinutes(); let en2 = ymdOf(en) !== k ? 24 * 60 : en.getHours() * 60 + en.getMinutes(); if (en2 <= s) en2 = s + 30; items.push({ kind: 'ev', evt: e, s, e: Math.max(en2, s + 20) }); }
+    for (const t of (byDay[k] || []).filter(t => t.time)) { const s = hm2m(t.time); items.push({ kind: 't', t, s, e: s + 30 }); }
+    lanes(items);
+    h += `<div class="tgcol ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-date="${k}" data-tgcol>`;
+    for (const it of items) {
+      const top = it.s * HH / 60, ht = Math.max(18, (it.e - it.s) * HH / 60 - 2), w = 100 / it.ncol, left = it.col * w;
+      const pos = `top:${top}px;height:${ht}px;left:calc(${left}% + 2px);width:calc(${w}% - 4px)`;
+      h += it.kind === 'ev'
+        ? `<div class="tgev" style="${pos}" title="${esc(it.evt.title)} — ${esc(it.evt.label)}"><b>${esc(m2hm(it.s))}</b> ${esc(it.evt.title)}</div>`
+        : chip(it.t, 'tgt', pos + ';position:absolute');
+    }
+    if (k === S.today) h += `<div class="tgnow" style="top:${nowM * HH / 60}px"></div>`;
+    h += `</div>`;
+  }
+  h += `</div></div></div></div>${side}</div>`;
+  const prev = $('#tgbody') ? $('#tgbody').scrollTop : null;
+  $('#stage').innerHTML = h;
+  const b = $('#tgbody');
+  if (b) b.scrollTop = tgScroll != null ? tgScroll : prev != null ? prev : Math.max(0, (days.some(d => ymdOf(d) === S.today) ? nowM - 90 : 8 * 60) * HH / 60);
+  tgScroll = null;
+}
+function tgQuickAdd(col, y) {
+  if (col.querySelector('.qadd')) return;
+  const r = col.getBoundingClientRect();
+  const min = Math.max(0, Math.min(23 * 60 + 30, Math.floor((y - r.top) / HH * 2) * 30));
+  const i = document.createElement('input'); i.className = 'qadd tgq'; i.placeholder = `Nova tarefa às ${m2hm(min)}…`; i.maxLength = 300;
+  i.style.top = (min * HH / 60) + 'px';
+  col.appendChild(i); i.focus();
+  i.addEventListener('keydown', async e => {
+    if (e.key === 'Escape') { i.remove(); return; }
+    if (e.key === 'Enter' && i.value.trim()) { const title = i.value.trim(); i.remove(); tgScroll = $('#tgbody') ? $('#tgbody').scrollTop : null; const rr = await TF.add({ title, due: col.dataset.date, time: m2hm(min) }); if (rr && rr.ok === false) toast(rr.error); load(); }
+  });
+  i.addEventListener('blur', () => setTimeout(() => i.remove(), 150));
 }
 function calQuickAdd(dayEl) {
   if (dayEl.querySelector('.qadd')) return;
@@ -190,18 +267,23 @@ function calQuickAdd(dayEl) {
 $('#stage').addEventListener('click', e => {
   if (view !== 'cal' || dragJustEnded) return;
   const nav = e.target.closest('[data-cal]');
-  if (nav) { const k = +nav.dataset.cal; if (!k) calMonth = S.today.slice(0, 7); else { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m - 1 + k, 1, 12); calMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } calEvKey = ''; renderCal(); return; }
+  const cm = e.target.closest('[data-cmode]'); if (cm) { calMode = cm.dataset.cmode; try { localStorage.setItem('tarefas.calmode', calMode); } catch (x) { /* ok */ } if (calMode !== 'month' && !calDay) calDay = calMonth && calMonth !== S.today.slice(0, 7) ? calMonth + '-01' : S.today; if (calMode === 'month' && calDay) calMonth = calDay.slice(0, 7); calEvKey = ''; renderCal(); return; }
+  const gd = e.target.closest('[data-goday]'); if (gd && calMode === 'week') { calDay = gd.dataset.goday; calMode = 'day'; try { localStorage.setItem('tarefas.calmode', calMode); } catch (x) { /* ok */ } calEvKey = ''; renderCal(); return; }
+  if (nav && calMode !== 'month') { const k = +nav.dataset.cal; calDay = !k ? S.today : addD(calDay || S.today, k * (calMode === 'week' ? 7 : 1)); calMonth = calDay.slice(0, 7); calEvKey = ''; renderCal(); return; }
+  if (nav) { const k = +nav.dataset.cal; if (!k) { calMonth = S.today.slice(0, 7); calDay = S.today; } else { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m - 1 + k, 1, 12); calMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } calEvKey = ''; renderCal(); return; }
   const more = e.target.closest('[data-daymore]'); if (more) { view = 'list'; render(); return; }
-  if (e.target.closest('.ct') || e.target.closest('.qadd')) return;
-  const day = e.target.closest('.day'); if (day) calQuickAdd(day);
+  if (e.target.closest('.ct') || e.target.closest('.qadd') || e.target.closest('.tgev')) return;
+  const col = e.target.closest('[data-tgcol]'); if (col) { tgQuickAdd(col, e.clientY); return; }
+  const day = e.target.closest('.day, .tgallc'); if (day) calQuickAdd(day);
 }, true);
 // arrastar uma tarefa para outro dia (ou para "Sem data")
 $('#stage').addEventListener('pointerdown', e => {
   if (view !== 'cal' || e.button !== 0) return;
   const chip = e.target.closest('.ct'); if (!chip || e.target.closest('[data-ck]')) return;
   const t = byId(chip.dataset.id); if (!t || t.done) return;
-  const sx = e.clientX, sy = e.clientY; let ghost = null, over = null;
+  const sx = e.clientX, sy = e.clientY; let ghost = null, over = null, lastY = sy;
   const move = ev => {
+    lastY = ev.clientY;
     if (!ghost) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return; dragging = t.id; ghost = chip.cloneNode(true); ghost.classList.add('cghost'); ghost.style.width = chip.offsetWidth + 'px'; document.body.appendChild(ghost); chip.style.opacity = '.35'; document.body.style.cursor = 'grabbing'; }
     ghost.style.left = (ev.clientX - 20) + 'px'; ghost.style.top = (ev.clientY - 12) + 'px';
     const el = document.elementFromPoint(ev.clientX, ev.clientY); const tgt = el && el.closest('[data-date]');
@@ -213,11 +295,17 @@ $('#stage').addEventListener('pointerdown', e => {
     ghost.remove(); document.body.style.cursor = ''; if (over) over.classList.remove('drop');
     dragJustEnded = true; setTimeout(() => { dragJustEnded = false; }, 60);
     dragging = null;
-    if (over && over.dataset.date !== (t.due || '')) {
-      const due = over.dataset.date;
-      t.due = due; render();
-      const r = await TF.change(t.id, { due }); if (r && r.ok === false) toast(r.error);
-      toast(due ? `Passou para ${due === S.today ? 'hoje' : due === S.tomorrow ? 'amanhã' : shortDate(due)}.` : 'Ficou sem data.');
+    // na Semana/Dia: largar numa hora muda também a hora (de meia em meia hora); largar em «dia todo» tira a hora
+    let time = t.time || '';
+    if (over && over.hasAttribute('data-tgcol')) { const r = over.getBoundingClientRect(); time = m2hm(Math.max(0, Math.min(23 * 60 + 30, Math.round((lastY - r.top - 8) / HH * 2) * 30))); }
+    else if (over && over.hasAttribute('data-allday')) time = '';
+    if (over && (over.dataset.date !== (t.due || '') || time !== (t.time || ''))) {
+      const due = over.dataset.date, ch = { due };
+      if (time !== (t.time || '')) ch.time = time;
+      tgScroll = $('#tgbody') ? $('#tgbody').scrollTop : null;
+      t.due = due; if ('time' in ch) t.time = time; render();
+      const r = await TF.change(t.id, ch); if (r && r.ok === false) toast(r.error);
+      toast(due ? `Passou para ${due === S.today ? 'hoje' : due === S.tomorrow ? 'amanhã' : shortDate(due)}${time ? ' às ' + time : ''}.` : 'Ficou sem data.');
       load();
     } else { chip.style.opacity = ''; }
   };
