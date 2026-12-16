@@ -207,7 +207,7 @@ function setupMacGyver(x) {
     for (const t of D.tasks) if (t.g) mine.add(t.g.id);
     for (const t of D.tasks) {
       if (t.done) continue;
-      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, first: +t.first || 0, created: t.created || 0 });
+      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, first: +t.first || 0, created: t.created || 0, ev: t.ev ? { id: t.ev.id, feed: t.ev.feed, label: (feeds().find(f => f.id === t.ev.feed) ? feedLabel(feeds().find(f => f.id === t.ev.feed)) : ''), dur: t.ev.dur || 60 } : null });
     }
     for (const g of G.tasks) {
       if (mine.has(g.id)) continue;
@@ -328,6 +328,7 @@ function setupMacGyver(x) {
       if (o.notes != null) t.notes = String(o.notes).slice(0, 4000);
       delete t.notified;
       save(); syncGoogle(t, 'update'); x.tasksChanged();
+      if (t.ev && (o.due !== undefined || o.time !== undefined || o.title != null)) evSync(t);
       return t;
     }
     const g = parseG(id); if (!g) throw new Error('Não encontrei essa tarefa.');
@@ -338,9 +339,15 @@ function setupMacGyver(x) {
     G.t = 0; x.tasksChanged();
     return gt || { id };
   }
+  /* eventos no Google Calendar marcados a partir de uma tarefa (código v4 do script) */
+  let evCacheClear = () => {};
+  function evSync(t) {
+    const ev = t.ev; if (!ev || !t.due) return;
+    gQueue(async () => { const r = await gCall(ev.feed, { action: 'eventUpdate', id: ev.id, title: t.title, date: t.due, time: t.time || '', dur: ev.dur || 60 }); if (r && r.gone) { delete t.ev; save(); x.tasksChanged(); } evCacheClear(); });
+  }
   async function removeTask(id) {
     const i = D.tasks.findIndex(t => t.id === id);
-    if (i > -1) { const [t] = D.tasks.splice(i, 1); if (t.ap && t.ap.id) (D.apDel = D.apDel || []).push(t.ap.id); save(); syncGoogle(t, 'delete'); x.tasksChanged(); return true; }
+    if (i > -1) { const [t] = D.tasks.splice(i, 1); if (t.ev) { const ev = t.ev; gQueue(() => gCall(ev.feed, { action: 'eventDelete', id: ev.id })); evCacheClear(); } if (t.ap && t.ap.id) (D.apDel = D.apDel || []).push(t.ap.id); save(); syncGoogle(t, 'delete'); x.tasksChanged(); return true; }
     const g = parseG(id); if (!g) throw new Error('Não encontrei essa tarefa.');
     await gCall(g.feed, { action: 'delete', list: g.list, task: g.id });
     G.tasks = G.tasks.filter(z => z.id !== g.id); x.tasksChanged();
@@ -887,6 +894,27 @@ Páginas (o Zeus é um browser):
     evCache.set(k, { t: Date.now(), events: out });
     return out;
   });
+  evCacheClear = () => evCache.clear();
+  ht('calFeeds', () => feeds().map(f => ({ id: f.id, label: feedLabel(f), v: f.v || 1 })));
+  ht('event', async (id, o) => {
+    o = o || {}; const t = findLocal(String(id)) || adopt(String(id)); if (!t) return { ok: false, error: 'Não encontrei essa tarefa.' };
+    const f = feeds().find(z => z.id === o.feed); if (!f) return { ok: false, error: 'Escolhe um calendário.' };
+    if ((f.v || 1) < 4) return { ok: false, old: true, error: `O script do calendário ${feedLabel(f)} precisa de ser atualizado.` };
+    const date = okDate(o.date) || t.due || ymd(), time = o.allDay ? '' : okTime(o.time), dur = Math.max(5, Math.min(1440, +o.dur || 60));
+    let r; try { r = await x.callFeed(f, { action: 'event', title: t.title, date, time, dur, notes: t.notes || '' }); } catch (e) { return { ok: false, error: e.message }; }
+    if (!r || !r.id) return { ok: false, error: (r && r.error) || 'O Google não criou o evento.' };
+    if (t.ev && t.ev.feed !== f.id) gQueue(() => gCall(t.ev.feed, { action: 'eventDelete', id: t.ev.id }));
+    t.ev = { feed: f.id, id: r.id, dur }; t.due = date; t.time = time;
+    save(); syncGoogle(t, 'update'); evCache.clear(); x.tasksChanged();
+    return { ok: true, calendar: r.calendar || feedLabel(f) };
+  });
+  ht('eventRemove', async id => {
+    const t = findLocal(String(id)); if (!t || !t.ev) return { ok: true };
+    const ev = t.ev; delete t.ev; save(); x.tasksChanged();
+    try { await gCall(ev.feed, { action: 'eventDelete', id: ev.id }); } catch (e) { /* ok */ }
+    evCache.clear(); return { ok: true };
+  });
+  ht('scriptUpdate', fid => x.scriptUpdate(fid));
   ht('change', async (id, o) => { await changeTask(String(id), o || {}); return { ok: true }; });
   ht('done', async (id, undo) => { const r = await doneTask(String(id), !!undo); return { ok: true, next: r && r.next }; });
   ht('remove', async id => { await removeTask(String(id)); return { ok: true }; });
@@ -1065,7 +1093,7 @@ Páginas (o Zeus é um browser):
           delete l.notified; changed = true;
           try {
             if (t.done !== wasDone) syncGoogle(l, t.done ? 'done' : 'undo');
-            else { if ((l.area || '') !== wasArea) placeInGoogle(l); syncGoogle(l, 'update'); }
+            else { if ((l.area || '') !== wasArea) placeInGoogle(l); syncGoogle(l, 'update'); if (l.ev) evSync(l); }
           } catch (e) { /* ok */ }
         } else continue;
         TS.t[t.id] = { s: JSON.stringify(tForm(l)), u: t.updated };

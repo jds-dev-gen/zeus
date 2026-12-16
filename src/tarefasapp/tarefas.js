@@ -182,7 +182,8 @@ function renderCal() {
   for (const t of tasks) if (t.due) (byDay[t.due] = byDay[t.due] || []).push(t);
   const evDay = {};
   noteLabels(calEvents);
-  for (const e of calEvents.filter(e => !calHide.has(e.label))) { const d = ymdOf(new Date(e.start)); (evDay[d] = evDay[d] || []).push(e); }
+  const mineEv = new Set(S.tasks.filter(t => t.ev && t.ev.id).map(t => t.ev.id));
+  for (const e of calEvents.filter(e => !calHide.has(e.label) && !mineEv.has(e.id))) { const d = ymdOf(new Date(e.start)); (evDay[d] = evDay[d] || []).push(e); }
   const nodate = S.tasks.filter(t => !t.due && matches(t));
   const seg = `<span class="cseg">${[['month', 'Mês'], ['week', 'Semana'], ['day', 'Dia']].map(([k, n]) => `<button type="button" data-cmode="${k}" class="${calMode === k ? 'on' : ''}">${n}</button>`).join('')}</span>`;
   const ttl = calMode === 'month' ? `${MESES[m - 1]} ${y}` : calMode === 'day' ? `${WDL[days[0].getDay()]}, ${days[0].getDate()} de ${MESES[days[0].getMonth()]}` : (() => { const a = days[0], b = days[6]; return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}` : `${a.getDate()} ${MES[a.getMonth()]} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}`; })();
@@ -219,7 +220,7 @@ function lanes(items) {   // arruma os blocos que se sobrepõem lado a lado
 }
 function renderTimeGrid(days, byDay, evDay, head, side) {
   const nowM = (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); })();
-  const chip = (t, extra = '', style = '') => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'} ${extra}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color});` : ''}${style}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.time && !extra ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}</div>`; };
+  const chip = (t, extra = '', style = '') => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'} ${extra}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color});` : ''}${style}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.ev ? '📅 ' : ''}${t.time && !extra ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}</div>`; };
   let h = `<div class="cal"><div class="calmain">${head}<div class="tg ${calMode}" style="--n:${days.length};--hh:${HH}px">`;
   h += `<div class="tgrow tghead"><div class="tgaxis"></div>${days.map(d => { const k = ymdOf(d); return `<div class="tgdh ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-goday="${k}" title="Ver este dia"><span>${WDS[(d.getDay() + 6) % 7]}</span><b>${d.getDate()}</b></div>`; }).join('')}</div>`;
   h += `<div class="tgrow tgall"><div class="tgaxis">dia todo</div>${days.map(d => { const k = ymdOf(d); const tt = (byDay[k] || []).filter(t => !t.time).sort((a, b) => a.done - b.done); const ee = (evDay[k] || []).filter(e => e.allDay); return `<div class="tgallc" data-date="${k}" data-allday><div class="dl">${ee.map(e => `<div class="cev" style="border-left:3px solid ${calColor(e.label)}" title="${esc(e.title)} — ${esc(e.label)}">${esc(e.title)}</div>`).join('')}${tt.map(t => chip(t)).join('')}</div></div>`; }).join('')}</div>`;
@@ -228,7 +229,7 @@ function renderTimeGrid(days, byDay, evDay, head, side) {
     const k = ymdOf(d);
     const items = [];
     for (const e of (evDay[k] || []).filter(e => !e.allDay)) { const st = new Date(e.start), en = e.end ? new Date(e.end) : new Date(+st + 3600e3); const s = st.getHours() * 60 + st.getMinutes(); let en2 = ymdOf(en) !== k ? 24 * 60 : en.getHours() * 60 + en.getMinutes(); if (en2 <= s) en2 = s + 30; items.push({ kind: 'ev', evt: e, s, e: Math.max(en2, s + 20) }); }
-    for (const t of (byDay[k] || []).filter(t => t.time)) { const s = hm2m(t.time); items.push({ kind: 't', t, s, e: s + 30 }); }
+    for (const t of (byDay[k] || []).filter(t => t.time)) { const s = hm2m(t.time); items.push({ kind: 't', t, s, e: s + (t.ev ? Math.max(30, t.ev.dur || 60) : 30) }); }
     lanes(items);
     h += `<div class="tgcol ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-date="${k}" data-tgcol>`;
     for (const it of items) {
@@ -402,6 +403,7 @@ function renderDrawer() {
       <div class="f"><span>Data</span><div class="two"><input type="date" id="dDue" value="${esc(t.due)}"><input type="time" id="dTime" value="${esc(t.time)}" title="Com hora, o MacGyver avisa-te a essa hora" ${g ? 'disabled' : ''}></div></div>
       <div class="f"><span></span><div class="qd">${[['', 'Sem data'], [S.today, 'Hoje'], [S.tomorrow, 'Amanhã']].map(([v, l]) => `<button type="button" data-qd="${v}" class="${(t.due || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="f"><span>Repetir</span><select id="dRep"><option value="">Não se repete</option>${Object.entries(REP_NAMES).map(([k, l]) => `<option value="${k}" ${t.repeat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${agendaRow(t, g)}
       ${hasURL(t.notes) && notesEditing !== t.id ? `<div class="dnotes dnotesv" id="dNotesV" title="Clica no texto para editar; clica num link para o abrir">${linkify(t.notes)}</div>` : ''}<textarea class="dnotes" id="dNotes" placeholder="Notas…" ${hasURL(t.notes) && notesEditing !== t.id ? 'hidden' : ''} ${g ? 'disabled title="Arruma-a num tema para poderes escrever notas"' : ''}>${esc(t.notes)}</textarea>
       ${t.link ? `<a class="dlink" href="#" data-dlink title="${esc(t.link.url)}">${t.link.kind === 'email' ? '✉' : '🔗'} ${esc(t.link.title || t.link.url)}</a>` : ''}
       <div class="dmeta">${[t.created ? 'Criada a ' + new Date(t.created).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }) : '', t.source ? 'Origem: ' + esc(t.source) : '', t.synced && !g ? 'Também no Google Tasks (telemóvel)' : '', g ? 'Do Google Tasks. Põe-na num tema ou dá-lhe prioridade para passar a ser arrumada aqui (continua ligada à do Google).' : ''].filter(Boolean).join('<br>')}</div>
@@ -410,6 +412,53 @@ function renderDrawer() {
   d.hidden = false;
   fitTitle();
 }
+/* marcar a tarefa como evento no Google Calendar (script v4 em cada conta) */
+let calFeedsC = [], evForm = null, evBusy = false, evMsg = '';
+const rdw = () => { const a = document.activeElement; if (a && $('#drawer').contains(a) && a.blur) a.blur(); renderDrawer(); };
+function refreshCalFeeds() { return TF.calFeeds().then(r => { if (Array.isArray(r)) calFeedsC = r; }, () => {}); }
+refreshCalFeeds();
+const DURS = [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hora'], [90, '1h30'], [120, '2 horas'], [180, '3 horas'], [0, 'Dia inteiro']];
+function endOf(time, dur) { const m = hm2m(time) + dur; return m2hm(Math.min(m, 24 * 60 - 1)); }
+function agendaRow(t, g) {
+  if (t.ev) return `<div class="f"><span>Agenda</span><div class="evon"><b>📅 ${esc(t.ev.label || 'Google Calendar')}</b><small>${t.due ? shortDate(t.due) : ''}${t.time ? ` · ${esc(t.time)}–${esc(endOf(t.time, t.ev.dur || 60))}` : ' · dia inteiro'}</small><button type="button" class="lnk" data-evoff>Tirar da agenda</button></div></div>`;
+  if (!evForm || evForm.id !== t.id) return `<div class="f"><span>Agenda</span><div><button type="button" class="fqtog" data-evopen>📅 Marcar na agenda</button></div></div>`;
+  if (!calFeedsC.length) return `<div class="f"><span>Agenda</span><div class="evform"><p>Não há contas Google ligadas ao Zeus.</p><button type="button" class="lnk" data-evcancel>Fechar</button></div></div>`;
+  const f = calFeedsC.find(x => x.id === evForm.feed) || calFeedsC[0];
+  const old = (f.v || 1) < 4;
+  return `<div class="f"><span>Agenda</span><div class="evform">
+    <label>Calendário<select id="evFeed">${calFeedsC.map(x => `<option value="${esc(x.id)}" ${x.id === f.id ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>
+    <label>Dia<input type="date" id="evDate" value="${esc(evForm.date)}"></label>
+    <div class="two"><label>Hora<input type="time" id="evTime" value="${esc(evForm.time)}" ${evForm.dur === 0 ? 'disabled' : ''}></label><label>Duração<select id="evDur">${DURS.map(([v, l]) => `<option value="${v}" ${v === evForm.dur ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    ${old ? `<div class="evold">Para marcar eventos em «${esc(f.label)}», o script Google desta conta tem de ser atualizado (uma vez). <button type="button" class="btn" data-evscript="${esc(f.id)}">Atualizar o script</button><small>Abre o Apps Script dessa conta com o código novo já copiado: seleciona tudo (⌘A), cola (⌘V), guarda, e depois <b>Implementar › Gerir implementações › ✏️ › Versão: Nova versão › Implementar</b>. Volta aqui e carrega em Marcar.</small></div>` : ''}
+    ${evMsg ? `<div class="everr">${esc(evMsg)}</div>` : ''}
+    <div class="evbtns"><button type="button" class="btn p" data-evgo ${evBusy ? 'disabled' : ''}>${evBusy ? 'A marcar…' : 'Marcar'}</button><button type="button" class="btn" data-evcancel>Cancelar</button></div>
+  </div></div>`;
+}
+function readEvForm() { if (!evForm) return; const q = id => document.getElementById(id); if (q('evFeed')) evForm.feed = q('evFeed').value; if (q('evDate')) evForm.date = q('evDate').value || evForm.date; if (q('evTime') && !q('evTime').disabled) evForm.time = q('evTime').value || evForm.time; if (q('evDur')) evForm.dur = +q('evDur').value; }
+$('#drawer').addEventListener('change', e => { if (e.target.closest('.evform')) { readEvForm(); evMsg = ''; rdw(); } });
+$('#drawer').addEventListener('click', async e => {
+  const t = openId && byId(openId); if (!t) return;
+  if (e.target.closest('[data-evopen]')) {
+    await refreshCalFeeds();
+    const nx = new Date(); nx.setMinutes(0); nx.setHours(nx.getHours() + 1);
+    const f = calFeedsC.find(x => (x.v || 1) >= 4) || calFeedsC[0];
+    evForm = { id: t.id, feed: f ? f.id : '', date: t.due || S.today, time: t.time || m2hm(nx.getHours() * 60), dur: t.time ? 60 : 60 };
+    evMsg = ''; return rdw();
+  }
+  if (e.target.closest('[data-evcancel]')) { evForm = null; evMsg = ''; return rdw(); }
+  const sc = e.target.closest('[data-evscript]'); if (sc) { const r = await TF.scriptUpdate(sc.dataset.evscript); evMsg = r && r.ok === false ? r.error : ''; rdw(); return; }
+  if (e.target.closest('[data-evgo]')) {
+    readEvForm(); if (evBusy) return;
+    await refreshCalFeeds();
+    evBusy = true; evMsg = ''; rdw();
+    const r = await TF.event(t.id, { feed: evForm.feed, date: evForm.date, time: evForm.dur === 0 ? '' : evForm.time, allDay: evForm.dur === 0, dur: evForm.dur || 60 }).catch(err => ({ ok: false, error: err.message }));
+    evBusy = false;
+    if (r && r.ok) { evForm = null; toast(`Marcada na agenda ${r.calendar || ''}.`); calEvKey = ''; load(); }
+    else { evMsg = (r && r.error) || 'Não consegui marcar.'; rdw(); }
+    return;
+  }
+  if (e.target.closest('[data-evoff]')) { await TF.eventRemove(t.id); toast('Saiu da agenda.'); calEvKey = ''; load(); }
+});
 /* notas com links: fora da edição, os links ficam clicáveis (abrem num separador do Zeus); clicar no resto do texto volta a editar */
 let notesEditing = null;
 const URL_RE = /\b(https?:\/\/[^\s<>"]+|www\.[^\s<>"]+\.[^\s<>"]+)/gi;

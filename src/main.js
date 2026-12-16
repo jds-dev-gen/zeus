@@ -2875,9 +2875,9 @@ async function mgPageAct(op, a = {}) {
   }
   return { erro: 'Ação desconhecida.' };
 }
-function mgScriptUpdate() {
+function mgScriptUpdate(feedId) {
   const all = S.settings.homeFeeds || [];
-  const f = all.find(x => (x.v || 1) < 3) || all.find(x => x.id === S.settings.mgFeed) || all[0];
+  const f = (feedId && all.find(x => x.id === feedId)) || all.find(x => (x.v || 1) < 4) || all.find(x => x.id === S.settings.mgFeed) || all[0];
   if (!f) return { ok: false, error: 'Nenhuma conta Google ligada.' };
   const code = homeScriptCodeFor(f); if (!code) return { ok: false, error: 'Não encontrei o código.' };
   clipboard.writeText(code);
@@ -2954,7 +2954,7 @@ function setupMg() {
     openApp: id => { if (appById(id)) showApp(id); },
     closeApps: () => closeAppViews(),
     openSetup: () => { goHome(); setTimeout(() => { if (ui && !ui.isDestroyed()) ui.send('ui-command', { cmd: 'today-setup' }); }, 400); },
-    scriptUpdate: () => mgScriptUpdate(),
+    scriptUpdate: id => mgScriptUpdate(id),
     isDark,
     focused: () => !!(win && win.isFocused()),
     // o João está ao Mac e o Zeus está aberto (para não avisar com o Mac a dormir)
