@@ -691,6 +691,8 @@ function openDrive(path) {
 function closeDrive() { drivePath = null; document.body.classList.remove('drive'); $('#drive').hidden = true; renderSide(); }
 function dDate(n) { const d = new Date(Date.parse(n.created) || n.updated); const s = d.toLocaleDateString('pt-PT', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', ''); return s.charAt(0).toUpperCase() + s.slice(1) + ' · ' + d.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }); }
 let drivePending = false;
+// tamanho das pastas e das notas na vista de pastas (3 tamanhos; fica lembrado)
+function dSz() { let v = 0; try { v = +JSON.parse(localStorage.getItem('notas.dsz') || '0') || 0; } catch (e) { /* ok */ } return Math.max(0, Math.min(2, v)); }
 function renderDrive() {
   if (drivePath == null) return;
   // a meio de um arrasto não se redesenha (o cartão arrastado deixaria de existir e o arrasto era cancelado)
@@ -709,8 +711,9 @@ function renderDrive() {
   const cards = driveMode === 'list'
     ? `<div class="dlist"><div class="dlh"><span>Nome</span><span>Criada</span><span>Editada</span></div>${ns.map(n => `<div role="button" tabindex="0" class="dli" data-dnote="${esc(n.id)}" draggable="true"><span class="nm">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span>${esc(dDate(n))}</span><span>${esc(when(n.updated))}</span></div>`).join('')}</div>`
     : `<div class="dcards">${ns.map(n => `<div role="button" tabindex="0" class="dcard" data-dnote="${esc(n.id)}" draggable="true"><span class="pv">${esc((n.excerpt || '').slice(0, 220)) || '<i>Sem texto</i>'}</span><span class="t">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span class="d">${esc(dDate(n))}</span></div>`).join('')}</div>`;
+  $('#drive').classList.toggle('dz1', dSz() === 1); $('#drive').classList.toggle('dz2', dSz() === 2);
   $('#drive').innerHTML = `<div class="dtop"><div class="dcrumb">${crumbs}</div><span class="dsp"></span>
-      <span class="dseg"><button type="button" data-dmode="grid" class="${driveMode === 'grid' ? 'on' : ''}">▦ Grelha</button><button type="button" data-dmode="list" class="${driveMode === 'list' ? 'on' : ''}">☰ Lista</button></span>
+      <span class="dseg"><button type="button" data-dmode="grid" class="${driveMode === 'grid' ? 'on' : ''}">▦ Grelha</button><button type="button" data-dmode="list" class="${driveMode === 'list' ? 'on' : ''}">☰ Lista</button></span><span class="dseg dsz" title="Tamanho das pastas e das notas"><button type="button" data-dsz="-1" ${dSz() <= 0 ? 'disabled' : ''} title="Mais pequenas">A−</button><button type="button" data-dsz="1" ${dSz() >= 2 ? 'disabled' : ''} title="Maiores">A+</button></span>
       ${canSub ? `<button type="button" class="dbtn" data-dnewf>+ ${p ? 'Subpasta' : 'Pasta'}</button>` : ''}<button type="button" class="dbtn pri" data-dnewn>+ Nova nota</button></div>
     <div class="dscroll">
     ${kids.length || canSub ? `<div class="dh">${p ? 'Subpastas' : 'Pastas'}</div><div class="dgrid">${tiles}${dNewF ? `<div class="dfold newing">${FOLD('')}<input id="dNewF" placeholder="Nome da ${p ? 'subpasta' : 'pasta'}" maxlength="80"></div>` : ''}${!kids.length && !dNewF ? `<div class="dempty">Ainda não há ${p ? 'subpastas' : 'pastas'} aqui.</div>` : ''}</div>` : ''}
@@ -723,6 +726,7 @@ let dNewF = false, dRen = null, dSpringT = null, dSpringOn = '';
 $('#drive').addEventListener('click', async e => {
   const t = e.target;
   const g = t.closest('[data-dgo]'); if (g) return openDrive(g.dataset.dgo);
+  const zb = t.closest('[data-dsz]'); if (zb) { const v = Math.max(0, Math.min(2, dSz() + +zb.dataset.dsz)); lsSet('notas.dsz', v); return renderDrive(); }
   const m = t.closest('[data-dmode]'); if (m) { driveMode = m.dataset.dmode; lsSet('notas.dmode', driveMode); return renderDrive(); }
   const f = t.closest('[data-dfold]'); if (f) return openDrive(f.dataset.dfold);
   if (t.closest('[data-dnewf]')) { dNewF = true; return renderDrive(); }
