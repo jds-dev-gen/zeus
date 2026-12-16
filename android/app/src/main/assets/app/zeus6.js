@@ -235,6 +235,8 @@ function tarefasScreen() {
     body = `<div class="card-box"><b>As tuas tarefas, por temas</b><p class="hint">${Sync.st.connected ? 'Ainda não há tarefas. Cria um tema e põe lá as tarefas — aparecem também nas Tarefas do Zeus do Mac (precisa da versão 0.35 ou mais recente no Mac).' : 'Liga a Drive nas Definições para trazer as Tarefas do Zeus do Mac.'}</p><div class="row-btns"><button class="btn" data-act="tfarea">+ Criar um tema</button></div></div>`;
   } else if (view === 'first') {
     body = firstHTML(vis, today);
+  } else if (view === 'cal') {
+    body = calHTML(vis);
   } else if (view === 'board') {
     const areas = tf.areas.filter(a => f === 'all' || themeCtx(a.id) === f);
     const cols = areas.map(a => ({ id: a.id, name: a.name, color: a.color }));
@@ -271,7 +273,7 @@ function tarefasScreen() {
   }
   return `<div class="scr wide">
     <div class="tf-head"><h1>Tarefas</h1><small class="hint">${open.length} por fazer${nToday ? ` · ${nToday} para hoje` : ''}${nLate ? ` · <b class="late">${nLate} atrasada${nLate > 1 ? 's' : ''}</b>` : ''}</small><span class="grow"></span>
-      <div class="seg2"><button class="${view === 'first' ? 'on' : ''}" data-act="tfview" data-v="first">Fazer primeiro</button><button class="${view === 'board' ? 'on' : ''}" data-act="tfview" data-v="board">Temas</button><button class="${view === 'list' ? 'on' : ''}" data-act="tfview" data-v="list">Por data</button></div></div>
+      <div class="seg2"><button class="${view === 'first' ? 'on' : ''}" data-act="tfview" data-v="first">Fazer primeiro</button><button class="${view === 'board' ? 'on' : ''}" data-act="tfview" data-v="board">Temas</button><button class="${view === 'list' ? 'on' : ''}" data-act="tfview" data-v="list">Por data</button><button class="${view === 'cal' ? 'on' : ''}" data-act="tfview" data-v="cal">Calendário</button></div></div>
     <div class="chips">${chip('all', 'Todos')}${CTXS.map(k => chip(k, ctxName(k), ctxColor(k))).join('')}<button class="chip ${showDone ? 'on' : ''}" data-act="tfshowdone">Mostrar feitas</button></div>
     <input class="inp" id="tfq" type="search" placeholder="Procurar nas tarefas" value="${esc(S.tfQ || '')}">
     ${body}
@@ -352,7 +354,9 @@ function taskSheet() {
     <div class="f"><span>Data</span><div class="two"><input type="date" id="tDue" value="${esc(t.due)}"><input type="time" id="tTime" value="${esc(t.time)}"></div></div>
     <div class="f"><span>Repetir</span><select id="tRep"><option value="">Não se repete</option>${Object.entries(REP_NAMES).map(([k, l]) => `<option value="${k}" ${t.repeat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="f"><span></span><div class="qd">${[['', 'Sem data'], [today, 'Hoje'], [tom, 'Amanhã']].map(([v, l]) => `<button data-act="tqd" data-v="${v}" class="${(t.due || '') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    ${taskEvLine(t)}
     <textarea class="tsh-notes" id="tNotes" placeholder="Notas…">${esc(t.notes)}</textarea>
+    ${taskNoteLinks(t)}
     ${t.link ? `<button class="tsh-link" data-act="openUrl" data-url="${esc(t.link.url)}">🔗 ${esc(t.link.title || t.link.url)}</button>` : ''}
     <p class="hint">${t.created ? 'Criada a ' + new Date(t.created).toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' }) : ''}${t.gid ? ' · também no Google Tasks' : ''}</p>
     <div class="row-btns"><button class="btn" data-act="tsheetdone">${t.done ? 'Voltar a pôr por fazer' : '✓ Feita'}</button><span class="grow"></span><button class="btn danger ${S.delArmed === 'task' ? 'armed' : ''}" data-act="tdel">${S.delArmed === 'task' ? 'Apagar mesmo?' : 'Apagar'}</button></div>

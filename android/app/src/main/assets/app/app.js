@@ -494,7 +494,8 @@ function cleanHtml(html) {
         if (n === 'class') { const k = at.value.split(/\s+/).filter(x => ['todo', 'ts', 'src'].includes(x)); if (k.length) { c.setAttribute('class', k.join(' ')); continue; } }
         if (n === 'data-done' || n === 'data-t') continue;
         if (n === 'style') {
-          const keep = at.value.split(';').map(x => x.trim()).filter(x => /^(color|background-color|background|font-size|font-weight|font-style|text-decoration)\s*:/i.test(x) && !/url\(|expression/i.test(x));
+          // o espaçamento dos parágrafos que vem do Mac (entre linhas, antes/depois) também fica (v10.js)
+          const keep = at.value.split(';').map(x => x.trim()).filter(x => (/^(color|background-color|background|font-size|font-weight|font-style|text-decoration)\s*:/i.test(x) || keepBlockStyle(c.tagName, x)) && !/url\(|expression/i.test(x));
           if (keep.length) { c.setAttribute('style', keep.join('; ')); continue; }
         }
         c.removeAttribute(at.name);
@@ -535,8 +536,8 @@ function noteEditor(n) {
       <button class="tb star ${n.fav ? 'fav' : ''}" data-act="nfav" aria-label="Favorita">${I.star}</button>
       <button class="tb ${S.delArmed === 'note' ? 'on' : ''}" data-act="ndel" aria-label="Apagar a nota">${S.delArmed === 'note' ? 'Apagar?' : I.trash}</button></div>
     <div class="ned-tools" id="nTools">
-      ${tb('nfmt', '<b>B</b>', 'Negrito', 'bold')}${tb('nfmt', '<i>I</i>', 'Itálico', 'italic')}${tb('nfmt', '<u>U</u>', 'Sublinhado', 'underline')}${tb('nfmt', '<s>S</s>', 'Riscado', 'strikeThrough')}<span class="sep"></span>
-      ${tb('nblock', 'H1', 'Título 1', 'h1')}${tb('nblock', 'H2', 'Título 2', 'h2')}${tb('nblock', 'H3', 'Título 3', 'h3')}${tb('nblock', '¶', 'Texto', 'p')}${tb('nblock', '❝', 'Citação', 'blockquote')}<span class="sep"></span>
+      ${tb('nfmt', '↶', 'Anular', 'undo')}${tb('nfmt', '↷', 'Refazer', 'redo')}<span class="sep"></span>${tb('nfmt', '<b>B</b>', 'Negrito', 'bold')}${tb('nfmt', '<i>I</i>', 'Itálico', 'italic')}${tb('nfmt', '<u>U</u>', 'Sublinhado', 'underline')}${tb('nfmt', '<s>S</s>', 'Riscado', 'strikeThrough')}<span class="sep"></span>
+      ${tb('nblock', 'H1', 'Título 1', 'h1')}${tb('nblock', 'H2', 'Título 2', 'h2')}${tb('nblock', 'H3', 'Título 3', 'h3')}${tb('nblock', '¶', 'Texto', 'p')}${tb('nblock', '❝', 'Citação', 'blockquote')}${tb('nspace', '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 6h10M10 12h10M10 18h10M4 8l2-3 2 3M4 16l2 3 2-3M6 5v14"/></svg>', 'Espaçamento')}<span class="sep"></span>
       ${tb('nfmt', '•', 'Lista', 'insertUnorderedList')}${tb('nfmt', '1.', 'Lista numerada', 'insertOrderedList')}${tb('ntodo', '☐', 'Tarefas')}<span class="sep"></span>
       ${Object.entries(HL_COLORS).map(([k, c]) => `<button class="sw" data-act="nhl" data-v="${c}" style="background:${c}" aria-label="Destacar a ${COLOR_NAMES[k]}"></button>`).join('')}${tb('nhl', 'Tirar', 'Tirar o destaque', 'transparent')}
     </div>
@@ -714,6 +715,7 @@ document.addEventListener('click', async e => {
   if (Date.now() - (S.longAt || 0) < 800 && !e.target.closest('#overlay .sheet')) return;   // o toque longo não abre o separador
   if (zeus6Click(e)) return;
   if (notas9Click(e)) return;
+  if (v10Click(e)) return;
   const g = e.target.closest('[data-go]');
   if (g) { go(g.dataset.go); return; }
   const b = e.target.closest('[data-act]');
@@ -990,10 +992,10 @@ function topSites() {
 let prefsT = null;
 function savePrefs() {
   clearTimeout(prefsT);
-  prefsT = setTimeout(() => ZN.call('storeWrite', { name: 'prefs.json', text: JSON.stringify({ city: S.city, macTop: S.macTop, visits: S.visits, wx: S.wx, wxAt: S.wxAt, apoloUrl: S.apoloUrl, ctx: S.ctx, ctxSpace: S.ctxSpace, macCfg: S.macCfg, skinPref: S.skinPref, corPref: S.corPref, themeCtx: S.themeCtx, tfView: S.tfView, tfCtx: S.tfCtx, macTabs: S.macTabs }) }).catch(() => {}), 800);
+  prefsT = setTimeout(() => ZN.call('storeWrite', { name: 'prefs.json', text: JSON.stringify({ city: S.city, macTop: S.macTop, visits: S.visits, wx: S.wx, wxAt: S.wxAt, apoloUrl: S.apoloUrl, ctx: S.ctx, ctxSpace: S.ctxSpace, macCfg: S.macCfg, skinPref: S.skinPref, corPref: S.corPref, themeCtx: S.themeCtx, tfView: S.tfView, tfCtx: S.tfCtx, calView: S.calView, calOff: S.calOff, macTabs: S.macTabs }) }).catch(() => {}), 800);
 }
 async function loadPrefs() {
-  try { const t = await ZN.call('storeRead', { name: 'prefs.json' }); if (t) { const j = JSON.parse(t); Object.assign(S, { city: j.city || null, macTop: j.macTop || [], visits: j.visits || {}, wx: j.wx || null, wxAt: j.wxAt || 0, apoloUrl: j.apoloUrl || APOLO, ctx: CTXS.includes(j.ctx) ? j.ctx : 'obs', ctxSpace: j.ctxSpace || {}, macCfg: j.macCfg || null, skinPref: j.skinPref || 'mac', corPref: j.corPref || 'mac', themeCtx: j.themeCtx || {}, tfView: j.tfView || 'board', tfCtx: j.tfCtx || 'all', macTabs: Array.isArray(j.macTabs) ? j.macTabs : [] }); } } catch (e) { /* ok */ }
+  try { const t = await ZN.call('storeRead', { name: 'prefs.json' }); if (t) { const j = JSON.parse(t); Object.assign(S, { city: j.city || null, macTop: j.macTop || [], visits: j.visits || {}, wx: j.wx || null, wxAt: j.wxAt || 0, apoloUrl: j.apoloUrl || APOLO, ctx: CTXS.includes(j.ctx) ? j.ctx : 'obs', ctxSpace: j.ctxSpace || {}, macCfg: j.macCfg || null, skinPref: j.skinPref || 'mac', corPref: j.corPref || 'mac', themeCtx: j.themeCtx || {}, tfView: j.tfView || 'board', tfCtx: j.tfCtx || 'all', calView: j.calView || 'month', calOff: j.calOff || {}, macTabs: Array.isArray(j.macTabs) ? j.macTabs : [] }); } } catch (e) { /* ok */ }
 }
 
 /* ---------- atualizações (versões android-v… no GitHub) ---------- */

@@ -82,6 +82,8 @@ function notesListHTML(view, q, openId) {
     return folderTiles(fTop()) + (loose.length ? `<div class="nt-sec">Sem pasta</div>` + notesByMonth(loose, 'drive', openId, false) : '');
   }
   let list;
+  // a pesquisa procura em todas as notas e mostra a pasta de cada uma (como no Mac desde a 0.36.47)
+  if (q) { const hits = all.filter(match); return hits.length ? hits.map(x => noteItem(x, 'all', openId)).join('') : `<p class="empty" style="padding:12px">Nada encontrado para “${esc(q)}”.</p>`; }
   if (view === 'fav') list = all.filter(n => n.fav);
   else if (view === 'recent') list = notesRecent().sort((a, b) => b.updated - a.updated);
   else if (view.startsWith('f:')) list = all.filter(n => n.folder === view.slice(2));   // uma pasta mostra só as suas notas (como no Mac)

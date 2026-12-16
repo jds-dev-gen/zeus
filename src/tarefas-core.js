@@ -22,7 +22,7 @@ const okDate = v => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '
 const okTime = v => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '');
 
 function normTask(t) {
-  return {
+  const o = {
     id: s(t.id, 80), title: s(t.title, 300) || 'Tarefa', due: okDate(t.due), time: okTime(t.time), notes: s(t.notes, 4000),
     area: s(t.area, 80), prio: PRIOS.includes(t.prio) ? t.prio : '', order: +t.order || 0, done: !!t.done, doneAt: +t.doneAt || 0,
     created: +t.created || 0, link: t.link && /^https?:/.test(t.link.url || '') ? { url: s(t.link.url, 2000), title: s(t.link.title, 200) } : null,
@@ -31,6 +31,9 @@ function normTask(t) {
     repeat: REPS.includes(t.repeat) ? t.repeat : '',
     updated: +t.updated || 0
   };
+  // marcada na agenda (Mac 0.36.63): só para o tablet mostrar; quem cria/muda o evento é o Mac (só existe quando há evento)
+  if (t.ev && typeof t.ev === 'object') o.ev = { label: s(t.ev.label, 80), dur: Math.max(5, Math.min(1440, +t.ev.dur || 60)) };
+  return o;
 }
 function normArea(a) { return { id: s(a.id, 80), name: s(a.name, 60) || 'Tema', color: COLORS.includes(a.color) ? a.color : 'grafite', order: +a.order || 0, updated: +a.updated || 0 }; }
 const obj = o => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});

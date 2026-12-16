@@ -1034,7 +1034,7 @@ Páginas (o Zeus é um browser):
   try { TS = JSON.parse(fs.readFileSync(TS_FILE, 'utf8')); } catch (e) { TS = null; }
   if (!TS || typeof TS !== 'object' || !TS.t) TS = { t: {}, a: {}, del: {}, adel: {} };
   const saveTS = () => { try { const tmp = TS_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(TS)); fs.renameSync(tmp, TS_FILE); } catch (e) { /* ok */ } };
-  const tForm = t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, done: !!t.done, doneAt: t.doneAt || 0, created: t.created || 0, link: t.link && t.link.url ? { url: t.link.url, title: t.link.title || '' } : null, gid: t.g && t.g.id ? String(t.g.id) : '', first: +t.first || 0, repeat: REPS.includes(t.repeat) ? t.repeat : '' });
+  const tForm = t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, done: !!t.done, doneAt: t.doneAt || 0, created: t.created || 0, link: t.link && t.link.url ? { url: t.link.url, title: t.link.title || '' } : null, gid: t.g && t.g.id ? String(t.g.id) : '', first: +t.first || 0, repeat: REPS.includes(t.repeat) ? t.repeat : '', ...(t.ev ? { ev: { label: (feeds().find(f => f.id === t.ev.feed) ? feedLabel(feeds().find(f => f.id === t.ev.feed)) : ''), dur: t.ev.dur || 60 } } : {}) });
   const aForm = a => ({ id: a.id, name: a.name, color: a.color, order: a.order || 0 });
   const tarefasSync = {
     get() {
