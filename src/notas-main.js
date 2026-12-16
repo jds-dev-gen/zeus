@@ -88,6 +88,7 @@ function setupNotas(x) {
   h('purge', key => serial(() => notas.purge(str(key, 80), trash)));
   h('addFolder', (name, parent) => serial(() => notas.addFolder(str(name, 100), parent ? str(parent, 200) : '')));
   h('renameFolder', (a, b) => serial(() => notas.renameFolder(str(a, 200), str(b, 100))));
+  h('moveFolder', (a, b) => serial(() => notas.moveFolder(str(a, 200), b ? str(b, 200) : '')));
   h('removeFolder', async name => { const r = await serial(() => notas.removeFolder(str(name, 200), trash)); dropOrphans(); return r; });
   h('where', () => notas.where());
   h('chooseRoot', async () => {

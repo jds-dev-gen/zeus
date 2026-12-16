@@ -383,6 +383,21 @@ ${END}
     await fsp.rename(path.join(this.root(), from), dst);
     await this.scan(); this.onChange(); return rel;
   }
+  // mover uma pasta para dentro de outra (passa a subpasta) ou para o topo (parent vazio); só há um nível de subpastas
+  async moveFolder(from, parent) {
+    const list = this.folderList || [];
+    if (!list.includes(from)) return { error: 'nao-existe' };
+    const par = parent || '';
+    if (par && (par.includes('/') || !list.includes(par) || par === from)) return { error: 'destino' };
+    const cur = from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '';
+    if (cur === par) return { ok: true, rel: from };
+    if (par && list.some(f => f.startsWith(from + '/'))) return { error: 'tem-subpastas' };
+    const name = from.split('/').pop(), rel = par ? par + '/' + name : name;
+    const dst = path.join(this.root(), rel);
+    if (fs.existsSync(dst)) return { error: 'existe' };
+    await fsp.rename(path.join(this.root(), from), dst);
+    await this.scan(); this.onChange(); return { ok: true, rel };
+  }
   // apagar uma pasta: as notas (e as cópias e gravações) passam para a raiz; a pasta vai para o Lixo
   async removeFolder(name, trash) {
     if (!(this.folderList || []).includes(name)) return false;

@@ -359,7 +359,15 @@ $('#side').addEventListener('focusout', e => {
 });
 // arrastar uma nota para uma pasta
 $('#side').addEventListener('dragover', e => {
-  const d = e.target.closest('[data-drop]'); if (!d || !e.dataTransfer.types.includes('text/zeus-nota')) return;
+  const d = e.target.closest('[data-drop]');
+  if (dragFold) {
+    const t = d && (d.dataset.drop || '').replace(/^f:/, '');
+    if (!d || !foldDropOk(t)) { document.querySelectorAll('#side .drop').forEach(x => x.classList.remove('drop')); return; }
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('#side .drop').forEach(x => { if (x !== d) x.classList.remove('drop'); }); d.classList.add('drop');
+    return;
+  }
+  if (!d || !e.dataTransfer.types.includes('text/zeus-nota')) return;
   e.preventDefault(); e.dataTransfer.dropEffect = 'move';
   document.querySelectorAll('#side .drop').forEach(x => { if (x !== d) x.classList.remove('drop'); });
   d.classList.add('drop');
@@ -374,6 +382,7 @@ $('#side').addEventListener('dragleave', e => { const d = e.target.closest('[dat
 $('#side').addEventListener('drop', async e => {
   const d = e.target.closest('[data-drop]'); if (!d) return;
   e.preventDefault(); d.classList.remove('drop');
+  if (dragFold) return foldDrop(d.dataset.drop);
   const id = e.dataTransfer.getData('text/zeus-nota'); if (!id) return;
   await moveNote(id, d.dataset.drop);
 });
@@ -696,7 +705,7 @@ function renderDrive() {
   const FOLD = c => `<svg width="26" height="22" viewBox="0 0 26 22"><path d="M2 4.5A2.5 2.5 0 0 1 4.5 2h5.2l2.3 2.6h9.5A2.5 2.5 0 0 1 24 7.1v10.4A2.5 2.5 0 0 1 21.5 20h-17A2.5 2.5 0 0 1 2 17.5z" fill="${c || 'var(--muted)'}" ${c ? '' : 'fill-opacity=".55"'}/></svg>`;
   const tiles = kids.map(f => { const n = count(f), nm = f.name.split('/').pop();
     if (dRen === f.name) return `<div class="dfold newing">${FOLD(fColor(f.name))}<input id="dRenF" data-old="${esc(f.name)}" value="${esc(nm)}" maxlength="80"></div>`;
-    return `<div role="button" tabindex="0" class="dfold" data-dfold="${esc(f.name)}" data-drop="${esc(f.name)}">${FOLD(fColor(f.name))}<span><b>${esc(nm)}</b><small>${n} ${n === 1 ? 'nota' : 'notas'}</small></span></div>`; }).join('');
+    return `<div role="button" tabindex="0" class="dfold" data-dfold="${esc(f.name)}" data-drop="${esc(f.name)}" draggable="true" title="Arrasta para dentro de outra pasta para a tornar subpasta">${FOLD(fColor(f.name))}<span><b>${esc(nm)}</b><small>${n} ${n === 1 ? 'nota' : 'notas'}</small></span></div>`; }).join('');
   const cards = driveMode === 'list'
     ? `<div class="dlist"><div class="dlh"><span>Nome</span><span>Criada</span><span>Editada</span></div>${ns.map(n => `<div role="button" tabindex="0" class="dli" data-dnote="${esc(n.id)}" draggable="true"><span class="nm">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span>${esc(dDate(n))}</span><span>${esc(when(n.updated))}</span></div>`).join('')}</div>`
     : `<div class="dcards">${ns.map(n => `<div role="button" tabindex="0" class="dcard" data-dnote="${esc(n.id)}" draggable="true"><span class="pv">${esc((n.excerpt || '').slice(0, 220)) || '<i>Sem texto</i>'}</span><span class="t">${n.fav ? '★ ' : ''}${esc(n.title || 'Sem título')}</span><span class="d">${esc(dDate(n))}</span></div>`).join('')}</div>`;
@@ -734,16 +743,57 @@ $('#drive').addEventListener('keydown', async e => {
 $('#drive').addEventListener('focusout', e => { if (e.target.id === 'dNewF') { const inp = e.target; setTimeout(async () => { if (dNewF && document.activeElement?.id !== 'dNewF') { const name = inp.value.trim(), p = drivePath; dNewF = false; if (name) { await Z.addFolder(name, p || ''); await load(); } renderDrive(); } }, 150); return; } if (e.target.id === 'dRenF') setTimeout(() => { if (dRen && document.activeElement?.id !== 'dRenF') { dRen = null; renderDrive(); } }, 150); if (e.target.id === 'dNewF') setTimeout(() => { if (dNewF && document.activeElement?.id !== 'dNewF') { dNewF = false; renderDrive(); } }, 150); });
 $('#list').addEventListener('click', e => { if (e.target.closest('[data-dback]')) { e.stopPropagation(); const p = driveBack; openDrive(p || ''); } }, true);
 // arrastar notas dentro da vista de pastas
+async function foldDrop(to) {
+    to = (to || '').replace(/^f:/, '');
+    const from = dragFold, ok = foldDropOk(to); dragFold = null;
+    if (!ok) return;
+    await flush();
+    const r = await Z.moveFolder(from, to);
+    if (!r || r.error) { nToast(r && r.error === 'tem-subpastas' ? `«${from.split('/').pop()}» tem subpastas: só pode haver um nível de subpastas.` : r && r.error === 'existe' ? `Já há uma pasta «${from.split('/').pop()}» aí.` : 'Não consegui mover a pasta.'); return; }
+    if (r.rel !== from) {
+      for (const k of Object.keys(fCol)) if (k === from || k.startsWith(from + '/')) { fCol[r.rel + k.slice(from.length)] = fCol[k]; delete fCol[k]; }
+      fColSave();
+      if (view === 'f:' + from) view = 'f:' + r.rel;
+      nToast(to ? `«${from.split('/').pop()}» passou a subpasta de «${to}».` : `«${from.split('/').pop()}» passou a pasta principal.`);
+    }
+    await load(); if (drivePath != null) renderDrive();
+}
+/* arrastar uma pasta para dentro de outra (fica subpasta) ou para «Pastas» no topo (volta a ser pasta principal) */
+let dragFold = null;
+function foldDropOk(target) {
+  if (!dragFold || target == null) return false;
+  if (target === dragFold) return false;
+  const cur = dragFold.includes('/') ? dragFold.slice(0, dragFold.lastIndexOf('/')) : '';
+  if (target === cur) return false;                       // já está aí
+  if (target === '') return true;                           // para o topo
+  if (target.includes('/')) return false;                   // só há um nível de subpastas
+  return true;
+}
 $('#drive').addEventListener('dragstart', e => {
+  const fd = e.target.closest('[data-dfold]');
+  if (fd && !e.target.closest('[data-dnote]')) {
+    dragFold = fd.dataset.dfold;
+    e.dataTransfer.setData('text/zeus-pasta', dragFold); e.dataTransfer.effectAllowed = 'move';
+    dragChip.innerHTML = `<span>📁</span><b>${esc(dragFold.split('/').pop())}</b>`; e.dataTransfer.setDragImage(dragChip, 14, 14);
+    fd.classList.add('dragging'); document.body.classList.add('dragnote', 'dragfold');
+    return;
+  }
   const c = e.target.closest('[data-dnote]'); if (!c) return;
   e.dataTransfer.setData('text/zeus-nota', c.dataset.dnote); e.dataTransfer.effectAllowed = 'move';
   const n = L.notes.find(x => x.id === c.dataset.dnote);
   dragChip.innerHTML = `<span>📄</span><b>${esc((n && n.title) || 'Nota')}</b>`; e.dataTransfer.setDragImage(dragChip, 14, 14);
   c.classList.add('dragging'); document.body.classList.add('dragnote');
 });
-$('#drive').addEventListener('dragend', e => { clearTimeout(dSpringT); dSpringOn = ''; setTimeout(() => { if (drivePending) renderDrive(); }, 0); const c = e.target.closest('[data-dnote]'); if (c) c.classList.remove('dragging'); document.body.classList.remove('dragnote'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
+$('#drive').addEventListener('dragend', e => { dragFold = null; document.body.classList.remove('dragfold'); document.querySelectorAll('#drive .dfold.dragging').forEach(x => x.classList.remove('dragging')); clearTimeout(dSpringT); dSpringOn = ''; setTimeout(() => { if (drivePending) renderDrive(); }, 0); const c = e.target.closest('[data-dnote]'); if (c) c.classList.remove('dragging'); document.body.classList.remove('dragnote'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
 $('#drive').addEventListener('dragover', e => {
-  const d = e.target.closest('[data-drop]'); if (!d || !e.dataTransfer.types.includes('text/zeus-nota')) return;
+  const d = e.target.closest('[data-drop]');
+  if (dragFold) {
+    if (!d || !foldDropOk(d.dataset.drop)) { document.querySelectorAll('#drive .drop').forEach(x => x.classList.remove('drop')); return; }
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('#drive .drop').forEach(x => { if (x !== d) x.classList.remove('drop'); }); d.classList.add('drop');
+    return;
+  }
+  if (!d || !e.dataTransfer.types.includes('text/zeus-nota')) return;
   e.preventDefault(); e.dataTransfer.dropEffect = 'move';
   document.querySelectorAll('#drive .drop').forEach(x => { if (x !== d) x.classList.remove('drop'); }); d.classList.add('drop');
   // parar em cima de uma pasta com subpastas abre-a, para se poder largar numa subpasta
@@ -751,7 +801,10 @@ $('#drive').addEventListener('dragover', e => {
   if (f && !f.includes('/') && L.folders.some(x => x.name.startsWith(f + '/')) && dSpringOn !== f) { dSpringOn = f; clearTimeout(dSpringT); dSpringT = setTimeout(() => { if (dSpringOn === f && document.body.classList.contains('dragnote')) { dSpringOn = ''; openDrive(f); } }, 800); }
 });
 $('#drive').addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d && !d.contains(e.relatedTarget)) d.classList.remove('drop'); });
-$('#drive').addEventListener('drop', async e => { const d = e.target.closest('[data-drop]'); if (!d) return; e.preventDefault(); d.classList.remove('drop'); const id = e.dataTransfer.getData('text/zeus-nota'); if (id) await moveNote(id, d.dataset.drop); });
+$('#drive').addEventListener('drop', async e => {
+  const d = e.target.closest('[data-drop]'); if (!d) return;
+  if (dragFold) { e.preventDefault(); d.classList.remove('drop'); return foldDrop(d.dataset.drop); }
+  e.preventDefault(); d.classList.remove('drop'); const id = e.dataTransfer.getData('text/zeus-nota'); if (id) await moveNote(id, d.dataset.drop); });
 /* menu do botão direito nas pastas (na vista de pastas e na barra lateral) */
 const fMenu = document.createElement('div'); fMenu.className = 'fmenu'; fMenu.hidden = true; document.body.appendChild(fMenu);
 let fMenuF = null, fMenuDel = false;
@@ -1794,6 +1847,7 @@ async function openTplManage(msg) {
   $('#modal').hidden = false;
 }
 async function tplPut(list, msg) { const r = await Z.setTemplates(list); if (r && r.ok === false) { toastN(r.error); return false; } TPL = r.list; if (msg) toastN(msg); return true; }
+function nToast(m) { let t = $('#ntoast'); if (!t) { t = document.createElement('div'); t.id = 'ntoast'; t.className = 'ntoast'; document.body.appendChild(t); } t.textContent = m; t.classList.add('on'); clearTimeout(nToast.t); nToast.t = setTimeout(() => t.classList.remove('on'), 3200); }
 function toastN(m) { const s = $('#saved'); if (s) { s.textContent = m; setTimeout(renderStatus, 2500); } }
 $('#sheet').addEventListener('click', async e => {
   const b = e.target.closest('[data-tp]'); if (!b) return;
