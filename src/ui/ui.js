@@ -270,6 +270,8 @@ function groupItemHTML(g) {
 }
 let railKey = '';
 function renderRail() {
+  // a arrastar uma app: não redesenha a meio (senão a app arrastada e a marca de onde vai ficar desaparecem); redesenha ao largar
+  if (railDrag && railDrag.active) { railKey = ''; return; }
   const key = JSON.stringify([S.apps, S.groups, S.openPanel, S.fullApp, S.notasStatus, grpOpen, simpleLay() && [ctxId(), S.ctx, S.ctxs, S.spaces]]);
   if (key === railKey) return;
   railKey = key;
@@ -316,7 +318,7 @@ $('#rail').addEventListener('click', e => {
 });
 /* Arrastar os ícones para mudar a ordem (com o rato, sem depender do arrastar do sistema).
    Uma app largada no meio de um grupo entra nesse grupo. */
-let railDrag = null, suppressClick = false;
+var railDrag = null, suppressClick = false;   // var: o renderRail (mais acima) consulta-o logo no arranque
 const clearDrop = () => document.querySelectorAll('.app-item.drop-before,.app-item.drop-after,.app-item.dragging,.app-item.drop-in').forEach(x => x.classList.remove('drop-before', 'drop-after', 'dragging', 'drop-in'));
 const tokOf = it => it.dataset.groupid ? 'g:' + it.dataset.groupid : 'a:' + it.dataset.appid;
 function railTarget(y, dragTok) {
@@ -338,9 +340,14 @@ window.addEventListener('pointermove', e => {
   if (!railDrag) return;
   if (!railDrag.active) {
     if (Math.abs(e.clientY - railDrag.y0) < 6) return;
+    // se a lateral foi redesenhada entre o clique e o arrastar, apanha o ícone novo
+    if (!railDrag.el.isConnected) { const [k, id] = [railDrag.tok[0], railDrag.tok.slice(2)]; const n = document.querySelector(k === 'g' ? `#railApps .app-item[data-groupid="${CSS.escape(id)}"]` : `#railApps .app-item[data-appid="${CSS.escape(id)}"]`); if (n) railDrag.el = n; }
     railDrag.active = true; railDrag.el.classList.add('dragging'); closeGroup();
     try { $('#rail').setPointerCapture(railDrag.pid); } catch (_) { /* ok */ }
   }
+  // perto do topo ou do fundo da lista, a lista anda sozinha
+  const box = $('#railApps');
+  if (box) { const r = box.getBoundingClientRect(); if (e.clientY < r.top + 28) box.scrollTop -= 10; else if (e.clientY > r.bottom - 28) box.scrollTop += 10; }
   const t = railTarget(e.clientY, railDrag.tok);
   document.querySelectorAll('.app-item.drop-before,.app-item.drop-after,.app-item.drop-in').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-in'));
   if (t && t.it !== railDrag.el) t.it.classList.add(t.into ? 'drop-in' : t.after ? 'drop-after' : 'drop-before');
@@ -352,7 +359,9 @@ window.addEventListener('pointerup', e => {
   suppressClick = true; setTimeout(() => { suppressClick = false; }, 50);
   const t = railTarget(e.clientY, d.tok);
   clearDrop();
-  if (!t || t.it === d.el) return;
+  if (!t || t.it === d.el || (t.it.dataset.appid && t.it.dataset.appid === d.el.dataset.appid)) { renderRail(); return; }
+  // mostra logo a nova ordem (sem esperar pela resposta do Zeus)
+  if (!t.into && t.it.parentNode && d.el.isConnected) t.it.parentNode.insertBefore(d.el, t.after ? t.it.nextSibling : t.it);
   if (simpleLay()) {   // layout simples: a ordem é a das apps deste contexto
     const id = d.tok.slice(2), seq = (ctxObj().apps || []).filter(x => x !== id);
     let i = seq.indexOf(t.it.dataset.appid);
