@@ -98,7 +98,7 @@ function cardHTML(t) {
   if (t.due) bits.push(`<span class="chip ${t.overdue && !t.done ? 'late' : ''}" title="${t.overdue ? 'Atrasada' : 'Data'}">${t.overdue && !t.done ? 'atrasada · ' : ''}${esc(dueLabel(t))}</span>`);
   return `<div class="card ${a ? '' : 'nocolor'} ${t.done ? 'done' : ''} ${t.prio ? 'p-' + t.prio : ''}" data-id="${esc(t.id)}" ${color ? `style="--cc:${color}"` : ''}>
     <button class="ck" type="button" data-ck title="${t.done ? 'Voltar a pôr por fazer' : 'Feita'}" aria-label="Feita"></button>
-    <div class="tt">${esc(t.title)}</div>
+    <div class="tt">${esc(t.title)}</div><button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button>
     ${bits.length ? `<div class="mt">${bits.join('')}</div>` : ''}
     ${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}
   </div>`;
@@ -189,7 +189,7 @@ function renderCal() {
   const ttl = calMode === 'month' ? `${MESES[m - 1]} ${y}` : calMode === 'day' ? `${WDL[days[0].getDay()]}, ${days[0].getDate()} de ${MESES[days[0].getMonth()]}` : (() => { const a = days[0], b = days[6]; return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}` : `${a.getDate()} ${MES[a.getMonth()]} – ${b.getDate()} ${MES[b.getMonth()]} ${b.getFullYear()}`; })();
   const what = calMode === 'month' ? 'Mês' : calMode === 'week' ? 'Semana' : 'Dia';
   const head = `<div class="calhead"><button class="ib" type="button" data-cal="-1" aria-label="${what} anterior">‹</button><h2 class="${calMode}">${ttl}</h2><button class="ib" type="button" data-cal="1" aria-label="${what} seguinte">›</button><button class="btn" type="button" data-cal="0">Hoje</button>${seg}${calLabels.length ? `<span class="ccals" title="Calendários da Google a mostrar">${calLabels.map(l => `<button type="button" data-calsrc="${esc(l)}" class="${calHide.has(l) ? 'off' : ''}" title="${calHide.has(l) ? 'Mostrar' : 'Esconder'} o calendário ${esc(l)}"><i style="background:${calColor(l)}"></i>${esc(l)}</button>`).join('')}</span>` : ''}<span class="spacer"></span><small>${calMode === 'month' ? 'Arrasta uma tarefa para outro dia para mudar a data · clica num dia para criar' : 'Arrasta uma tarefa para outra hora ou dia · clica numa hora para criar'}</small></div>`;
-  const side = `<aside class="nodate" data-date=""><h3>Sem data <span>${nodate.length}</span></h3><p>Arrasta para um dia do calendário.</p>${nodate.map(t => { const a = areaById(t.area); return `<div class="ct ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}"><span class="ck" data-ck></span><span class="cx">${esc(t.title)}</span></div>`; }).join('') || '<p class="empty-col">Todas as tarefas têm data.</p>'}</aside>`;
+  const side = `<aside class="nodate" data-date=""><h3>Sem data <span>${nodate.length}</span></h3><p>Arrasta para um dia do calendário.</p>${nodate.map(t => { const a = areaById(t.area); return `<div class="ct ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}"><span class="ck" data-ck></span><span class="cx">${esc(t.title)}</span><button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button></div>`; }).join('') || '<p class="empty-col">Todas as tarefas têm data.</p>'}</aside>`;
   if (calMode !== 'month') { renderTimeGrid(days, byDay, evDay, head, side); loadCalEvents(); return; }
   let h = `<div class="cal"><div class="calmain">
     ${head}
@@ -197,7 +197,7 @@ function renderCal() {
   for (const d of days) {
     const k = ymdOf(d), inM = d.getMonth() === m - 1, tt = (byDay[k] || []).sort((a, b) => (a.done - b.done) || (a.time || '99').localeCompare(b.time || '99')), ee = evDay[k] || [];
     const items = ee.slice(0, 2).map(e => `<div class="cev" style="border-left:3px solid ${calColor(e.label)}" title="${esc(e.title)} — ${esc(e.label)}">${e.allDay ? '' : `<b>${esc(new Date(e.start).toTimeString().slice(0, 5))}</b>`}${esc(e.title)}</div>`).join('') + (ee.length > 2 ? `<div class="cev more">+${ee.length - 2} na agenda</div>` : '')
-      + tt.slice(0, 5).map(t => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.time ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}</div>`; }).join('')
+      + tt.slice(0, 5).map(t => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color})` : ''}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.time ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}<button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button></div>`; }).join('')
       + (tt.length > 5 ? `<div class="cev more" data-daymore="${k}">+${tt.length - 5} tarefas</div>` : '');
     h += `<div class="day ${inM ? '' : 'out'} ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-date="${k}"><div class="dn">${d.getDate() === 1 ? d.getDate() + ' ' + MES[d.getMonth()] : d.getDate()}</div><div class="dl">${items}</div></div>`;
   }
@@ -220,7 +220,7 @@ function lanes(items) {   // arruma os blocos que se sobrepõem lado a lado
 }
 function renderTimeGrid(days, byDay, evDay, head, side) {
   const nowM = (() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); })();
-  const chip = (t, extra = '', style = '') => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'} ${extra}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color});` : ''}${style}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.ev ? '📅 ' : ''}${t.time && !extra ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}</div>`; };
+  const chip = (t, extra = '', style = '') => { const a = areaById(t.area); return `<div class="ct ${t.done ? 'done' : ''} ${t.overdue && !t.done ? 'late' : ''} ${a ? '' : 'nocolor'} ${extra}" data-id="${esc(t.id)}" style="${a ? `background:var(--c-${a.color});` : ''}${style}" title="${esc(t.title)}"><span class="ck" data-ck></span><span class="cx">${t.ev ? '📅 ' : ''}${t.time && !extra ? `<b>${esc(t.time)}</b> ` : ''}${esc(t.title)}</span>${t.prio === 'alta' ? '<i class="pa"></i>' : ''}<button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button></div>`; };
   let h = `<div class="cal"><div class="calmain">${head}<div class="tg ${calMode}" style="--n:${days.length};--hh:${HH}px">`;
   h += `<div class="tgrow tghead"><div class="tgaxis"></div>${days.map(d => { const k = ymdOf(d); return `<div class="tgdh ${k === S.today ? 'today' : ''} ${k < S.today ? 'past' : ''}" data-goday="${k}" title="Ver este dia"><span>${WDS[(d.getDay() + 6) % 7]}</span><b>${d.getDate()}</b></div>`; }).join('')}</div>`;
   h += `<div class="tgrow tgall"><div class="tgaxis">dia todo</div>${days.map(d => { const k = ymdOf(d); const tt = (byDay[k] || []).filter(t => !t.time).sort((a, b) => a.done - b.done); const ee = (evDay[k] || []).filter(e => e.allDay); return `<div class="tgallc" data-date="${k}" data-allday><div class="dl">${ee.map(e => `<div class="cev" style="border-left:3px solid ${calColor(e.label)}" title="${esc(e.title)} — ${esc(e.label)}">${esc(e.title)}</div>`).join('')}${tt.map(t => chip(t)).join('')}</div></div>`; }).join('')}</div>`;
@@ -363,7 +363,7 @@ function renderList() {
     const a = areaById(t.area);
     return `<div class="row ${t.done ? 'done' : ''}" data-id="${esc(t.id)}"><button class="ck" type="button" data-ck aria-label="Feita"></button>
       <div class="tt">${t.time ? `<span class="tm">${esc(t.time)}</span>` : ''}${esc(t.title)}${REP_NAMES[t.repeat] ? ` <span class="rp" title="${REP_NAMES[t.repeat]}">↻</span>` : ''}</div>
-      <div class="rm">${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : t.origin === 'google' ? '<span>Google Tasks</span>' : ''}${t.prio ? `<span class="pr ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}${t.due ? `<span>${esc(t.due < S.today ? 'era para ' + shortDate(t.due) : dueLabel(t))}</span>` : ''}</div></div>`;
+      <div class="rm">${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : t.origin === 'google' ? '<span>Google Tasks</span>' : ''}${t.prio ? `<span class="pr ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}${t.due ? `<span>${esc(t.due < S.today ? 'era para ' + shortDate(t.due) : dueLabel(t))}</span>` : ''}</div><button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button></div>`;
   };
   let h = '<div class="list">';
   const longToday = (() => { try { return new Date(S.today + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { return ''; } })();
@@ -1059,6 +1059,34 @@ async function fqSet(ids) {
   await TF.firstOrder(ids);
   load(true);
 }
+/* ☆ em todas as vistas: pôr ou tirar da fila «Fazer primeiro» sem abrir a tarefa (e no menu do botão direito, também na Rede) */
+document.addEventListener('pointerdown', e => { if (e.target.closest('[data-qf]')) e.stopPropagation(); }, true);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-qf]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const el = b.closest('[data-id]'); const t = el && byId(el.dataset.id); if (!t) return;
+  fqToggle(t.id, !(+t.first > 0));
+}, true);
+function qfMenu(t, x, y) {
+  let m = $('#qfMenu'); if (!m) { m = document.createElement('div'); m.id = 'qfMenu'; m.className = 'qfmenu'; document.body.appendChild(m); }
+  const on = +t.first > 0;
+  m.innerHTML = `<button type="button" data-qfm="${esc(t.id)}">${on ? '★ Tirar de Fazer primeiro' : '☆ Pôr em Fazer primeiro'}</button><button type="button" data-qfo="${esc(t.id)}">Abrir a tarefa</button>`;
+  m.style.left = Math.min(x, innerWidth - 230) + 'px'; m.style.top = Math.min(y, innerHeight - 90) + 'px'; m.hidden = false;
+}
+document.addEventListener('contextmenu', e => {
+  let id = null;
+  const el = e.target.closest('[data-id]'); if (el && byId(el.dataset.id)) id = el.dataset.id;
+  if (!id) { const g = e.target.closest('.nn.task[data-n]'); if (g && typeof NET !== 'undefined') { const n = NET.nodes.get(g.dataset.n); if (n && n.task) id = n.task.id; } }
+  const t = id && byId(id); if (!t || t.done) return;
+  e.preventDefault(); qfMenu(t, e.clientX, e.clientY);
+});
+document.addEventListener('click', e => {
+  const m = $('#qfMenu'); if (!m || m.hidden) return;
+  const a = e.target.closest('[data-qfm]'), o = e.target.closest('[data-qfo]');
+  m.hidden = true;
+  if (a) { const t = byId(a.dataset.qfm); if (t) fqToggle(t.id, !(+t.first > 0)); e.stopPropagation(); }
+  else if (o) { openDrawer(o.dataset.qfo); e.stopPropagation(); }
+}, true);
 async function fqToggle(id, on) {
   const t = byId(id); if (!t) return;
   if (on) { t.first = fqNext(); await TF.change(id, { first: t.first }); toast('Na fila “Fazer primeiro”.'); }

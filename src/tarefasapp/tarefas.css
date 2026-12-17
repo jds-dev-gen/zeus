@@ -425,3 +425,17 @@ input, textarea, select { font: inherit; color: inherit; }
 .evbtns { display: flex; gap: 6px; }
 .evform .two { align-items: end; }
 .evform input, .evform select { height: 32px; box-sizing: border-box; }
+/* ☆ Fazer primeiro em todas as vistas */
+.qf { border: 0; background: none; color: var(--faint); font-size: 15px; line-height: 1; padding: 2px 4px; cursor: pointer; opacity: 0; transition: opacity .12s; flex: none; }
+.qf.on { color: #e2a400; opacity: 1; }
+.qf:hover { color: #e2a400; }
+.card:hover .qf, .row:hover .qf, .ct:hover .qf { opacity: 1; }
+.card { position: relative; }
+.card > .qf { position: absolute; top: 8px; right: 8px; }
+.row > .qf { margin-left: 6px; align-self: center; }
+.ct .qf { font-size: 12px; padding: 0 2px; margin-left: auto; }
+.ct.tgt .qf { position: absolute; top: 2px; right: 2px; }
+.qfmenu { position: fixed; z-index: 200; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 4px; display: flex; flex-direction: column; min-width: 210px; }
+.qfmenu[hidden] { display: none; }
+.qfmenu button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 7px; font: inherit; font-size: 13px; color: var(--fg); cursor: pointer; }
+.qfmenu button:hover { background: var(--surface); }
