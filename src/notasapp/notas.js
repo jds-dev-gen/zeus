@@ -773,7 +773,9 @@ function foldDropOk(target) {
   if (target.includes('/')) return false;                   // só há um nível de subpastas
   return true;
 }
+let dragHome = null;   // pasta onde se estava quando se começou a arrastar: depois de largar, volta-se para lá
 $('#drive').addEventListener('dragstart', e => {
+  dragHome = drivePath;
   const fd = e.target.closest('[data-dfold]');
   if (fd && !e.target.closest('[data-dnote]')) {
     dragFold = fd.dataset.dfold;
@@ -788,7 +790,7 @@ $('#drive').addEventListener('dragstart', e => {
   dragChip.innerHTML = `<span>📄</span><b>${esc((n && n.title) || 'Nota')}</b>`; e.dataTransfer.setDragImage(dragChip, 14, 14);
   c.classList.add('dragging'); document.body.classList.add('dragnote');
 });
-$('#drive').addEventListener('dragend', e => { dragFold = null; document.body.classList.remove('dragfold'); document.querySelectorAll('#drive .dfold.dragging').forEach(x => x.classList.remove('dragging')); clearTimeout(dSpringT); dSpringOn = ''; setTimeout(() => { if (drivePending) renderDrive(); }, 0); const c = e.target.closest('[data-dnote]'); if (c) c.classList.remove('dragging'); document.body.classList.remove('dragnote'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
+$('#drive').addEventListener('dragend', e => { if (dragHome != null && drivePath !== dragHome) { const h = dragHome; setTimeout(() => openDrive(h), 0); } dragHome = null; dragFold = null; document.body.classList.remove('dragfold'); document.querySelectorAll('#drive .dfold.dragging').forEach(x => x.classList.remove('dragging')); clearTimeout(dSpringT); dSpringOn = ''; setTimeout(() => { if (drivePending) renderDrive(); }, 0); const c = e.target.closest('[data-dnote]'); if (c) c.classList.remove('dragging'); document.body.classList.remove('dragnote'); document.querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
 $('#drive').addEventListener('dragover', e => {
   const d = e.target.closest('[data-drop]');
   if (dragFold) {
@@ -808,7 +810,11 @@ $('#drive').addEventListener('dragleave', e => { const d = e.target.closest('[da
 $('#drive').addEventListener('drop', async e => {
   const d = e.target.closest('[data-drop]'); if (!d) return;
   if (dragFold) { e.preventDefault(); d.classList.remove('drop'); return foldDrop(d.dataset.drop); }
-  e.preventDefault(); d.classList.remove('drop'); const id = e.dataTransfer.getData('text/zeus-nota'); if (id) await moveNote(id, d.dataset.drop); });
+  e.preventDefault(); d.classList.remove('drop'); const id = e.dataTransfer.getData('text/zeus-nota');
+  const home = dragHome; dragHome = null;
+  if (id) { await moveNote(id, d.dataset.drop); const n = L.notes.find(x => x.id === id); nToast(`Nota movida para «${d.dataset.drop || 'Sem pasta'}»${n ? '' : ''}.`); }
+  if (home != null && drivePath !== home) openDrive(home);
+});
 /* menu do botão direito nas pastas (na vista de pastas e na barra lateral) */
 const fMenu = document.createElement('div'); fMenu.className = 'fmenu'; fMenu.hidden = true; document.body.appendChild(fMenu);
 let fMenuF = null, fMenuDel = false;
