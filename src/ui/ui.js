@@ -2988,8 +2988,9 @@ function ckRun() {
   }
   ACTIONS().filter(a => hit(a.t)).slice(0, q ? 4 : 8).forEach(a => it.push({ g: 'Ações', t: a.t, k: a.k, ic: a.ic, run: a.run }));
   if (q) {
+    // Enter sem escolher nada = pesquisa no motor de busca predefinido (ou abre o endereço, se for um endereço); o resto escolhe-se com as setas ou o rato
+    it.unshift({ g: 'Pesquisar', t: 'Pesquisar na web: «' + q + '»', ic: ICON.search || '⌕', run: () => Z.invoke('navigate', q) });
     if (looksURL(q)) it.unshift({ g: 'Ir para', t: q, ic: '↗', run: () => Z.invoke('navigate', q) });
-    it.push({ g: 'Mais', t: 'Pesquisar na web: «' + q + '»', ic: ICON.search || '⌕', run: () => Z.invoke('navigate', q) });
     it.push({ g: 'Mais', t: 'Perguntar ao Claude: «' + q + '»', ic: '✦', run: () => Z.invoke('claude:ask', q) });
   }
   ck.items = it; ck.sel = Math.min(ck.sel, Math.max(0, it.length - 1));
@@ -3086,7 +3087,7 @@ $('#pageSlot').addEventListener('input', e => {
 $('#pageSlot').addEventListener('keydown', e => {
   if (e.target.id !== 'hsIn') return;
   if (e.key === 'Escape') { e.preventDefault(); e.target.value = ''; closeCmdk(); return; }
-  if (!ck || !ck.home) { if (e.key === 'Enter') e.preventDefault(); return; }
+  if (!ck || !ck.home) { if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value.trim(); if (v) Z.invoke('navigate', v); } return; }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = ck.items.length; if (!n) return; ck.sel = (ck.sel + (e.key === 'ArrowDown' ? 1 : -1) + n) % n; ckRun(); return; }
   if (e.key === 'Enter') { e.preventDefault(); ckGo(ck.sel); }
 });
