@@ -676,12 +676,20 @@ async function openDriveNote(id) {
 function dvBackBtn() {
   let b = $('#dvBack');
   if (!document.body.classList.contains('drivenote')) { if (b) b.remove(); return; }
-  if (!b) { b = document.createElement('button'); b.id = 'dvBack'; b.type = 'button'; b.className = 'dvback'; $('#tools').prepend(b); b.addEventListener('click', () => openDrive(driveBack || '')); }
+  if (!b) { b = document.createElement('button'); b.id = 'dvBack'; b.type = 'button'; b.className = 'dvback'; $('#tools').prepend(b); b.addEventListener('click', () => openDrive(driveUp(driveBack))); }
   b.innerHTML = `‹ Pastas${driveBack ? ' <span>› ' + esc(fNice(driveBack)) + '</span>' : ''}`;
   b.title = 'Voltar às pastas, onde estavas';
 }
 function leaveDriveNote() { if (document.body.classList.contains('drivenote')) { document.body.classList.remove('drivenote'); dvBackBtn(); } }
-function openDrive(path) {
+/* pasta sem subpastas (só notas): abre-se logo como lista de notas com datas à esquerda e a nota mais recente aberta */
+const parentOf = p => p && p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+function driveLeaf(p) { return !!p && !L.folders.some(f => f.name.startsWith(p + '/')) && L.notes.some(n => n.folder === p); }
+const driveUp = p => driveLeaf(p) ? parentOf(p) : (p || '');
+function openDrive(path, grid) {
+  if (!grid && driveLeaf(path)) {
+    const ns = L.notes.filter(n => n.folder === path).sort((a, b) => (Date.parse(b.created) || b.updated || 0) - (Date.parse(a.created) || a.updated || 0));
+    drivePath = path; return openDriveNote(ns[0].id);
+  }
   leaveDriveNote();
   drivePath = path || ''; driveBack = null;
   document.body.classList.add('drive'); $('#drive').hidden = false;
@@ -745,7 +753,7 @@ $('#drive').addEventListener('keydown', async e => {
   if (e.key === 'Escape') { dNewF = false; renderDrive(); }
 });
 $('#drive').addEventListener('focusout', e => { if (e.target.id === 'dNewF') { const inp = e.target; setTimeout(async () => { if (dNewF && document.activeElement?.id !== 'dNewF') { const name = inp.value.trim(), p = drivePath; dNewF = false; if (name) { await Z.addFolder(name, p || ''); await load(); } renderDrive(); } }, 150); return; } if (e.target.id === 'dRenF') setTimeout(() => { if (dRen && document.activeElement?.id !== 'dRenF') { dRen = null; renderDrive(); } }, 150); if (e.target.id === 'dNewF') setTimeout(() => { if (dNewF && document.activeElement?.id !== 'dNewF') { dNewF = false; renderDrive(); } }, 150); });
-$('#list').addEventListener('click', e => { if (e.target.closest('[data-dback]')) { e.stopPropagation(); const p = driveBack; openDrive(p || ''); } }, true);
+$('#list').addEventListener('click', e => { if (e.target.closest('[data-dback]')) { e.stopPropagation(); const p = driveBack; openDrive(driveUp(p)); } }, true);
 // arrastar notas dentro da vista de pastas
 async function foldDrop(to) {
     to = (to || '').replace(/^f:/, '');
