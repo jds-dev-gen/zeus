@@ -497,3 +497,13 @@ body:not(.focus) #dvBack { display: none; }
 #drive.dz2 .dcards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 #drive.dz1 .dcard .t, #drive.dz1 .dli { font-size: 14.5px; }
 #drive.dz2 .dcard .t, #drive.dz2 .dli { font-size: 16px; }
+/* várias notas escolhidas */
+#list [data-id], #drive [data-dnote] { position: relative; }
+.selck { position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; border-radius: 50%; border: 1.6px solid var(--muted); background: var(--bg); opacity: 0; transition: opacity .12s; cursor: pointer; z-index: 3; box-sizing: border-box; }
+#list [data-id]:hover > .selck, #drive [data-dnote]:hover > .selck, body.msel-on .selck { opacity: 1; }
+.msel > .selck { background: var(--fg); border-color: var(--fg); opacity: 1; }
+.msel > .selck::after { content: ''; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+#list [data-id].msel, #drive [data-dnote].msel { outline: 2px solid var(--fg); outline-offset: -2px; }
+.mselbar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.22); padding: 8px 10px 8px 14px; font-size: 13px; }
+.mselbar[hidden] { display: none; }
+.mselbar select { height: 30px; font: inherit; font-size: 13px; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0 6px; }

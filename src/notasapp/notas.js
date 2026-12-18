@@ -1817,12 +1817,14 @@ function tplTitle(t, d = new Date()) {
 async function newFromTpl(id) {
   const t = TPL.find(x => x.id === id); if (!t) return;
   await flush();
-  let folder = t.folder || '';
-  if (folder && !L.folders.some(f => f.name === folder)) { try { await Z.addFolder(folder); await load(); } catch (e) { folder = ''; } }
+  // a nota nova fica na pasta onde se está (na vista de pastas ou na lista); fora de uma pasta, fica sem pasta
+  const inDrive = drivePath != null;
+  const folder = inDrive ? drivePath : view.startsWith('f:') ? view.slice(2) : '';
   const nid = await Z.create(folder, tplTitle(t), t.html || '');
   if (view === 'trash') leaveTrash();
-  view = folder ? 'f:' + folder : 'all';
-  await load(); await openNote(nid);
+  if (view === 'fav' || view === 'recent' || view === 'trash') view = 'all';
+  await load();
+  if (inDrive) { drivePath = folder; await openDriveNote(nid); } else await openNote(nid);
   // cursor na primeira linha vazia do template, pronto a escrever
   setTimeout(() => { const li = doc.querySelector('li'); const el = li || doc.firstChild; if (!el) return; doc.focus(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, 60);
 }
@@ -1889,3 +1891,59 @@ $('#sheet').addEventListener('change', async e => {
   await tplPut(TPL.map(x => (x.id === id ? Object.assign({}, x, { [f.dataset.tpk]: f.value.trim() || (f.dataset.tpk === 'name' ? x.name : '') }) : x)));
 });
 $('#sheet').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'tpName' || e.target.id === 'tpTitle')) { e.preventDefault(); $('#sheet [data-tp="savego"]').click(); } });
+
+/* ================================================================== */
+/* Várias notas ao mesmo tempo: ⌘/Ctrl+clique (ou o círculo) escolhe; Shift+clique escolhe um intervalo; depois Apagar ou Mover */
+/* ================================================================== */
+const msel = new Set(); let mselLast = null, mselSure = false;
+const selItems = () => [...document.querySelectorAll('#list [data-id], #drive [data-dnote]')].filter(el => el.offsetParent);
+const selId = el => el.dataset.id || el.dataset.dnote;
+function paintSel() {
+  document.body.classList.toggle('msel-on', msel.size > 0);
+  for (const el of selItems()) {
+    if (!el.querySelector(':scope > .selck')) { const c = document.createElement('span'); c.className = 'selck'; c.dataset.selck = ''; c.title = 'Escolher esta nota (para apagar ou mover várias)'; el.appendChild(c); }
+    el.classList.toggle('msel', msel.has(selId(el)));
+  }
+  let bar = $('#mselBar');
+  if (!msel.size) { if (bar) bar.hidden = true; mselSure = false; return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'mselBar'; bar.className = 'mselbar'; document.body.appendChild(bar); }
+  bar.hidden = false;
+  bar.innerHTML = `<b>${msel.size} nota${msel.size === 1 ? '' : 's'}</b><select id="mselMove" title="Mover para outra pasta"><option value="">Mover para…</option><option value="\u0000">Sem pasta</option>${L.folders.map(f => `<option value="${esc(f.name)}">${esc(fNice(f.name))}</option>`).join('')}</select><button type="button" class="btn small ${mselSure ? 'danger' : ''}" data-mseldel>${mselSure ? `Apagar ${msel.size}?` : 'Apagar'}</button><button type="button" class="btn small" data-mselall>Escolher todas</button><button type="button" class="ico" data-mselx title="Cancelar (Esc)">✕</button>`;
+}
+function selToggle(el, range) {
+  const id = selId(el);
+  if (range && mselLast) { const list = selItems().map(selId); const a = list.indexOf(mselLast), b = list.indexOf(id); if (a > -1 && b > -1) { for (let i = Math.min(a, b); i <= Math.max(a, b); i++) msel.add(list[i]); } }
+  else if (msel.has(id)) msel.delete(id); else msel.add(id);
+  mselLast = id; mselSure = false; paintSel();
+}
+function selClear() { msel.clear(); mselLast = null; mselSure = false; paintSel(); }
+document.addEventListener('click', e => {
+  const el = e.target.closest('#list [data-id], #drive [data-dnote]'); if (!el) return;
+  const ck = e.target.closest('[data-selck]'), mod = e.metaKey || e.ctrlKey || e.shiftKey;
+  if (!ck && !mod && !msel.size) return;   // clique normal: abre a nota
+  e.preventDefault(); e.stopPropagation(); selToggle(el, e.shiftKey);   // com notas escolhidas, cada clique escolhe ou tira
+}, true);
+document.addEventListener('dblclick', e => { if (msel.size && e.target.closest('#drive [data-dnote]')) { e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && msel.size) { e.preventDefault(); selClear(); } });
+document.addEventListener('click', async e => {
+  if (!e.target.closest('#mselBar')) return;
+  if (e.target.closest('[data-mselx]')) return selClear();
+  if (e.target.closest('[data-mselall]')) { selItems().forEach(el => msel.add(selId(el))); mselSure = false; return paintSel(); }
+  if (e.target.closest('[data-mseldel]')) {
+    if (!mselSure) { mselSure = true; paintSel(); setTimeout(() => { if (mselSure) { mselSure = false; paintSel(); } }, 4000); return; }
+    const ids = [...msel]; selClear();
+    if (cur && ids.includes(cur.id)) { await flush(); cur = null; dirty = false; }
+    for (const id of ids) { try { await Z.remove(id); } catch (err) { /* ok */ } }
+    await loadTrash(); await load(); if (drivePath != null) renderDrive();
+    nToast(`${ids.length} nota${ids.length === 1 ? '' : 's'} no Lixo (ficam lá 30 dias).`);
+  }
+});
+document.addEventListener('change', async e => {
+  if (e.target.id !== 'mselMove' || !e.target.value) return;
+  const to = e.target.value === '\u0000' ? '' : e.target.value; const ids = [...msel]; selClear();
+  if (cur && ids.includes(cur.id)) await flush();
+  for (const id of ids) { try { await Z.save(id, { folder: to }); } catch (err) { /* ok */ } }
+  await load(); if (drivePath != null) renderDrive();
+  nToast(`${ids.length} nota${ids.length === 1 ? '' : 's'} movida${ids.length === 1 ? '' : 's'} para «${to ? fNice(to) : 'Sem pasta'}».`);
+});
+{ const mo = new MutationObserver(() => { if (selItems().some(el => !el.querySelector(':scope > .selck'))) paintSel(); }); mo.observe($('#list'), { childList: true, subtree: true }); mo.observe($('#drive'), { childList: true, subtree: true }); }
