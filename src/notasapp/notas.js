@@ -316,6 +316,8 @@ $('#side').addEventListener('click', async e => {
   }
   const v0 = t.closest('[data-view="trash"]'); if (v0) { await openTrash(); return; }
   const v = t.closest('[data-view]');
+  // escolher uma pasta (ou Todas, Favoritas…) acaba com a pesquisa: senão a lista continuava a mostrar os resultados de todas as notas
+  if (v && q) { q = ''; qIds = null; $('#q').value = ''; }
   // vista de pastas: «Pastas» abre-a; com ela aberta, as pastas da barra navegam dentro dela
   if (v && (v.dataset.view === 'drive' || (drivePath != null && (v.dataset.view.startsWith('f:') || v.dataset.view === 'root')))) {
     const dv = v.dataset.view; if (dv.startsWith('f:') && lastFClick.v === dv && Date.now() - lastFClick.t < 450) { lastFClick = { v: '', t: 0 }; return folderDbl(dv.slice(2)); }
