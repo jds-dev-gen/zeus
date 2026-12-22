@@ -1,7 +1,7 @@
 {
   "name": "zeus",
   "productName": "Zeus",
-  "version": "0.36.71",
+  "version": "0.37.0",
   "description": "Zeus — browser pessoal",
   "main": "src/main.js",
   "private": true,

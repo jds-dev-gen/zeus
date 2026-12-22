@@ -87,6 +87,8 @@ function renderWelcome() {
     <p>Para trazer as tarefas do Apolo: abre o Diário do Apolo no Zeus e pede ao MacGyver <b>“passa estas tarefas para as Tarefas”</b>.</p>
     <div class="row2"><button class="btn" type="button" data-firstarea>+ Criar o primeiro tema</button><button class="btn mg" type="button" data-mg><span class="dot"></span>Abrir o MacGyver</button></div></div>`;
 }
+const PRIO_SIGN = { alta: '!!', media: '!', baixa: '↓' };
+const prioSign = p => p ? `<span class="psg ${p}" title="Prioridade ${PRIO_LABEL[p].toLowerCase()}">${PRIO_SIGN[p] || ''}</span>` : '';
 function cardHTML(t) {
   const a = areaById(t.area);
   const color = a ? `var(--c-${a.color})` : '';
@@ -95,12 +97,12 @@ function cardHTML(t) {
   if (t.link) bits.push(t.link.kind === 'email' ? `<button class="chip lk" type="button" data-openlink title="Abrir o email">✉ email</button>` : `<button class="chip lk" type="button" data-openlink title="${esc(t.link.url)}">🔗 abrir</button>`);
   if (t.origin === 'google') bits.push('<span class="chip g" title="Do Google Tasks — arrasta para um tema para a arrumar aqui">Google</span>');
   if (REP_NAMES[t.repeat]) bits.push(`<span class="chip rep" title="${REP_NAMES[t.repeat]}">↻ ${REP_SHORT[t.repeat]}</span>`);
-  if (t.due) bits.push(`<span class="chip ${t.overdue && !t.done ? 'late' : ''}" title="${t.overdue ? 'Atrasada' : 'Data'}">${t.overdue && !t.done ? 'atrasada · ' : ''}${esc(dueLabel(t))}</span>`);
+  if (t.due) bits.unshift(`<span class="chip ${t.overdue && !t.done ? 'late' : t.due === S.today ? 'today' : ''}" title="${t.overdue ? 'Atrasada' : 'Data'}">${t.overdue && !t.done ? 'Atrasada · ' : ''}${esc(dueLabel(t))}</span>`);
+  if (t.prio) bits.push(prioSign(t.prio));
   return `<div class="card ${a ? '' : 'nocolor'} ${t.done ? 'done' : ''} ${t.prio ? 'p-' + t.prio : ''}" data-id="${esc(t.id)}" ${color ? `style="--cc:${color}"` : ''}>
     <button class="ck" type="button" data-ck title="${t.done ? 'Voltar a pôr por fazer' : 'Feita'}" aria-label="Feita"></button>
     <div class="tt">${esc(t.title)}</div><button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button>
     ${bits.length ? `<div class="mt">${bits.join('')}</div>` : ''}
-    ${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}
   </div>`;
 }
 function colTasks(areaId) {
@@ -363,7 +365,7 @@ function renderList() {
     const a = areaById(t.area);
     return `<div class="row ${t.done ? 'done' : ''}" data-id="${esc(t.id)}"><button class="ck" type="button" data-ck aria-label="Feita"></button>
       <div class="tt">${t.time ? `<span class="tm">${esc(t.time)}</span>` : ''}${esc(t.title)}${REP_NAMES[t.repeat] ? ` <span class="rp" title="${REP_NAMES[t.repeat]}">↻</span>` : ''}</div>
-      <div class="rm">${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : t.origin === 'google' ? '<span>Google Tasks</span>' : ''}${t.prio ? `<span class="pr ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}${t.due ? `<span>${esc(t.due < S.today ? 'era para ' + shortDate(t.due) : dueLabel(t))}</span>` : ''}</div><button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button></div>`;
+      <div class="rm">${a ? `<span class="ar"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : t.origin === 'google' ? '<span>Google Tasks</span>' : ''}${t.prio ? prioSign(t.prio) : ''}${t.due ? `<span class="chip ${t.due < S.today && !t.done ? 'late' : t.due === S.today ? 'today' : ''}">${esc(t.due < S.today ? 'Era para ' + shortDate(t.due) : dueLabel(t))}</span>` : ''}</div><button class="qf ${+t.first > 0 ? 'on' : ''}" type="button" data-qf title="${+t.first > 0 ? 'Tirar de Fazer primeiro' : 'Pôr em Fazer primeiro'}" aria-label="Fazer primeiro">${+t.first > 0 ? '★' : '☆'}</button></div>`;
   };
   let h = '<div class="list">';
   const longToday = (() => { try { return new Date(S.today + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }); } catch (e) { return ''; } })();
@@ -1028,7 +1030,7 @@ function fqRow(t, i) {
   const bits = [];
   if (a) bits.push(`<span class="fa"><i style="background:${color}"></i>${esc(a.name)}</span>`);
   if (t.due) bits.push(`<span class="${t.overdue ? 'late' : ''}">${t.overdue ? 'atrasada · ' : ''}${esc(dueLabel(t))}</span>`);
-  if (t.prio) bits.push(`<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>`);
+  if (t.prio) bits.push(prioSign(t.prio));
   return `<div class="fq ${i === 0 ? 'first' : ''} ${a ? '' : 'nocolor'}" data-id="${esc(t.id)}" data-fq="${esc(t.id)}" ${color ? `style="--cc:${color}"` : ''}>
     <span class="fg" title="Arrastar para mudar a ordem">⋮⋮</span><span class="fn">${i + 1}</span>
     <button class="ck" type="button" data-ck title="Feita" aria-label="Feita"></button>
@@ -1046,7 +1048,7 @@ function renderFirst() {
     <div class="fqlist" id="fqList">${q.map(fqRow).join('') || '<p class="fqempty">A fila está vazia. Junta tarefas a partir das sugestões, escreve uma nova aqui em baixo, ou abre uma tarefa e carrega em “Fazer primeiro”.</p>'}</div>
     <label class="fqadd"><span>+</span><input id="fqNew" placeholder="Tarefa nova direto para a fila (Enter)" autocomplete="off"></label>
     ${sug.length ? `<div class="fqh sug"><span>SUGESTÕES · HOJE, ATRASADAS E ALTA PRIORIDADE</span><span></span></div>
-    <div class="fqsug">${sug.map(t => { const a = areaById(t.area); return `<div class="fs" data-id="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="fm">${a ? `<span class="fa"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.due ? `<span class="${t.overdue ? 'late' : ''}">${esc(dueLabel(t))}</span>` : ''}${t.prio ? `<span class="prio ${t.prio}">${PRIO_LABEL[t.prio]}</span>` : ''}</div><button class="btn" type="button" data-fqadd="${esc(t.id)}">+ Pôr na fila</button></div>`; }).join('')}</div>` : ''}
+    <div class="fqsug">${sug.map(t => { const a = areaById(t.area); return `<div class="fs" data-id="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="fm">${a ? `<span class="fa"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.due ? `<span class="${t.overdue ? 'late' : ''}">${esc(dueLabel(t))}</span>` : ''}${t.prio ? prioSign(t.prio) : ''}</div><button class="btn" type="button" data-fqadd="${esc(t.id)}">+ Pôr na fila</button></div>`; }).join('')}</div>` : ''}
   </div>`;
   // só se mexe no ecrã se a fila mudou — senão um clique a meio de um redesenho perdia-se
   const st = $('#stage'); if (st.dataset.fq !== html || !st.querySelector('.fqwrap')) { st.innerHTML = html; st.dataset.fq = html; }
