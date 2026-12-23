@@ -1043,17 +1043,35 @@ function renderFirst() {
   const sug = S.tasks.filter(t => !t.done && !inQ.has(t.id) && matches(t) && (t.prio === 'alta' || (t.due && t.due <= S.today) || t.overdue))
     .sort((a, b) => pr(a) - pr(b) || String(a.due || '9').localeCompare(String(b.due || '9'))).slice(0, 12);
   const keep = $('#fqNew') ? $('#fqNew').value : '', foc = document.activeElement && document.activeElement.id === 'fqNew';
+  const keepF = $('#fqFind') ? $('#fqFind').value : '', focF = document.activeElement && document.activeElement.id === 'fqFind';
   const html = `<div class="fqwrap">
     <div class="fqh"><span>FAZER PRIMEIRO · ${q.length}</span><span>${q.length > 1 ? 'arrasta ⋮⋮ para mudar a ordem' : ''}</span></div>
     <div class="fqlist" id="fqList">${q.map(fqRow).join('') || '<p class="fqempty">A fila está vazia. Junta tarefas a partir das sugestões, escreve uma nova aqui em baixo, ou abre uma tarefa e carrega em “Fazer primeiro”.</p>'}</div>
     <label class="fqadd"><span>+</span><input id="fqNew" placeholder="Tarefa nova direto para a fila (Enter)" autocomplete="off"></label>
+    <div class="fqh sug"><span>PROCURAR UMA TAREFA PARA A FILA</span><span></span></div>
+    <label class="fqfind"><span>⌕</span><input id="fqFind" placeholder="Escreve parte do título, das notas ou o tema…" autocomplete="off"></label>
+    <div class="fqsug" id="fqRes"></div>
     ${sug.length ? `<div class="fqh sug"><span>SUGESTÕES · HOJE, ATRASADAS E ALTA PRIORIDADE</span><span></span></div>
     <div class="fqsug">${sug.map(t => { const a = areaById(t.area); return `<div class="fs" data-id="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="fm">${a ? `<span class="fa"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.due ? `<span class="${t.overdue ? 'late' : ''}">${esc(dueLabel(t))}</span>` : ''}${t.prio ? prioSign(t.prio) : ''}</div><button class="btn" type="button" data-fqadd="${esc(t.id)}">+ Pôr na fila</button></div>`; }).join('')}</div>` : ''}
   </div>`;
   // só se mexe no ecrã se a fila mudou — senão um clique a meio de um redesenho perdia-se
   const st = $('#stage'); if (st.dataset.fq !== html || !st.querySelector('.fqwrap')) { st.innerHTML = html; st.dataset.fq = html; }
   const ni = $('#fqNew'); if (ni) { ni.value = keep; if (foc) { ni.focus(); ni.setSelectionRange(keep.length, keep.length); } }
+  const fi = $('#fqFind'); if (fi) { fi.value = keepF; if (focF) { fi.focus(); fi.setSelectionRange(keepF.length, keepF.length); } }
+  fqFindRender();
 }
+/* procurar qualquer tarefa (por fazer, fora da fila) para a pôr em Fazer primeiro */
+const fqNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function fqFindRender() {
+  const box = $('#fqRes'), fi = $('#fqFind'); if (!box || !fi) return;
+  const words = fqNorm(fi.value).split(/\s+/).filter(Boolean);
+  if (!words.length) { box.innerHTML = ''; return; }
+  const inQ = new Set(fqList().map(t => t.id));
+  const hits = S.tasks.filter(t => !t.done && !inQ.has(t.id)).filter(t => { const a = areaById(t.area); const hay = fqNorm(t.title + ' ' + (t.notes || '') + ' ' + (a ? a.name : '')); return words.every(w => hay.includes(w)); }).slice(0, 15);
+  box.innerHTML = hits.length ? hits.map(t => { const a = areaById(t.area); return `<div class="fs" data-id="${esc(t.id)}"><div class="tt">${esc(t.title)}</div><div class="fm">${a ? `<span class="fa"><i style="background:var(--c-${a.color})"></i>${esc(a.name)}</span>` : ''}${t.due ? `<span class="${t.overdue ? 'late' : ''}">${esc(dueLabel(t))}</span>` : ''}${t.prio ? prioSign(t.prio) : ''}</div><button class="btn" type="button" data-fqadd="${esc(t.id)}">+ Pôr na fila</button></div>`; }).join('') : '<p class="fqempty">Nenhuma tarefa por fazer com essas palavras (as que já estão na fila não aparecem).</p>';
+}
+document.addEventListener('input', e => { if (e.target.id === 'fqFind') fqFindRender(); });
+document.addEventListener('keydown', e => { if (e.target.id === 'fqFind' && e.key === 'Enter') { const b = $('#fqRes [data-fqadd]'); if (b) { e.preventDefault(); fqToggle(b.dataset.fqadd, true); } } if (e.target.id === 'fqFind' && e.key === 'Escape') { e.target.value = ''; fqFindRender(); } });
 async function fqSet(ids) {
   // a ordem nova vê-se logo; depois grava-se tudo de uma vez
   ids.forEach((id, i) => { const t = byId(id); if (t) t.first = i + 1; });

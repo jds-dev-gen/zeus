@@ -498,3 +498,8 @@ input, textarea, select { font: inherit; color: inherit; }
 .fq, .fq.nocolor { background: var(--card); border: 1px solid var(--cline); border-left: 3px solid var(--cc); border-radius: 12px; }
 .fq.nocolor { border-left-color: var(--line2); }
 .fq .psg, .fs .psg { margin-left: 2px; }
+/* Fazer primeiro: procurar uma tarefa para pôr na fila */
+.fqfind { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--cline); border-radius: 12px; background: var(--card); color: var(--muted); margin-bottom: 8px; }
+.fqfind:focus-within { border-color: var(--acc); box-shadow: 0 0 0 3px var(--accbg); }
+.fqfind input { flex: 1; border: 0; outline: none; background: transparent; color: var(--fg); font: inherit; font-size: 14.5px; }
+#fqRes:empty { display: none; }
