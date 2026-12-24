@@ -1,4 +1,4 @@
-# Publica versões novas do Zeus para Mac.
+# Publica versões novas do Zeus para Mac e para Windows.
 #
 # Quando corre:
 #  - sempre que a versão em package.json muda no ramo main (ex.: depois de uma alteração feita com o Claude);
@@ -171,17 +171,72 @@ jobs:
           path: Zeus-*.zip
           retention-days: 3
 
+  # Windows (x64): empacota-se em Linux (ver package-win.js e scripts/win/)
+  compilar-windows:
+    needs: preparar
+    if: needs.preparar.outputs.publicar == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.preparar.outputs.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Ferramentas
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends nsis g++-mingw-w64-x86-64-posix cmake
+      - name: ffmpeg, yt-dlp e Whisper
+        run: scripts/win/vendor.sh
+      - name: Empacotar e fazer o instalador
+        run: node package-win.js
+      - uses: actions/upload-artifact@v5
+        with:
+          name: zeus-win
+          path: out/Zeus-*-win-x64.exe
+          retention-days: 3
+
+  # instala e abre o Zeus num Windows a sério; se falhar, a versão sai só para o Mac
+  provar-windows:
+    needs: compilar-windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v5
+        with:
+          name: zeus-win
+          path: dist
+      - run: node scripts/win/provar.js dist
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: prova-windows
+          path: prova
+          retention-days: 7
+
   publicar:
-    needs: [preparar, compilar]
+    needs: [preparar, compilar, compilar-windows, provar-windows]
+    # o Mac nunca fica à espera do Windows: sem o instalador provado, publica-se só a versão do Mac
+    if: ${{ !cancelled() && needs.compilar.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5
         with:
+          name: zeus-mac
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v5
+        if: needs.provar-windows.result == 'success'
+        with:
+          name: zeus-win
+          path: dist
       - name: Somas de verificação
         working-directory: dist
-        run: sha256sum Zeus-*.zip > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: sha256sum Zeus-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Publicar a versão
         env:
           GH_TOKEN: ${{ github.token }}
@@ -191,4 +246,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "${{ needs.preparar.outputs.ref }}" \
             --title "Zeus $V" \
-            --notes "Versão $V do Zeus para Mac. O Zeus instalado descarrega-a sozinho e instala-a ao reiniciar."
+            --notes "Versão $V do Zeus para Mac e Windows. O Zeus instalado descarrega-a sozinho e instala-a ao reiniciar."

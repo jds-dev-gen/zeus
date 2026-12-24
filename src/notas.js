@@ -11,6 +11,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
+const { isWin, winGoogleDrive } = require('./plataforma');
 const crypto = require('crypto');
 
 const START = '<!--zeus:inicio-->', END = '<!--zeus:fim-->';
@@ -27,6 +28,7 @@ const uid = () => Date.now().toString(36) + crypto.randomBytes(3).toString('hex'
 function fileBase(title) {
   let b = String(title || '').replace(/[\/\\:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^\.+/, '');
   if (b.length > 80) b = b.slice(0, 80).trim();
+  if (isWin) { b = b.replace(/[. ]+$/, ''); if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(b)) b += '_'; }
   return b || 'Sem título';
 }
 const okFolder = name => { const n = fileBase(name); return n === 'Sem título' && !String(name || '').trim() ? '' : n; };
@@ -37,6 +39,7 @@ const toText = html => deEnt(unesc(String(html || '').replace(/<(br|\/p|\/h[1-3]
 
 // pasta do Google Drive no Mac (app "Google Drive para computador"): ~/Library/CloudStorage/GoogleDrive-<conta>/<O meu disco>
 function findGoogleDrive() {
+  if (isWin) return winGoogleDrive();
   const base = path.join(os.homedir(), 'Library', 'CloudStorage');
   let accts = [];
   try { accts = fs.readdirSync(base).filter(n => /^GoogleDrive-/i.test(n)); } catch (e) { return null; }
@@ -51,7 +54,8 @@ function findGoogleDrive() {
 }
 
 class Notas {
-  constructor(userData, onChange) {
+  constructor(userData, onChange, documents) {
+    this.documents = isWin ? documents : '';   // pode estar no OneDrive
     this.cfgFile = path.join(userData, 'notas.json');
     this.cacheFile = path.join(userData, 'notas-cache.json');
     this.onChange = onChange || (() => {});
@@ -67,9 +71,10 @@ class Notas {
   /* ---------- onde ficam ---------- */
   autoRoot() {
     if (process.env.ZEUS_TEST_NOTAS) return { dir: process.env.ZEUS_TEST_NOTAS, drive: false };
-    const g = findGoogleDrive();
+    // no Windows ficam numa pasta do computador: chegam do Mac pela sincronização, não pela pasta do Google Drive (ficavam a dobrar)
+    const g = isWin ? null : findGoogleDrive();
     if (g) return { dir: path.join(g, 'Zeus Notas'), drive: true };
-    return { dir: path.join(os.homedir(), 'Documents', 'Zeus Notas'), drive: false };
+    return { dir: path.join(this.documents || path.join(os.homedir(), 'Documents'), 'Zeus Notas'), drive: false };
   }
   root() {
     if (this.cfg.root) return this.cfg.root;
@@ -185,7 +190,11 @@ ${END}
   async writeAtomic(p, txt) {
     const tmp = path.join(path.dirname(p), '.' + path.basename(p) + '.' + process.pid + '.tmp');
     await fsp.writeFile(tmp, txt, 'utf8');
-    await fsp.rename(tmp, p);
+    // no Windows o antivírus ou o OneDrive podem ter o ficheiro preso por um instante
+    for (let k = 0; ; k++) {
+      try { await fsp.rename(tmp, p); return; }
+      catch (e) { if (!isWin || k >= 5 || !/EPERM|EACCES|EBUSY/.test(e.code)) { fsp.unlink(tmp).catch(() => {}); throw e; } await new Promise(r => setTimeout(r, 80 * (k + 1))); }
+    }
   }
   freeName(dir, base, ext, self) {
     let name = base + ext, k = 2;

@@ -19,7 +19,7 @@ const INVOKE = new Set([
   'settings:set', 'permissions:list', 'permissions:forget',
   'ext:list', 'ext:store', 'ext:remove', 'ext:load', 'data:clear', 'ui:focusPage', 'ui:focusSelf', 'switcher:done', 'switcher:open', 'ctx:set', 'ctx:menu', 'ctx:pin', 'ctx:seed', 'ctx:home', 'ctx:recent', 'ctx:pages', 'ctx:feed', 'ctx:themes', 'ctx:skin', 'ctx:order', 'space:links', 'link:open', 'tabs:closeCtx', 'tabs:thumbs', 'tab:rename', 'ctx:create', 'storage:usage', 'storage:clear', 'notif:test', 'notif:wa', 'notif:settings', 'ctx:edit', 'ctx:delete', 'ctx:reorder', 'url:copy', 'space:kind', 'focus:set', 'more:menu', 'cmdk:search', 'cmdk:openNote', 'cmdk:openTask',
   'update:status', 'update:check', 'update:install',
-  'apolo:status', 'apolo:connect', 'apolo:disconnect', 'apolo:now', 'sync:status', 'sync:setClient', 'sync:connect', 'sync:disconnect', 'sync:now'
+  'apolo:status', 'apolo:connect', 'apolo:disconnect', 'apolo:now', 'sync:status', 'sync:code', 'sync:useCode', 'sync:follow', 'sync:setClient', 'sync:connect', 'sync:disconnect', 'sync:now'
 ]);
 const EVENTS = new Set(['state', 'alt', 'toast', 'ui-command', 'find-result', 'switcher', 'extensions', 'update', 'pip', 'scores', 'downloads', 'sync', 'apolo']);
 

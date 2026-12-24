@@ -15,5 +15,11 @@ Todas as segundas-feiras o mesmo workflow verifica se há correções de seguran
 - `npm install`
 - `npm start` — abre o Zeus a partir do código
 - `node package-mac.js all` — empacota para Mac em `out/`
+- `scripts/win/vendor.sh` e depois `node package-win.js` — instalador para Windows (x64) em `out/`, feito em Linux
+
+## Windows
+O código é o mesmo. O que muda está em `src/plataforma.js`; os textos do Mac (⌘, Finder…) trocam-se ao empacotar (`scripts/win/textos.js`). A versão só sai para Windows depois de instalada e aberta num Windows verdadeiro (`scripts/win/provar.js`, no GitHub Actions).
+
+Só o Mac escreve no Google Tasks, no Google Calendar e no Apolo; o Windows passa as mudanças pela Drive (`src/aparelhos.js`, `src/sync.js`).
 
 O repositório das atualizações é indicado em `package.json` (`zeus.updateRepo`) ou nas definições do Zeus.

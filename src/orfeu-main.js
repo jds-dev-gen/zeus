@@ -6,6 +6,7 @@
  * Só a página interna do Orfeu pode chamar estas funções.
  */
 const fs = require('fs');
+const { EXE } = require('./plataforma');
 const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
@@ -159,7 +160,7 @@ function setupOrfeu(x) {
   h('ensure', async p => { const it = await register(str(p), { recent: false }); return it ? pub(it) : null; });
 
   /* ---------- ffmpeg ---------- */
-  const ffBin = () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg') : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg'));
+  const ffBin = () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg' + EXE) : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg' + EXE));
   function ff(args, onProgress, total) {
     return new Promise((resolve, reject) => {
       if (!fs.existsSync(ffBin())) return reject(new Error('o ffmpeg não está incluído nesta versão'));

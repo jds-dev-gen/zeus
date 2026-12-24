@@ -1,14 +1,15 @@
 {
   "name": "zeus",
   "productName": "Zeus",
-  "version": "0.37.1",
+  "version": "0.38.0",
   "description": "Zeus — browser pessoal",
   "main": "src/main.js",
   "private": true,
   "author": "João",
   "scripts": {
     "start": "node build.js && electron .",
-    "package:mac": "node package-mac.js all"
+    "package:mac": "node package-mac.js all",
+    "package:win": "node package-win.js"
   },
   "dependencies": {
     "docx": "9.15.1",

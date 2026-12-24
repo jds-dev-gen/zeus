@@ -14,6 +14,7 @@ const crypto = require('crypto');
 const { spawn, execFile } = require('child_process');
 const { pathToFileURL } = require('url');
 const { findGoogleDrive } = require('./notas');
+const { isWin, EXE, TAR, powershell, drives, dirSize } = require('./plataforma');
 
 const HOME = os.homedir();
 const isMac = process.platform === 'darwin';
@@ -32,7 +33,7 @@ const KIND = {
 const extOf = p => path.extname(p).slice(1).toLowerCase();
 const kindOf = (p, dir) => { if (dir) return 'folder'; const e = extOf(p); for (const [k, list] of Object.entries(KIND)) if (list.includes(e)) return k; if (/\.app$/i.test(p)) return 'app'; return 'file'; };
 const TEXT_EXT = new Set(['txt', 'md', 'csv', 'json', 'js', 'ts', 'py', 'css', 'sh', 'yml', 'yaml', 'xml', 'gs', 'html', 'htm', 'srt', 'vtt', 'log', 'sql', 'swift', 'c', 'cpp', 'h', 'rb', 'go', 'rs', 'ini', 'conf', 'tsv']);
-const hidden = n => n.startsWith('.') || n === 'Icon\r' || n === '$RECYCLE.BIN';
+const hidden = n => n.startsWith('.') || n === 'Icon\r' || n === '$RECYCLE.BIN' || (isWin && /^(desktop\.ini|thumbs\.db|ntuser\.|ntuser$|system volume information$|appdata$|~\$|\$)/i.test(n));
 const run = (cmd, args, opts = {}) => new Promise((res, rej) => execFile(cmd, args, Object.assign({ maxBuffer: 64e6 }, opts), (e, out, err) => (e ? rej(Object.assign(e, { stderr: err })) : res(out))));
 
 // cores das etiquetas do Finder (o número é a cor guardada pelo macOS)
@@ -47,14 +48,24 @@ function setupHermes(x) {
   C.pinned = C.pinned || []; C.seenDownloads = C.seenDownloads || 0;
   const saveCfg = () => { try { fs.writeFileSync(CFG, JSON.stringify(C, null, 1)); } catch (e) { /* ok */ } };
   const wc = () => { const w = x.getWC(); return w && !w.isDestroyed() ? w : null; };
-  const send = (ch, ...a) => { const w = wc(); if (w) w.send('hermes:' + ch, ...a); };
+  // no Windows, os caminhos chegam à página com / (C:/Users/…), para ela os partir como no Mac; aqui voltam à forma do sistema em abs()
+  const fwd = (v, k) => {
+    if (!isWin || k === 'text') return v;
+    if (typeof v === 'string') return /^([A-Za-z]:\\|\\\\)/.test(v) ? v.replace(/\\/g, '/') : v;
+    if (Array.isArray(v)) return v.map(i => fwd(i));
+    if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([a, b]) => [fwd(a), fwd(b, a)]));
+    return v;
+  };
+  const send = (ch, ...a) => { const w = wc(); if (w) w.send('hermes:' + ch, ...a.map(i => fwd(i))); };
   const toast = msg => { const u = x.getUi(); if (u && !u.isDestroyed()) u.send('toast', msg); };
   const from = e => { const w = wc(); return !!w && e.sender === w && e.senderFrame === w.mainFrame; };
-  const h = (name, fn) => ipcMain.handle('hermes:' + name, async (e, ...a) => (from(e) ? fn(...a) : null));
+  const h = (name, fn) => ipcMain.handle('hermes:' + name, async (e, ...a) => (from(e) ? fwd(await fn(...a)) : null));
   const str = (v, n = 4000) => String(v == null ? '' : v).slice(0, n);
   const abs = p => { p = str(p); return p && path.isAbsolute(p) ? path.normalize(p) : null; };
   // só se escreve dentro da pasta pessoal ou de discos externos (nunca nas pastas do sistema)
-  const writable = p => !!p && (p === HOME || p.startsWith(HOME + path.sep) || p.startsWith('/Volumes/') || (!!process.env.ZEUS_TEST_HERMES && p.startsWith(process.env.ZEUS_TEST_HERMES)));
+  // (no Windows: a pasta pessoal e os outros discos; nunca o resto do C:)
+  const lower = p => String(p).toLowerCase();
+  const writable = p => isWin ? !!p && (lower(p) === lower(HOME) || lower(p).startsWith(lower(HOME) + path.sep) || !lower(p).startsWith(lower((process.env.SystemDrive || 'C:') + path.sep))) : !!p && (p === HOME || p.startsWith(HOME + path.sep) || p.startsWith('/Volumes/') || (!!process.env.ZEUS_TEST_HERMES && p.startsWith(process.env.ZEUS_TEST_HERMES)));
   const exists = p => { try { fs.accessSync(p); return true; } catch (e) { return false; } };
 
   /* ---------- sítios ---------- */
@@ -76,16 +87,17 @@ function setupHermes(x) {
       ],
       cloud: [
         g ? { path: g, name: 'Google Drive', icon: 'gdrive' } : null,
-        exists(icloud) ? { path: icloud, name: 'iCloud Drive', icon: 'icloud' } : null
+        exists(icloud) ? { path: icloud, name: 'iCloud Drive', icon: 'icloud' } : null,
+        ...(isWin ? [[process.env.OneDrive, 'OneDrive'], [path.join(HOME, 'Proton Drive'), 'Proton Drive'], [path.join(HOME, 'iCloudDrive'), 'iCloud Drive']].map(([p, name]) => (p && exists(p) ? { path: p, name, icon: 'icloud' } : null)) : [])
       ].filter(Boolean),
       pinned: C.pinned.filter(p => exists(p)).map(p => ({ path: p, name: path.basename(p), icon: 'folder' })),
       tags: isMac ? TAGS.map(([name, , color]) => ({ name, color })) : [],
-      volumes: isMac ? (() => { try { return fs.readdirSync('/Volumes').filter(n => !hidden(n) && n !== 'Macintosh HD').map(n => ({ path: '/Volumes/' + n, name: n, icon: 'disk' })); } catch (e) { return []; } })() : []
+      volumes: isMac ? (() => { try { return fs.readdirSync('/Volumes').filter(n => !hidden(n) && n !== 'Macintosh HD').map(n => ({ path: '/Volumes/' + n, name: n, icon: 'disk' })); } catch (e) { return []; } })() : isWin ? drives().map(d => ({ path: d, name: `Disco ${d.slice(0, 2)}`, icon: 'disk' })) : []
     };
   }
   h('places', () => places());
   h('pin', p => { p = abs(p); if (p && !C.pinned.includes(p)) { C.pinned.push(p); saveCfg(); } return places(); });
-  h('unpin', p => { C.pinned = C.pinned.filter(q => q !== str(p)); saveCfg(); return places(); });
+  h('unpin', p => { C.pinned = C.pinned.filter(q => q !== str(p) && q !== abs(p)); saveCfg(); return places(); });
   h('seenDownloads', () => { C.seenDownloads = Date.now(); saveCfg(); return true; });
 
   /* ---------- ler uma pasta ---------- */
@@ -110,7 +122,7 @@ function setupHermes(x) {
   h('list', async dir => {
     dir = abs(dir); if (!dir) return { error: 'Pasta inválida.' };
     let ents; try { ents = await fsp.readdir(dir, { withFileTypes: true }); }
-    catch (e) { return { error: e.code === 'EPERM' || e.code === 'EACCES' ? 'O macOS não deixou o Zeus abrir esta pasta. Em Definições do Sistema › Privacidade e segurança › Ficheiros e pastas (ou Acesso total ao disco), ativa o Zeus.' : e.code === 'ENOENT' ? 'Esta pasta já não existe.' : 'Não foi possível abrir esta pasta.' }; }
+    catch (e) { return { error: isWin && (e.code === 'EPERM' || e.code === 'EACCES') ? 'O Windows não deixa abrir esta pasta.' : e.code === 'EPERM' || e.code === 'EACCES' ? 'O macOS não deixou o Zeus abrir esta pasta. Em Definições do Sistema › Privacidade e segurança › Ficheiros e pastas (ou Acesso total ao disco), ativa o Zeus.' : e.code === 'ENOENT' ? 'Esta pasta já não existe.' : 'Não foi possível abrir esta pasta.' }; }
     const list = (await Promise.all(ents.filter(d => !hidden(d.name)).slice(0, 5000).map(d => entry(dir, d.name, d)))).filter(Boolean);
     const tags = await readTags(list.map(i => i.path));
     list.forEach(i => { if (tags[i.path]) i.tags = tags[i.path]; });
@@ -129,6 +141,7 @@ function setupHermes(x) {
   const sizeCache = new Map();   // pasta -> { size, at }
   let duQueue = [], duBusy = 0, duGen = 0;
   function du(dir) {
+    if (isWin) return dirSize(abs(dir) || dir);
     return new Promise(resolve => {
       // tamanho aparente: conta também os ficheiros que estão só na cloud (Google Drive, iCloud)
       const args = isMac ? ['-skA', dir] : ['-sk', '--apparent-size', dir];
@@ -173,7 +186,7 @@ function setupHermes(x) {
       p.on('error', () => { clearTimeout(t); resolve(null); });
     });
   }
-  const visible = p => !p.split(path.sep).some(s => hidden(s)) && !p.includes('/Library/') && !p.startsWith('/System') && !p.includes('/node_modules/');
+  const visible = p => !p.split(path.sep).some(s => hidden(s)) && !p.includes(path.sep + 'Library' + path.sep) && !p.startsWith('/System') && !p.includes(path.sep + 'node_modules' + path.sep);
   async function walk(dir, depth, test, out, max) {
     if (out.length >= max) return;
     let ents = []; try { ents = await fsp.readdir(dir, { withFileTypes: true }); } catch (e) { return; }
@@ -298,7 +311,7 @@ function setupHermes(x) {
   });
 
   /* ---------- pré-visualização ---------- */
-  const ffBin = () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg') : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg'));
+  const ffBin = () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg' + EXE) : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg' + EXE));
   const thumbKey = (p, st) => crypto.createHash('sha1').update(p + '|' + st.mtimeMs + '|' + st.size).digest('hex').slice(0, 16);
   async function quickLook(p, size) {
     const st = await fsp.stat(p);
@@ -321,6 +334,9 @@ function setupHermes(x) {
         if (isMac) {
           try { await run('/usr/bin/sips', ['-Z', String(size), '-s', 'format', 'png', p, '--out', out], { timeout: 20000 }); if (exists(out)) return out; } catch (e) { /* segue */ }
         }
+      }
+      if (isWin) {   // a mesma miniatura do Explorador (PDF, Office, vídeo…)
+        try { const t = await nativeImage.createThumbnailFromPath(p, { width: size, height: size }); if (t && !t.isEmpty()) { await fsp.writeFile(out, t.toPNG()); return out; } } catch (e) { /* segue para o ffmpeg */ }
       }
       if (isMac) {
         await run('/usr/bin/qlmanage', ['-t', '-s', String(size), '-o', tmp, p], { timeout: 20000 });
@@ -392,16 +408,17 @@ function setupHermes(x) {
   });
   h('openWith', async paths => {
     const list = (Array.isArray(paths) ? paths : []).map(abs).filter(Boolean); if (!list.length) return false;
+    if (isWin) { spawn('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', list[0]], { stdio: 'ignore' }).on('error', () => {}); return true; }
     const r = await dialog.showOpenDialog(x.getWin(), { title: 'Abrir com…', defaultPath: '/Applications', buttonLabel: 'Abrir', properties: ['openFile'], filters: [{ name: 'Aplicações', extensions: ['app'] }] });
     if (r.canceled || !r.filePaths[0]) return false;
     if (isMac) await run('/usr/bin/open', ['-a', r.filePaths[0], ...list]).catch(() => {});
     return true;
   });
   h('reveal', p => { p = abs(p); if (p) shell.showItemInFolder(p); });
-  h('copyPath', paths => { x.clipboard.writeText((Array.isArray(paths) ? paths : []).map(str).join('\n')); return true; });
+  h('copyPath', paths => { x.clipboard.writeText((Array.isArray(paths) ? paths : []).map(p => abs(p) || str(p)).join('\n')); return true; });
 
   /* ---------- arrumar ---------- */
-  const okName = n => { n = str(n, 255).trim(); return n && !/[\/\u0000]/.test(n) && n !== '.' && n !== '..' && !n.startsWith('.') ? n : null; };
+  const okName = n => { n = str(n, 255).trim(); return n && !/[\/\u0000]/.test(n) && !(isWin && (/[\\:*?"<>|]|[. ]$/.test(n) || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(n))) && n !== '.' && n !== '..' && !n.startsWith('.') ? n : null; };
   function freeName(dir, name) {
     if (!exists(path.join(dir, name))) return path.join(dir, name);
     const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
@@ -453,7 +470,7 @@ function setupHermes(x) {
     const list = (Array.isArray(paths) ? paths : []).map(abs).filter(p => p && writable(p));
     let n = 0, cloud = 0; const dirs = [], fails = [];
     // Google Drive (e outras clouds do Mac): o Lixo do Mac às vezes recusa; aí apaga-se no próprio Drive (fica no Lixo do Drive 30 dias)
-    const isCloud = p => /\/Library\/CloudStorage\//.test(p) || /^\/Volumes\/GoogleDrive/.test(p) || /\/(My Drive|O meu disco|Meu Drive|Shared drives|Drives partilhados)(\/|$)/.test(p);
+    const isCloud = p => (isWin && /[\\/](My Drive|O meu disco|Meu Drive|Shared drives|Drives partilhados)([\\/]|$)/.test(p)) || /\/Library\/CloudStorage\//.test(p) || /^\/Volumes\/GoogleDrive/.test(p) || /\/(My Drive|O meu disco|Meu Drive|Shared drives|Drives partilhados)(\/|$)/.test(p);
     for (const p of list) {
       try { await shell.trashItem(p); n++; dirs.push(path.dirname(p)); continue; } catch (e) { if (!isCloud(p)) { fails.push(`${path.basename(p)} (${String(e.message || e).replace(/^Error:\s*/, '').slice(0, 80)})`); continue; } }
       try { await fsp.rm(p, { recursive: true, force: false }); n++; cloud++; dirs.push(path.dirname(p)); }
@@ -471,6 +488,7 @@ function setupHermes(x) {
     const out = freeName(dir, list.length === 1 ? path.basename(list[0]).replace(/\.[^.]+$/, '') + '.zip' : 'Arquivo.zip');
     try {
       if (isMac && list.length === 1) await run('/usr/bin/ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', list[0], out]);
+      else if (isWin) await run(TAR, ['-a', '-c', '-f', out, '-C', dir, ...list.map(p => (/^[-@]/.test(path.basename(p)) ? './' : '') + path.basename(p))]);
       else await run('/usr/bin/zip', ['-r', '-q', '-X', out, ...list.map(p => path.basename(p)), '-x', '*/.DS_Store', '.DS_Store'], { cwd: dir });
     } catch (e) { return { error: 'Não foi possível comprimir.' }; }
     changed([dir]); return { path: out };
@@ -478,7 +496,7 @@ function setupHermes(x) {
   h('unzip', async p => {
     p = abs(p); if (!p || !/\.zip$/i.test(p) || !writable(p)) return null;
     const dest = freeName(path.dirname(p), path.basename(p).replace(/\.zip$/i, ''));
-    try { if (isMac) await run('/usr/bin/ditto', ['-x', '-k', p, dest]); else await run('/usr/bin/unzip', ['-q', p, '-d', dest]); } catch (e) { return { error: 'Não foi possível abrir o arquivo.' }; }
+    try { if (isMac) await run('/usr/bin/ditto', ['-x', '-k', p, dest]); else if (isWin) { await fsp.mkdir(dest); await run(TAR, ['-x', '-f', p, '-C', dest]); } else await run('/usr/bin/unzip', ['-q', p, '-d', dest]); } catch (e) { return { error: 'Não foi possível abrir o arquivo.' }; }
     changed([path.dirname(p)]); return { path: dest };
   });
   // mudar nomes em série: substituir texto, ou numerar ("Nome 01", "Nome 02"…)
@@ -510,6 +528,10 @@ function setupHermes(x) {
     doc: [['pdf', 'PDF'], ['docx', 'Word (.docx)'], ['txt', 'Texto (.txt)'], ['rtf', 'RTF']],
     html: [['pdf', 'PDF'], ['docx', 'Word (.docx)'], ['txt', 'Texto (.txt)']]
   };
+  if (isWin) {   // sem o sips e o textutil do Mac: não há HEIC nem conversão de Word
+    CONV.image = CONV.image.filter(c => c[0] !== 'heic');
+    CONV.doc = [['pdf', 'PDF']]; CONV.html = [['pdf', 'PDF']];
+  }
   h('convertOptions', kind => CONV[str(kind, 20)] || []);
   let convJobs = 0;
   h('convert', async (paths, fmt) => {
@@ -526,6 +548,7 @@ function setupHermes(x) {
         try {
           if (k === 'image') {
             if (isMac && ext !== 'webp') await run('/usr/bin/sips', ['-s', 'format', ext === 'jpg' ? 'jpeg' : ext, ...(variant ? ['-Z', variant] : []), p, '--out', dst]);
+            else if (ext === 'pdf') await imageToPdf(p, dst);
             else await run(ffBin(), ['-y', '-v', 'error', '-i', p, ...(variant ? ['-vf', `scale='min(${variant},iw)':-2`] : []), dst]);
           } else if (k === 'audio' || k === 'video') {
             const a = ext === 'mp3' ? ['-c:a', 'libmp3lame', '-q:a', '2'] : ext === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '256k'];
@@ -544,6 +567,14 @@ function setupHermes(x) {
     if (done.length) toast(done.length === 1 ? `Convertido: ${path.basename(done[0])}` : `${done.length} ficheiros convertidos.`);
     return { paths: done, errors };
   });
+  // imagem para PDF sem o sips do Mac: uma página com a imagem, impressa pelo motor do Zeus
+  async function imageToPdf(p, dst) {
+    const html = path.join(UD, 'conv-' + Date.now() + '.html');
+    await fsp.writeFile(html, `<meta charset="utf-8"><title></title><style>@page{margin:0}body{margin:0;height:100vh;display:grid;place-items:center}img{max-width:100%;max-height:100vh}</style><img src="${pathToFileURL(p).href.replace(/"/g, '%22')}">`);
+    const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
+    try { await w.loadFile(html); await fsp.writeFile(dst, await w.webContents.printToPDF({ pageSize: 'A4', printBackground: true })); }
+    finally { w.destroy(); fsp.unlink(html).catch(() => {}); }
+  }
   // Word, RTF, texto ou HTML para PDF: passa por HTML (textutil) e imprime-se com o motor do Zeus
   async function docToPdf(p, dst) {
     let html;
@@ -583,7 +614,8 @@ function setupHermes(x) {
       const plist = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><array>' +
         list.map(p => '<string>' + p.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</string>').join('') + '</array></plist>';
       x.clipboard.writeBuffer('NSFilenamesPboardType', Buffer.from(plist, 'utf8'));
-    } else x.clipboard.writeText(list.join('\n'));
+    } else if (isWin) powershell('Set-Clipboard -LiteralPath ($env:ZEUS_FILES -split "`n")', { ZEUS_FILES: list.join('\n') }).on('error', () => x.clipboard.writeText(list.join('\n')));
+    else x.clipboard.writeText(list.join('\n'));
   }
   h('copyFiles', paths => { const list = (Array.isArray(paths) ? paths : []).map(abs).filter(p => p && exists(p)); if (list.length) filesToClipboard(list); return list.length; });
   h('shareTargets', () => ({ sheet: isMac, wa: !!x.hasApp('wa'), mail: !!x.hasApp('mail') }));

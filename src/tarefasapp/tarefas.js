@@ -422,7 +422,8 @@ refreshCalFeeds();
 const DURS = [[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 hora'], [90, '1h30'], [120, '2 horas'], [180, '3 horas'], [0, 'Dia inteiro']];
 function endOf(time, dur) { const m = hm2m(time) + dur; return m2hm(Math.min(m, 24 * 60 - 1)); }
 function agendaRow(t, g) {
-  if (t.ev) return `<div class="f"><span>Agenda</span><div class="evon"><b>📅 ${esc(t.ev.label || 'Google Calendar')}</b><small>${t.due ? shortDate(t.due) : ''}${t.time ? ` · ${esc(t.time)}–${esc(endOf(t.time, t.ev.dur || 60))}` : ' · dia inteiro'}</small><button type="button" class="lnk" data-evoff>Tirar da agenda</button></div></div>`;
+  if (t.ev) return `<div class="f"><span>Agenda</span><div class="evon"><b>📅 ${esc(t.ev.label || 'Google Calendar')}</b><small>${t.due ? shortDate(t.due) : ''}${t.time ? ` · ${esc(t.time)}–${esc(endOf(t.time, t.ev.dur || 60))}` : ' · dia inteiro'}</small>${S.soLer ? '' : '<button type="button" class="lnk" data-evoff>Tirar da agenda</button>'}</div></div>`;
+  if (S.soLer) return '';   // no Windows, marcar na agenda faz-se no Mac
   if (!evForm || evForm.id !== t.id) return `<div class="f"><span>Agenda</span><div><button type="button" class="fqtog" data-evopen>📅 Marcar na agenda</button></div></div>`;
   if (!calFeedsC.length) return `<div class="f"><span>Agenda</span><div class="evform"><p>Não há contas Google ligadas ao Zeus.</p><button type="button" class="lnk" data-evcancel>Fechar</button></div></div>`;
   const f = calFeedsC.find(x => x.id === evForm.feed) || calFeedsC[0];

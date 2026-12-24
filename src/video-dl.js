@@ -5,6 +5,7 @@
  * O yt-dlp atualiza-se sozinho uma vez por semana (o YouTube muda muitas vezes e estraga versões antigas).
  */
 const fs = require('fs');
+const { isWin, EXE, killTree } = require('./plataforma');
 const fsp = fs.promises;
 const path = require('path');
 const { spawn, execFile } = require('child_process');
@@ -16,8 +17,8 @@ function setupVideoDL(x) {
   const { app, getSession, ui, toast, ffBin, downloads } = x;
   const UD = path.join(app.getPath('userData'), 'yt-dlp');
   fs.mkdirSync(UD, { recursive: true });
-  const bundled = () => process.env.ZEUS_YTDLP || (app.isPackaged ? path.join(process.resourcesPath, 'yt-dlp', 'yt-dlp') : path.join(__dirname, '..', 'vendor', 'yt-dlp', 'yt-dlp'));
-  const local = path.join(UD, 'yt-dlp');
+  const bundled = () => process.env.ZEUS_YTDLP || (app.isPackaged ? path.join(process.resourcesPath, 'yt-dlp', 'yt-dlp' + EXE) : path.join(__dirname, '..', 'vendor', isWin ? 'yt-dlp-win32' : '', 'yt-dlp', 'yt-dlp' + EXE));
+  const local = path.join(UD, 'yt-dlp' + EXE);
   const STAMP = path.join(UD, 'atualizado.json');
   // usa-se uma cópia na pasta do Zeus, para se poder atualizar sem mexer na app
   function bin() {
@@ -31,6 +32,7 @@ function setupVideoDL(x) {
     } catch (e) { if (!fs.existsSync(local)) return null; }
     return local;
   }
+  const ENC = isWin ? ['--encoding', 'utf-8', '--windows-filenames'] : [];   // os acentos dos nomes chegam bem ao Zeus
   const available = () => !!bin();
   // atualização semanal do yt-dlp (em segundo plano)
   function weeklyUpdate() {
@@ -85,7 +87,7 @@ function setupVideoDL(x) {
   async function probe(url) {
     const ck = await cookieFile(url);
     try {
-      const j = await runJSON(['-J', '--no-playlist', '--no-warnings', '--no-colors', ...(ck ? ['--cookies', ck] : []), url], 90000);
+      const j = await runJSON([...ENC, '-J', '--no-playlist', '--no-warnings', '--no-colors', ...(ck ? ['--cookies', ck] : []), url], 90000);
       const info = j._type === 'playlist' && j.entries && j.entries[0] ? j.entries[0] : j;
       const fmts = info.formats || [info];
       // vcodec desconhecido (sites simples com um <video>): conta como vídeo com som
@@ -131,7 +133,7 @@ function setupVideoDL(x) {
     runs.set(id, { url, choice });
     const ck = await cookieFile(url);
     const tmp = path.join(UD, 'a-descarregar-' + id);   // ficheiros intermédios (apagados no fim ou ao cancelar)
-    const args = ['--no-playlist', '--no-colors', '--newline', '--progress', '--no-mtime', '--concurrent-fragments', '4',
+    const args = [...ENC, '--no-playlist', '--no-colors', '--newline', '--progress', '--no-mtime', '--concurrent-fragments', '4',
       '--ffmpeg-location', ffBin(), '-P', dir, '-P', 'temp:' + tmp, '-o', '%(title).150B.%(ext)s', '--replace-in-metadata', 'title', '\\s*[:|/\\\\]\\s*', ' - ',
       '--progress-template', 'download:ZEUSP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(info.format_id)s',
       '--print', 'after_move:ZEUSF %(filepath)s',
@@ -177,7 +179,7 @@ function setupVideoDL(x) {
     p.on('error', () => { d.note = 'Não foi possível começar.'; downloads.done(d, 'interrupted'); });
     return { id };
   }
-  function cancel(id) { const p = procs.get(id); if (!p) return false; const d = downloads.get(id); if (d) d.state = 'cancelled'; try { p.kill('SIGTERM'); } catch (e) { /* ok */ } return true; }
+  function cancel(id) { const p = procs.get(id); if (!p) return false; const d = downloads.get(id); if (d) d.state = 'cancelled'; killTree(p); return true; }
   function retry(id, d) { const r = runs.get(id) || (d && d.video); if (!r || !r.url) return false; download(r.url, r.choice, id); return true; }
 
   return { probe, download, cancel, retry, available, isVideoSite: url => VIDEO_SITES.test(String(url || '')), owns: id => procs.has(id) || runs.has(id) };

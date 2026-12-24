@@ -1302,7 +1302,7 @@ doc.addEventListener('keydown', e => {
   // Enter numa tarefa feita: a nova tarefa começa por fazer
   if (e.key === 'Enter') setTimeout(() => { const li = closestIn(getSelection().anchorNode, 'ul.todo > li'); if (li && li.hasAttribute('data-done') && !li.textContent.trim()) li.removeAttribute('data-done'); }, 0);
   if (e.metaKey && e.key.toLowerCase() === 'k') { e.preventDefault(); keepRange(); linkPop($('#tLink')); }
-  if ((e.metaKey || e.ctrlKey) && e.altKey && /^Digit[0-3]$/.test(e.code)) { e.preventDefault(); keepRange(); setPStyle(['p', 'h1', 'h2', 'h3'][+e.code.slice(5)]); }
+  if ((e.metaKey || e.ctrlKey) && e.altKey && !e.getModifierState('AltGraph') && /^Digit[0-3]$/.test(e.code)) { e.preventDefault(); keepRange(); setPStyle(['p', 'h1', 'h2', 'h3'][+e.code.slice(5)]); }
 });
 /* cliques no texto: caixas das tarefas, marcas de tempo, ligações com ⌘ */
 doc.addEventListener('mousedown', e => {

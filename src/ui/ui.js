@@ -1622,7 +1622,7 @@ function renderZones() {
   $('#zones').style.setProperty('--cols', Math.max(1, Math.min(5, shown)));
   $('#zones').innerHTML = html || `<div class="empty">Nenhum separador com “${esc($('#mfilter').value.trim())}”. Carrega em Enter para o abrir como endereço ou pesquisa.</div>`;
   $('#mcount').textContent = S.tabs.length + (S.tabs.length === 1 ? ' aberto' : ' abertos');
-  $('#shelf').innerHTML = `<div><span class="lbl-mono">Mais tarde</span>${S.later.length ? S.later.slice(0, 8).map((t, i) => `<button class="chip" type="button" data-restore="later:${i}" title="${esc(t.url)}">${esc(t.title || hostOf(t.url))}</button>`).join('') : '<span class="hint">Vazio</span>'}</div><div><span class="lbl-mono">Fechados há pouco</span>${S.closed.length ? S.closed.slice(0, 5).map((t, i) => `<button class="chip" type="button" data-restore="closed:${i}" title="${esc(t.url)}">${esc(t.title || hostOf(t.url))}</button>`).join('') : '<span class="hint">Nada</span>'}</div>`;
+  $('#shelf').innerHTML = `<div><span class="lbl-mono">Mais tarde</span>${S.later.length ? S.later.slice(0, 8).map((t, i) => `<button class="chip" type="button" data-restore="later:${i}" title="${esc(t.url)}">${esc(t.title || hostOf(t.url))}</button>`).join('') : '<span class="hint">Vazio</span>'}</div><div><span class="lbl-mono">Fechados há pouco</span>${S.closed.length ? S.closed.slice(0, 5).map((t, i) => `<button class="chip" type="button" data-restore="closed:${i}" title="${esc(t.url)}">${esc(t.title || hostOf(t.url))}</button>`).join('') : '<span class="hint">Nada</span>'}</div>${outrosHTML()}`;
   tick();
   const ri = $('#renameInput'); if (ri) { ri.focus(); ri.select(); }
   const si = $('#spaceInput'); if (si) si.focus();
@@ -1715,7 +1715,16 @@ $('#zones').addEventListener('keydown', e => {
     if (e.key === 'Escape') { ov.addingSpace = false; ov.moveAfterAdd = null; renderZones(); }
   }
 }, true);
+// separadores abertos nos outros computadores com o Zeus (só a lista; abrem aqui num separador novo)
+function outrosHTML() {
+  const q = $('#mfilter').value.trim().toLowerCase();
+  return (S.outros || []).map(o => {
+    const l = o.tabs.filter(t => !q || (t.title + ' ' + t.url).toLowerCase().includes(q));
+    return l.length ? `<div class="outros"><span class="lbl-mono">${esc(o.name)}</span>${l.map(t => `<button class="chip" type="button" data-outro="${esc(t.url)}" title="${esc(t.url)}">${esc(t.title || hostOf(t.url))}</button>`).join('')}</div>` : '';
+  }).join('');
+}
 $('#shelf').addEventListener('click', e => {
+  const o = e.target.closest('[data-outro]'); if (o) { closeMosaic(); Z.invoke('tab:new', { url: o.dataset.outro }); return; }
   const r = e.target.closest('[data-restore]'); if (!r) return;
   const [l, i] = r.dataset.restore.split(':'); closeMosaic(); Z.invoke('tab:restore', l, +i);
 });
@@ -2339,7 +2348,7 @@ async function openSettings() {
     <div class="set-sec"><h3>Privacidade</h3>
       <p class="hint">Apagar todos os dados termina as sessões em todos os sites e apps (WhatsApp, Email, etc.).</p>
       <div class="row-btns"><button class="btn ghost" type="button" id="clrHist">Apagar o histórico</button><button class="btn ghost" type="button" id="clrCache">Limpar a cache</button><button class="btn danger" type="button" id="clrAll">Apagar todos os dados</button></div></div>
-    <div class="set-sec"><h3>Sincronização com o tablet</h3><div id="syncBox"><p class="hint">A carregar…</p></div></div>
+    <div class="set-sec"><h3>Sincronização entre aparelhos</h3><div id="syncBox"><p class="hint">A carregar…</p></div></div>
     <div class="set-sec"><h3>Apolo — tarefas e notas</h3><div id="apoloBox"><p class="hint">A carregar…</p></div></div>
     <div class="set-sec" id="setNotif"><h3>Notificações</h3>
       <p class="hint">As notificações do WhatsApp, do Email e dos golos aparecem no Mac em nome do Zeus. Se não estão a chegar, testa aqui onde está o problema.</p>
@@ -2560,13 +2569,27 @@ Z.on('update', st => {
   if (st.state === 'ready' && readyShown !== st.version) { readyShown = st.version; toast(`A versão ${st.version} do Zeus está pronta. Reinicia quando quiseres.`); }
 });
 /* ---------- sincronização com a Drive (Zoom ⇄ tablet) ---------- */
-let SY = null, syncEditing = false;
+let SY = null, syncEditing = false, syncManual = false;
 function renderSync(st) {
   if (st) SY = st;
   const box = $('#syncBox'); if (!box || !SY) return;
   const hm = t => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
   if (!SY.configured || syncEditing) {
-    box.innerHTML = `<p class="hint">Os artigos, coleções e destaques do Zoom ficam iguais no Zeus do Mac e no do tablet, através de uma pasta escondida da tua Drive (o Zeus só tem acesso a essa pasta). Para começar, cola aqui as credenciais do projeto Google do Zeus (Google Cloud › APIs e serviços › Credenciais › cliente do tipo "App para computador").</p>
+    const what = `O Zoom, as Notas e as Tarefas ficam iguais no Zeus dos teus aparelhos, através de uma pasta escondida da tua Drive (o Zeus só tem acesso a essa pasta).`;
+    if (SY.win && !syncManual) {
+      box.innerHTML = `<p class="hint">${what}</p><p class="hint">No Zeus do outro computador, abre Definições › Sincronização entre aparelhos e carrega em <b>Ligar outro computador</b>. Fica um código copiado: envia-o a ti próprio e cola-o aqui.</p>
+        <form class="field" id="pairForm" autocomplete="off"><label for="pairCode">Código</label><input class="inp" id="pairCode" placeholder="ZEUS-…" spellcheck="false">
+          <div class="row-btns"><button class="btn" type="submit">Continuar</button><button class="linkbtn" type="button" id="pairMan">Tenho as credenciais do projeto Google</button></div><p class="err" id="pairErr" hidden></p></form>`;
+      $('#pairMan').addEventListener('click', () => { syncManual = true; renderSync(); });
+      $('#pairForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const r = await Z.invoke('sync:useCode', $('#pairCode').value);
+        if (!r || !r.ok) { const er = $('#pairErr'); er.textContent = (r && r.error) || 'Não consegui usar este código.'; er.hidden = false; return; }
+        syncEditing = false; renderSync(await Z.invoke('sync:status'));
+      });
+      return;
+    }
+    box.innerHTML = `<p class="hint">${what} Para começar, cola aqui as credenciais do projeto Google do Zeus (Google Cloud › APIs e serviços › Credenciais › cliente do tipo "App para computador").</p>
       <form class="field" id="syncForm" autocomplete="off">
         <label for="syncId">ID do cliente</label><input class="inp" id="syncId" placeholder="…apps.googleusercontent.com" spellcheck="false" value="${esc(SY.clientId || '')}">
         <label for="syncSecret">Segredo do cliente</label><input class="inp" id="syncSecret" type="password" placeholder="GOCSPX-…" spellcheck="false">
@@ -2596,9 +2619,12 @@ function renderSync(st) {
   }
   const line = SY.state === 'syncing' ? 'A sincronizar…' : SY.state === 'error' ? 'Erro: ' + SY.error : SY.lastOk ? `Última sincronização às ${hm(SY.lastOk)}` : 'Ainda não sincronizou.';
   box.innerHTML = `<div class="set-row"><span>Ligado à Drive de <b>${esc(SY.email || 'a tua conta')}</b></span><span class="hint" style="margin:0">${esc(line)}</span></div>
-    <p class="hint">O Zoom (artigos, coleções e destaques) e as Notas sincronizam sozinhos de 2 em 2 minutos e logo a seguir a cada alteração. As gravações e as cópias em Word ficam só no Mac.</p>
-    <div class="row-btns"><button class="btn ghost" type="button" id="syncNow">Sincronizar agora</button><button class="btn ghost" type="button" id="syncOff">Desligar</button></div>`;
+    <p class="hint">O Zoom, as Notas e as Tarefas sincronizam sozinhos de 2 em 2 minutos e logo a seguir a cada alteração. As gravações e as cópias em Word ficam só no computador onde foram feitas.</p>
+    ${SY.win ? `<div class="set-row"><span>Apps, espaços, contextos, agenda e aspeto</span><div class="seg" id="syncFollow"><button type="button" data-v="1" class="${SY.seguirMac ? 'on' : ''}">Iguais aos do outro computador</button><button type="button" data-v="" class="${SY.seguirMac ? '' : 'on'}">Próprios deste</button></div></div>${SY.seguirMac && !SY.macReady && SY.lastOk ? '<p class="hint">À espera do Zeus do outro computador: precisa da versão 0.38 ou mais recente e de estar aberto uma vez.</p>' : ''}` : ''}
+    <div class="row-btns"><button class="btn ghost" type="button" id="syncNow">Sincronizar agora</button>${SY.win ? '' : '<button class="btn ghost" type="button" id="syncPair">Ligar outro computador</button>'}<button class="btn ghost" type="button" id="syncOff">Desligar</button></div>`;
   $('#syncNow').addEventListener('click', () => Z.invoke('sync:now'));
+  const pr = $('#syncPair'); if (pr) pr.addEventListener('click', async () => { toast(await Z.invoke('sync:code') ? 'Código copiado. Cola-o no Zeus do Windows, em Definições › Sincronização entre aparelhos.' : 'Não consegui ler as credenciais.'); });
+  const fl = $('#syncFollow'); if (fl) fl.addEventListener('click', async e => { const b = e.target.closest('button'); if (b) renderSync(await Z.invoke('sync:follow', !!b.dataset.v)); });
   $('#syncOff').addEventListener('click', async e => {
     const b = e.currentTarget;
     if (!b.dataset.confirm) { b.dataset.confirm = '1'; b.textContent = 'Confirmar: desligar da Drive'; return; }
@@ -2663,6 +2689,7 @@ document.addEventListener('click', async e => {
 function renderApolo(st) {
   if (st) AP = st;
   const box = $('#apoloBox'); if (!box || !AP) return;
+  if (AP.soMac) { box.innerHTML = '<p class="hint">O Apolo sincroniza através do outro computador: as tarefas e as notas que mudares aqui passam para lá, e daí para o Apolo.</p>'; return; }
   if (AP.unavailable) { box.innerHTML = '<p class="hint">As Tarefas ainda estão a arrancar. Volta a abrir as Definições daqui a pouco.</p>'; return; }
   const hm = t => new Date(t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
   if (!AP.on) {

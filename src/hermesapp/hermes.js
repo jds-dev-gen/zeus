@@ -5,7 +5,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fold = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const base = p => String(p).split('/').filter(Boolean).pop() || '/';
-const dirOf = p => { const i = String(p).lastIndexOf('/'); return i > 0 ? p.slice(0, i) : '/'; };
+const WIN = /^[A-Za-z]:\/?$/;   // a raiz de um disco do Windows (C:/)
+const dirOf = p => { if (WIN.test(p)) return p; const i = String(p).lastIndexOf('/'); const d = i > 0 ? p.slice(0, i) : '/'; return WIN.test(d) ? d.slice(0, 2) + '/' : d; };
 
 let P = { home: '', main: [], cloud: [], pinned: [], tags: [], volumes: [] };
 let loc = null;            // { type: 'dir'|'recent'|'tag'|'search', path, name, q, scope, filter }
@@ -135,12 +136,12 @@ function renderPath() {
   let crumbs = '';
   if (loc.type === 'dir') {
     // começa no sítio conhecido mais próximo (Google Drive, pasta pessoal…)
-    const roots = [...P.cloud, ...P.volumes, { path: P.home, name: base(P.home) }].filter(r => loc.path === r.path || loc.path.startsWith(r.path + '/')).sort((a, b) => b.path.length - a.path.length);
+    const roots = [...P.cloud, ...P.volumes, { path: P.home, name: base(P.home) }].filter(r => loc.path === r.path || loc.path.startsWith(r.path.replace(/\/$/, '') + '/')).sort((a, b) => b.path.length - a.path.length);
     const root = roots[0] || { path: '', name: '' };
     const rest = loc.path.slice(root.path.length).split('/').filter(Boolean);
     const parts = root.path ? [{ name: root.name, path: root.path }] : [{ name: '/', path: '/' }];
     let acc = root.path || '';
-    rest.forEach(s => { acc += '/' + s; parts.push({ name: s, path: acc }); });
+    rest.forEach(s => { acc = acc.replace(/\/$/, '') + '/' + s; parts.push({ name: s, path: acc }); });
     crumbs = parts.map((p, i) => `${i ? '<span class="sep">›</span>' : ''}<button class="crumb ${i === parts.length - 1 ? 'last' : ''}" type="button" data-path="${esc(p.path)}" data-drop="${esc(p.path)}">${esc(p.name)}</button>`).join('');
   } else crumbs = `<button class="crumb last" type="button">${loc.type === 'recent' ? 'Recentes (últimos 7 dias)' : loc.type === 'tag' ? 'Etiqueta: ' + esc(loc.name) : 'Pesquisa: “' + esc(loc.q) + '”'}</button>`;
   $('#pathbar').innerHTML = `<button class="icon" type="button" id="bBack" title="Para trás (⌘[)" ${back.length ? '' : 'disabled'}>‹</button><button class="icon" type="button" id="bFwd" title="Para a frente (⌘])" ${fwd.length ? '' : 'disabled'}>›</button><button class="icon" type="button" id="bUp" title="Pasta acima (⌘↑)" ${canUp ? '' : 'disabled'}>↑</button>
@@ -789,7 +790,7 @@ document.addEventListener('drop', async e => {
   const t = dropTarget(e.target) || (e.target.closest && e.target.closest('#content') && loc.type === 'dir' ? loc.path : null);
   clearOver();
   if (!t) return;
-  const ext = [...(e.dataTransfer.files || [])].map(f => H.pathFor(f)).filter(Boolean);
+  const ext = [...(e.dataTransfer.files || [])].map(f => H.pathFor(f)).filter(Boolean).map(p => (/^[A-Za-z]:\\/.test(p) ? p.replace(/\\/g, '/') : p));
   // arrasto que começou no Disco: usam-se os caminhos que se agarraram (o Mac pode entregar os nomes noutra forma
   // de acentos, ou nem os entregar nas pastas do Google Drive); de fora (Finder) copia-se o que vier
   const nfc = p => String(p).normalize('NFC');

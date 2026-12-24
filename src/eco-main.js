@@ -7,6 +7,7 @@
  * volume igualado).
  */
 const fs = require('fs');
+const { isWin, EXE } = require('./plataforma');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
@@ -28,7 +29,7 @@ function setupEco(x) {
   const UD = path.join(app.getPath('userData'), 'eco');
   const PJ = path.join(UD, 'projetos'), CACHE = path.join(UD, 'cache');
   fs.mkdirSync(PJ, { recursive: true }); fs.mkdirSync(CACHE, { recursive: true });
-  const ffBin = () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg') : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg'));
+  const ffBin = () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg' + EXE) : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg' + EXE));
   const wc = () => { const w = x.getWC(); return w && !w.isDestroyed() ? w : null; };
   const send = (ch, d) => { const w = wc(); if (w) w.send('eco:' + ch, d); };
   const toast = m => { const u = x.getUi(); if (u && !u.isDestroyed()) u.send('toast', m); };
@@ -100,7 +101,7 @@ function setupEco(x) {
     return new Promise((resolve, reject) => {
       if (!exists(ffBin())) return reject(new Error('o ffmpeg não está incluído nesta versão'));
       // muitos pedaços = muitos ficheiros abertos de uma vez: sobe o limite (no Mac são 256 por defeito)
-      const p = spawn('/bin/sh', ['-c', 'ulimit -n 8192 2>/dev/null || ulimit -n 4096 2>/dev/null; exec "$0" "$@"', ffBin(), '-hide_banner', '-nostdin', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+      const p = isWin ? spawn(ffBin(), ['-hide_banner', '-nostdin', ...args], { stdio: ['ignore', 'pipe', 'pipe'] }) : spawn('/bin/sh', ['-c', 'ulimit -n 8192 2>/dev/null || ulimit -n 4096 2>/dev/null; exec "$0" "$@"', ffBin(), '-hide_banner', '-nostdin', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
       let err = '';
       if (opts.onData) p.stdout.on('data', opts.onData); else p.stdout.resume();
       p.stderr.on('data', d => { err = (err + d).slice(-60000); if (opts.onErr) opts.onErr(String(d)); });

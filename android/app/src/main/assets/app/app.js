@@ -201,6 +201,11 @@ const Sync = {
             savePrefs();
           }
         } catch (e) { /* ok */ }
+        // separadores abertos nos computadores com Windows (Zeus 0.38; só leitura)
+        try {
+          const f = await D('find', { name: 'win-tabs.json' });
+          if (f && f.mt !== S.winMt) { const j = JSON.parse(await D('download', { fid: f.id })); S.winMt = f.mt; S.winPCs = Object.values(j.pcs || {}).filter(p => p && Array.isArray(p.tabs)); }
+        } catch (e) { /* ok */ }
         this.set('ok');
         return true;
       } catch (e) {
@@ -611,13 +616,14 @@ const SCREENS = {
         <p class="hint">Desliza um cartão para o lado para o fechar · toca sem largar para o mudar de espaço.</p>` : `<p class="empty">Não há separadores em ${esc(spaceName(S.space))}.</p>`}
       <div class="mac"><div class="lbl" style="margin-bottom:4px">Do Mac · ${esc(ctxName(k))}${other ? `<button data-act="ctxmenu">+ ${other} noutros contextos</button>` : ''}</div>
         ${mac.length ? Object.keys(macBy).map(sp => `${sp ? `<div class="mac-sp">${esc(sp)}</div>` : ''}${macBy[sp].map(t => `<button data-act="openUrl" data-url="${esc(t.url)}"><span>${esc(t.title || hostOf(t.url))}</span><small>${esc(hostOf(t.url))}</small></button>`).join('')}`).join('') : `<p class="empty">${Sync.st.connected ? 'Ainda não chegaram os separadores do Mac (precisa do Zeus 0.24 ou mais recente no Mac).' : 'Liga a Drive nas Definições para ver aqui os separadores abertos no Mac.'}</p>`}</div>
+      ${(S.winPCs || []).map(p => { const l = p.tabs.filter(t => t && /^https?:/.test(t.url || '') && macCtx(t) === k); return l.length ? `<div class="mac"><div class="lbl" style="margin-bottom:4px">Do ${esc(p.name || 'Windows')} · ${esc(ctxName(k))}</div>${l.map(t => `<button data-act="openUrl" data-url="${esc(t.url)}"><span>${esc(t.title || hostOf(t.url))}</span><small>${esc(hostOf(t.url))}</small></button>`).join('')}</div>` : ''; }).join('')}
     </div>`;
   },
   settings() {
     const s = Sync.st;
     return `<div class="scr" style="max-width:720px">
       <h1>Definições</h1>
-      <div class="card-box"><div class="lbl">Sincronização com o Zeus do Mac</div>
+      <div class="card-box"><div class="lbl">Sincronização com os computadores</div>
         ${s.connected ? `<div class="set-row"><span>Ligado à Drive${s.email ? ' de <b>' + esc(s.email) + '</b>' : ''}</span><small class="hint">${esc(s.state === 'syncing' ? 'A sincronizar…' : s.lastOk ? 'Última sincronização às ' + fmtTime(s.lastOk) : '')}</small></div>
           ${s.state === 'error' ? `<p class="err">${esc(s.error)}</p>` : ''}
           <p class="hint">O Zoom (artigos, coleções e destaques), as Notas e as Tarefas sincronizam de 2 em 2 minutos, logo a seguir a cada alteração e ao voltares à app. Os contextos, a agenda de hoje e o estilo vêm do Zeus do Mac.</p>

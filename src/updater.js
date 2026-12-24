@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Atualizações automáticas do Zeus (macOS).
+ * Atualizações automáticas do Zeus (macOS e, desde a 0.38.0, Windows).
  *
  * De onde vêm: só das versões publicadas no repositório GitHub configurado
  * (GitHub Releases), por HTTPS. Cada versão traz um SHA256SUMS.txt; o ficheiro
@@ -10,6 +10,9 @@
  * Como se instala: a app nova fica preparada em segundo plano. Ao reiniciar
  * (ou ao fechar o Zeus), um pequeno script espera que o Zeus feche, troca a
  * app antiga pela nova e, se pedido, volta a abri-la.
+ *
+ * No Windows descarrega-se o instalador (confirmado pela mesma soma), que corre em silêncio depois de o Zeus fechar
+ * (ver scripts/win/instalador.nsi).
  */
 const { app, net } = require('electron');
 const fs = require('fs');
@@ -17,6 +20,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile, spawn } = require('child_process');
 
+const isWin = process.platform === 'win32';
 const BUNDLE_ID = 'pt.joao.zeus';
 const EVERY_MS = 4 * 60 * 60 * 1000;
 
@@ -60,7 +64,7 @@ class Updater {
   }
 
   supported() {
-    if (process.platform !== 'darwin') return 'As atualizações automáticas ainda só existem no Mac.';
+    if (process.platform !== 'darwin' && !isWin) return 'As atualizações automáticas só existem no Mac e no Windows.';
     if (!app.isPackaged) return 'As atualizações só funcionam na app instalada.';
     return null;
   }
@@ -80,9 +84,11 @@ class Updater {
       const version = String(rel.tag_name || '').replace(/^v/, '');
       if (!version || !newer(version, app.getVersion())) { this.set({ state: 'uptodate', checkedAt: Date.now() }); return this.status; }
       const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
-      const name = `Zeus-${version}-mac-${arch}.zip`;
+      const name = isWin ? `Zeus-${version}-win-x64.exe` : `Zeus-${version}-mac-${arch}.zip`;
       const asset = (rel.assets || []).find(a => a.name === name);
       const sums = (rel.assets || []).find(a => a.name === 'SHA256SUMS.txt');
+      // uma versão pode sair primeiro para o Mac: no Windows espera-se pelo instalador
+      if (isWin && !asset) { this.set({ state: 'uptodate', checkedAt: Date.now() }); return this.status; }
       if (!asset || !sums) throw new Error('A versão ' + version + ' não tem os ficheiros esperados.');
       const sumsText = await this.text(sums.browser_download_url);
       const line = sumsText.split('\n').find(l => l.trim().endsWith(' ' + name) || l.trim().endsWith('*' + name));
@@ -98,6 +104,8 @@ class Updater {
       this.set({ state: 'downloading', version, progress: 0 });
       const got = await this.download(asset.browser_download_url, zip, p => this.set({ state: 'downloading', version, progress: p }));
       if (got !== expected) { fs.rmSync(dir, { recursive: true, force: true }); throw new Error('O ficheiro descarregado não corresponde à versão publicada. Foi apagado.'); }
+
+      if (isWin) { this.pending = { version, installer: zip }; this.set({ state: 'ready', version }); return this.status; }
 
       await run('/usr/bin/ditto', ['-x', '-k', zip, dir]);
       const appPath = path.join(dir, 'Zeus.app');
@@ -115,7 +123,7 @@ class Updater {
       // disco cheio: apaga o que ficou a meio e explica em português
       if (/ENOSPC|No space left on device/i.test(String(e && e.message))) {
         try { cleanUpdates(''); } catch (x) { /* ok */ }
-        this.set({ state: 'error', message: 'O disco do Mac está cheio: não há espaço para a atualização (precisa de cerca de 1 GB livre). Liberta espaço (Definições do Sistema › Geral › Armazenamento) e volta a tentar. O que ficou a meio já foi apagado.' });
+        this.set({ state: 'error', message: 'O disco está cheio: não há espaço para a atualização (precisa de cerca de 1 GB livre). Liberta espaço (' + (isWin ? 'Definições › Sistema › Armazenamento' : 'Definições do Sistema › Geral › Armazenamento') + ') e volta a tentar. O que ficou a meio já foi apagado.' });
       } else this.set({ state: 'error', message: e.message || String(e) });
     } finally {
       this.busy = false;
@@ -158,6 +166,14 @@ class Updater {
   /* Troca a app instalada pela nova. relaunch=true volta a abrir o Zeus. */
   swap(relaunch) {
     if (!this.pending || this.installing) return { ok: false };
+    if (isWin) {   // o instalador espera que o Zeus feche, troca a versão e, se pedido, volta a abri-lo
+      if (!fs.existsSync(this.pending.installer)) { this.pending = null; return { ok: false, error: 'O instalador da versão nova desapareceu. Procura outra vez.' }; }
+      this.installing = true;
+      const p = spawn(this.pending.installer, ['/S', ...(relaunch ? ['/ABRIR'] : [])], { detached: true, stdio: 'ignore' });
+      p.on('error', () => { this.installing = false; });
+      p.unref();
+      return { ok: true };
+    }
     const bundle = path.resolve(process.execPath, '..', '..', '..');
     if (!bundle.endsWith('.app')) return { ok: false, error: 'Não encontrei a app instalada.' };
     try { fs.accessSync(path.dirname(bundle), fs.constants.W_OK); } catch (e) {

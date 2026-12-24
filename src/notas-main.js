@@ -5,6 +5,7 @@
  * Só a página interna das Notas pode chamar estas funções.
  */
 const fs = require('fs');
+const { isWin, EXE, inGoogleDrive } = require('./plataforma');
 const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
@@ -24,7 +25,7 @@ function setupNotas(x) {
   const wc = () => { const w = x.getWC(); return w && !w.isDestroyed() ? w : null; };
   const send = (ch, ...a) => { const w = wc(); if (w) w.send('notas:' + ch, ...a); };
   const toast = msg => { const u = x.getUi(); if (u && !u.isDestroyed()) u.send('toast', msg); };
-  const notas = new Notas(UD, () => { send('changed'); if (x.onNotasChange) x.onNotasChange(); });
+  const notas = new Notas(UD, () => { send('changed'); if (x.onNotasChange) x.onNotasChange(); }, app.getPath('documents'));
   const from = e => { const w = wc(); return !!w && e.sender === w && e.senderFrame === w.mainFrame; };
   const h = (name, fn) => ipcMain.handle('notas:' + name, async (e, ...a) => (from(e) ? fn(...a) : null));
   const trash = p => shell.trashItem(p);
@@ -94,6 +95,11 @@ function setupNotas(x) {
   h('chooseRoot', async () => {
     const r = await dialog.showOpenDialog(x.getWin(), { title: 'Pasta das notas', buttonLabel: 'Usar esta pasta', defaultPath: notas.root(), properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
+    // no Windows as notas já chegam pela sincronização: se ficassem também na pasta da Drive do Mac, apareciam a dobrar
+    if (isWin && inGoogleDrive(r.filePaths[0])) {
+      await dialog.showMessageBox(x.getWin(), { type: 'info', message: 'Escolhe uma pasta fora do Google Drive.', detail: 'Neste computador as notas já sincronizam sozinhas com os teus outros aparelhos. Guardadas também na pasta do Google Drive, ficavam repetidas.' });
+      return null;
+    }
     notas.setRoot(r.filePaths[0]); await serial(() => notas.scan()); send('changed'); return notas.where();
   });
   h('resetRoot', async () => { notas.setRoot(''); await serial(() => notas.scan()); send('changed'); return notas.where(); });
@@ -225,7 +231,7 @@ function setupNotas(x) {
 
   /* ---------- Whisper (no próprio Mac) ---------- */
   const WDIR = path.join(UD, 'whisper');
-  const binPath = () => process.env.ZEUS_WHISPER || (app.isPackaged ? path.join(process.resourcesPath, 'whisper', 'whisper-cli') : path.join(__dirname, '..', 'vendor', `whisper-${process.platform}-${process.arch}`, 'whisper', 'whisper-cli'));
+  const binPath = () => process.env.ZEUS_WHISPER || (app.isPackaged ? path.join(process.resourcesPath, 'whisper', 'whisper-cli' + EXE) : path.join(__dirname, '..', 'vendor', `whisper-${process.platform}-${process.arch}`, 'whisper', 'whisper-cli' + EXE));
   const modelPath = () => process.env.ZEUS_WHISPER_MODEL || path.join(WDIR, MODEL.file);
   const vadPath = () => path.join(WDIR, VAD.file);
   let dl = null;   // { pct, got, total, abort }
@@ -361,9 +367,11 @@ function setupNotas(x) {
     return new Promise((resolve, reject) => {
       const out = j.wav.replace(/\.wav$/, '');
       const threads = String(Math.max(2, Math.min(8, (os.cpus() || []).length >= 8 ? 4 : (os.cpus() || []).length - 1)));
-      const args = ['-m', modelPath(), '-f', j.wav, '-l', 'pt', '-oj', '-of', out, '-pp', '-t', threads, '-mc', '64'];
-      if (fs.existsSync(vadPath()) && !process.env.ZEUS_WHISPER_MODEL) args.push('--vad', '-vm', vadPath());
-      const p = spawn(binPath(), args, { stdio: ['ignore', 'ignore', 'pipe'] }); curProc = p;
+      // no Windows o Whisper não lê caminhos com acentos (C:\Users\João): corre-se dentro da pasta do Zeus, com caminhos relativos
+      const rel = p => (isWin ? path.relative(UD, p) : p);
+      const args = ['-m', rel(modelPath()), '-f', rel(j.wav), '-l', 'pt', '-oj', '-of', rel(out), '-pp', '-t', threads, '-mc', '64'];
+      if (fs.existsSync(vadPath()) && !process.env.ZEUS_WHISPER_MODEL) args.push('--vad', '-vm', rel(vadPath()));
+      const p = spawn(binPath(), args, { stdio: ['ignore', 'ignore', 'pipe'], cwd: UD }); curProc = p;
       let errTail = '';
       p.stderr.on('data', d => {
         const s = d.toString();
@@ -498,7 +506,13 @@ function setupNotas(x) {
   const saveMirror = () => { try { const tmp = mirrorFile + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(mirror)); fs.renameSync(tmp, mirrorFile); } catch (e) { /* ok */ } };
   const syncDoc = {
     get: () => serial(async () => {
+      const known = Object.keys(mirror.notes).length, root = notas.root();
+      // mudou-se a pasta das notas: o que falta na pasta nova não foi apagado, volta a vir da Drive
+      if (mirror.root && mirror.root !== root) { mirror.notes = {}; mirror.folders = []; mirror.foldersAt = 0; }
+      else if (known && !fs.existsSync(root)) return null;   // pasta indisponível (Drive desligado, disco fora): não se sincroniza nada
       await notas.scan();
+      if ((!mirror.root || mirror.root === root) && known >= 3 && !notas.index.size) return null;   // desapareceram todas de uma vez: não se apagam nos outros aparelhos
+      mirror.root = root;
       const out = [], live = new Set();
       for (const n of notas.index.values()) {
         live.add(n.id);

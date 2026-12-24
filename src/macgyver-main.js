@@ -14,6 +14,7 @@
  *  - conversa: API da Anthropic, com a chave que já está guardada nas Notas.
  */
 const fs = require('fs');
+const { isWin, powershell } = require('./plataforma');
 const fsp = fs.promises;
 const path = require('path');
 const os = require('os');
@@ -22,6 +23,9 @@ const { spawn, execFile } = require('child_process');
 
 const MODEL = 'claude-sonnet-5-5';
 const DAY = 86400000;
+// O Google Tasks e os eventos da agenda são escritos por um só computador, o Mac: se o Windows também o fizesse, cada tarefa
+// criada no tablet aparecia duas vezes no Google. No Windows as mudanças vão para a Drive e é o Mac que as leva ao Google.
+const GOOGLE_WRITER = !isWin;
 
 function setupMacGyver(x) {
   const { app, ipcMain, net, Notification, systemPreferences } = x;
@@ -81,7 +85,7 @@ function setupMacGyver(x) {
     return same.length > 1 ? `${base} (conta ${same.indexOf(f) + 1})` : base;
   };
   // a conta onde o MacGyver escreve tarefas: a escolhida, senão a primeira com o código novo (versão 2)
-  const writeFeed = () => { const all = feeds().filter(f => (f.v || 1) >= 2); return all.find(f => f.id === D.settings.feed) || all[0] || null; };
+  const writeFeed = () => { if (!GOOGLE_WRITER) return null; const all = feeds().filter(f => (f.v || 1) >= 2); return all.find(f => f.id === D.settings.feed) || all[0] || null; };
   let G = { t: 0, events: [], tasks: [], errors: [], ok: new Set() };
   let gBusy = null;
   async function fetchGoogle(force) {
@@ -100,6 +104,12 @@ function setupMacGyver(x) {
         (d.tasks || []).forEach(t => out.tasks.push(Object.assign({}, t, { feed: f.id, label: feedLabel(f), v: d.v || 1 })));
       }
       out.events.sort((a, b) => a.start.localeCompare(b.start));
+      // tarefas passadas do Google para o Zeus no Windows: ligam-se à que está no Google (ou, se já lá não está, criam-se)
+      if (GOOGLE_WRITER) for (const t of D.tasks) if (t.gid && !t.g && !t.done) {
+        const gt = out.tasks.find(z => z.id === t.gid);
+        if (gt) { t.g = { feed: gt.feed, list: gt.list, id: gt.id }; t.gAt = Date.now(); delete t.gid; save(); }
+        else if (out.all.size && !out.errors.length) { delete t.gid; pushToGoogle(t); }
+      }
       // tarefas do MacGyver que estão no Google e já lá não aparecem: foram feitas noutro sítio (ex.: no telemóvel)
       const upto = addDays(date, 7);
       let changed = false;
@@ -187,6 +197,7 @@ function setupMacGyver(x) {
     return a ? a.id : '';
   }
   function syncGoogle(t, what) {
+    if (!GOOGLE_WRITER && t.gid) G.tasks = G.tasks.filter(z => z.id !== t.gid);
     if (!t.g) return;
     t.gAt = Date.now();
     if (what === 'update') t.gSeen = 0;   // com outra data pode deixar de aparecer na lista do Google até a mudança chegar
@@ -204,10 +215,10 @@ function setupMacGyver(x) {
     const out = [];
     const mine = new Set();
     // as tarefas do Zeus ligadas ao Google (também as feitas) nunca aparecem outra vez como "do Google"
-    for (const t of D.tasks) if (t.g) mine.add(t.g.id);
+    for (const t of D.tasks) { if (t.g) mine.add(t.g.id); if (t.gid) mine.add(t.gid); }
     for (const t of D.tasks) {
       if (t.done) continue;
-      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!t.g, overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, first: +t.first || 0, created: t.created || 0, ev: t.ev ? { id: t.ev.id, feed: t.ev.feed, label: (feeds().find(f => f.id === t.ev.feed) ? feedLabel(feeds().find(f => f.id === t.ev.feed)) : ''), dur: t.ev.dur || 60 } : null });
+      out.push({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', link: t.link || null, source: t.source || '', origin: 'mg', synced: !!(t.g || t.gid), overdue: !!t.due && (t.due < today || (t.due === today && t.time && t.time < hm(new Date()))), area: areaOk(t.area), prio: t.prio || '', repeat: REPS.includes(t.repeat) ? t.repeat : '', order: t.order || 0, first: +t.first || 0, created: t.created || 0, ev: t.ev ? { id: t.ev.id, feed: t.ev.feed, label: (feeds().find(f => f.id === t.ev.feed) ? feedLabel(feeds().find(f => f.id === t.ev.feed)) : ''), dur: t.ev.dur || 60 } : t.evR ? { label: t.evR.label, dur: t.evR.dur, remote: true } : null });
     }
     for (const g of G.tasks) {
       if (mine.has(g.id)) continue;
@@ -286,7 +297,7 @@ function setupMacGyver(x) {
   function adopt(id) {
     const g = parseG(id); if (!g) return null;
     const gt = G.tasks.find(z => z.id === g.id); if (!gt) return null;
-    const t = { id: uid(), title: gt.title, due: gt.due || '', time: '', notes: gt.notes || '', link: null, source: 'Google Tasks' + (gt.listName ? ' · ' + gt.listName : ''), created: Date.now(), done: false, g: { feed: g.feed, list: g.list, id: g.id }, gAt: Date.now(), area: areaForGList(g.feed, g.list, gt.listName), prio: '', order: 0 };
+    const t = { id: uid(), title: gt.title, due: gt.due || '', time: '', notes: gt.notes || '', link: null, source: 'Google Tasks' + (gt.listName ? ' · ' + gt.listName : ''), created: Date.now(), done: false, ...(GOOGLE_WRITER ? { g: { feed: g.feed, list: g.list, id: g.id }, gAt: Date.now() } : { gid: g.id }), area: areaForGList(g.feed, g.list, gt.listName), prio: '', order: 0 };
     D.tasks.push(t);
     return t;
   }
@@ -370,7 +381,7 @@ function setupMacGyver(x) {
 
   /* ---------- a página principal do Zeus mostra também as tarefas do MacGyver ---------- */
   function homeTasks(today = ymd()) {
-    return D.tasks.filter(t => !t.done && t.due && t.due <= today).map(t => ({ id: t.id, list: 'mg', feed: 'mg', title: t.time ? `${t.time} · ${t.title}` : t.title, due: t.due, overdue: t.due < today, listName: '', label: '', mg: true, g: t.g ? t.g.id : '', area: t.area || '', areaName: ((D.areas.find(a => a.id === t.area) || {}).name) || '' }));
+    return D.tasks.filter(t => !t.done && t.due && t.due <= today).map(t => ({ id: t.id, list: 'mg', feed: 'mg', title: t.time ? `${t.time} · ${t.title}` : t.title, due: t.due, overdue: t.due < today, listName: '', label: '', mg: true, g: t.g ? t.g.id : (t.gid || ''), area: t.area || '', areaName: ((D.areas.find(a => a.id === t.area) || {}).name) || '' }));
   }
 
   /* ---------- conversas: a atual e o histórico ---------- */
@@ -729,11 +740,12 @@ Páginas (o Zeus é um browser):
   }
   async function transcribe(buf) {
     const v = x.whisper();
-    const base = path.join(os.tmpdir(), 'zeus-macgyver-' + Date.now());
+    const base = path.join(isWin ? UD : os.tmpdir(), 'zeus-macgyver-' + Date.now());
     await fsp.writeFile(base + '.wav', wav(buf));
     const threads = String(Math.max(2, Math.min(6, (os.cpus() || []).length - 2)));
     return new Promise((resolve, reject) => {
-      const p = spawn(v.bin, ['-m', v.model, '-f', base + '.wav', '-l', 'pt', '-nt', '-np', '-otxt', '-of', base, '-t', threads], { stdio: ['ignore', 'ignore', 'pipe'] });
+      const cwd = path.dirname(base), rel = p => (isWin ? path.relative(cwd, p) : p);   // no Windows, caminhos relativos (o Whisper não lê acentos)
+      const p = spawn(v.bin, ['-m', rel(v.model), '-f', rel(base + '.wav'), '-l', 'pt', '-nt', '-np', '-otxt', '-of', rel(base), '-t', threads], { stdio: ['ignore', 'ignore', 'pipe'], cwd });
       let err = ''; p.stderr.on('data', d => { err = (err + d).slice(-1500); });
       const kill = setTimeout(() => p.kill(), 60000);
       p.on('error', reject);
@@ -759,11 +771,14 @@ Páginas (o Zeus é um browser):
   }
   async function speak(text) {
     stopSpeaking();
-    if (process.platform !== 'darwin') return;
+    if (process.platform !== 'darwin' && !isWin) return;
     const v = await findVoice();
     const clean = String(text || '').replace(/\*\*?|__|`|#+\s/g, '').replace(/https?:\/\/\S+/g, '').slice(0, 1200);
     if (!clean.trim()) return;
-    sayProc = spawn('say', [...(v ? ['-v', v] : []), '-r', '195', clean], { stdio: 'ignore' });
+    // Windows: a voz portuguesa do sistema (Helia); sem voz pt-PT instalada, fica calado em vez de ler com sotaque inglês
+    if (isWin) sayProc = powershell('Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -like "pt-*" } | Sort-Object { $_.VoiceInfo.Culture.Name -ne "pt-PT" } | Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name); $s.Rate = 1; $s.Speak($env:ZEUS_SAY) }', { ZEUS_SAY: clean });
+    else sayProc = spawn('say', [...(v ? ['-v', v] : []), '-r', '195', clean], { stdio: 'ignore' });
+    sayProc.on('error', () => { /* sem voz */ });
     x.send('state', { speaking: true });
     const me = sayProc;
     me.on('close', () => { if (sayProc === me) { sayProc = null; x.send('state', { speaking: false }); } });
@@ -879,7 +894,7 @@ Páginas (o Zeus é um browser):
     if (force && !G.t) await fetchGoogle(true).catch(() => {});
     else if (force || Date.now() - G.t > 2 * 60 * 1000) fetchGoogle(true).then(() => { const wc = x.getTarefasWC(); if (wc && !wc.isDestroyed()) wc.send('tarefas:changed', true); }, () => {});
     const today = ymd();
-    return { today, tomorrow: addDays(today, 1), tasks: unified(today), done: doneRecent(), areas: areasSorted(), colors: AREA_COLORS, errors: G.errors, feeds: feedInfo(), dark: x.isDark() };
+    return { today, tomorrow: addDays(today, 1), tasks: unified(today), done: doneRecent(), areas: areasSorted(), colors: AREA_COLORS, errors: G.errors, feeds: feedInfo(), dark: x.isDark(), soLer: !GOOGLE_WRITER };
   });
   ht('add', o => { const t = addTask(o || {}); return { ok: true, id: t.id }; });
   // agenda de um intervalo (vista de calendário): de todas as contas, guardada 5 minutos
@@ -897,6 +912,7 @@ Páginas (o Zeus é um browser):
   evCacheClear = () => evCache.clear();
   ht('calFeeds', () => feeds().map(f => ({ id: f.id, label: feedLabel(f), v: f.v || 1 })));
   ht('event', async (id, o) => {
+    if (!GOOGLE_WRITER) return { ok: false, error: 'Marcar na agenda faz-se no Zeus do Mac. A data e a hora podes mudar aqui: o Mac acerta o evento.' };
     o = o || {}; const t = findLocal(String(id)) || adopt(String(id)); if (!t) return { ok: false, error: 'Não encontrei essa tarefa.' };
     const f = feeds().find(z => z.id === o.feed); if (!f) return { ok: false, error: 'Escolhe um calendário.' };
     if ((f.v || 1) < 4) return { ok: false, old: true, error: `O script do calendário ${feedLabel(f)} precisa de ser atualizado.` };
@@ -909,6 +925,7 @@ Páginas (o Zeus é um browser):
     return { ok: true, calendar: r.calendar || feedLabel(f) };
   });
   ht('eventRemove', async id => {
+    if (!GOOGLE_WRITER) return { ok: false, error: 'Tirar da agenda faz-se no Zeus do Mac.' };
     const t = findLocal(String(id)); if (!t || !t.ev) return { ok: true };
     const ev = t.ev; delete t.ev; save(); x.tasksChanged();
     try { await gCall(ev.feed, { action: 'eventDelete', id: ev.id }); } catch (e) { /* ok */ }
@@ -931,7 +948,7 @@ Páginas (o Zeus é um browser):
   const h = (name, fn) => ipcMain.handle('macgyver:' + name, (e, ...a) => { if (!from(e)) throw new Error('origem não autorizada'); return fn(...a); });
   function feedInfo() {
     const fs_ = feeds();
-    return { count: fs_.length, write: writeFeed() ? feedLabel(writeFeed()) : '', old: fs_.filter(f => (f.v || 1) < 3).map(feedLabel), v3: fs_.some(f => (f.v || 1) >= 3), all: fs_.map(f => ({ id: f.id, label: feedLabel(f), v: f.v || 1, dep: ((/\/macros\/s\/([\w-]+)/.exec(f.url || '') || [])[1] || '').slice(-6) })) };
+    return { soMac: !GOOGLE_WRITER, count: fs_.length, write: writeFeed() ? feedLabel(writeFeed()) : '', old: fs_.filter(f => (f.v || 1) < 3).map(feedLabel), v3: fs_.some(f => (f.v || 1) >= 3), all: fs_.map(f => ({ id: f.id, label: feedLabel(f), v: f.v || 1, dep: ((/\/macros\/s\/([\w-]+)/.exec(f.url || '') || [])[1] || '').slice(-6) })) };
   }
   async function snapshot(force) {
     // não espera pelo Google (podia demorar segundos a abrir o painel): responde já e avisa quando chegar
@@ -1034,8 +1051,10 @@ Páginas (o Zeus é um browser):
   try { TS = JSON.parse(fs.readFileSync(TS_FILE, 'utf8')); } catch (e) { TS = null; }
   if (!TS || typeof TS !== 'object' || !TS.t) TS = { t: {}, a: {}, del: {}, adel: {} };
   const saveTS = () => { try { const tmp = TS_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(TS)); fs.renameSync(tmp, TS_FILE); } catch (e) { /* ok */ } };
-  const tForm = t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, done: !!t.done, doneAt: t.doneAt || 0, created: t.created || 0, link: t.link && t.link.url ? { url: t.link.url, title: t.link.title || '' } : null, gid: t.g && t.g.id ? String(t.g.id) : '', first: +t.first || 0, repeat: REPS.includes(t.repeat) ? t.repeat : '', ...(t.ev ? { ev: { label: (feeds().find(f => f.id === t.ev.feed) ? feedLabel(feeds().find(f => f.id === t.ev.feed)) : ''), dur: t.ev.dur || 60 } } : {}) });
+  const tForm = t => ({ id: t.id, title: t.title, due: t.due || '', time: t.time || '', notes: t.notes || '', area: areaOk(t.area), prio: t.prio || '', order: t.order || 0, done: !!t.done, doneAt: t.doneAt || 0, created: t.created || 0, link: t.link && t.link.url ? { url: t.link.url, title: t.link.title || '' } : null, gid: t.g && t.g.id ? String(t.g.id) : (t.gid || ''), first: +t.first || 0, repeat: REPS.includes(t.repeat) ? t.repeat : '', ...(t.ev ? { ev: { label: (feeds().find(f => f.id === t.ev.feed) ? feedLabel(feeds().find(f => f.id === t.ev.feed)) : ''), dur: t.ev.dur || 60 } } : t.evR ? { ev: t.evR } : {}) });
   const aForm = a => ({ id: a.id, name: a.name, color: a.color, order: a.order || 0 });
+  // no Windows guarda-se o que só o Mac conhece (id no Google Tasks, marca de evento), para não se perder ao editar aqui
+  const remoteBits = (l, t) => { if (t.gid) l.gid = t.gid; else delete l.gid; if (t.ev) l.evR = { label: t.ev.label || '', dur: t.ev.dur || 60 }; else delete l.evR; };
   const tarefasSync = {
     get() {
       const now = Date.now(), tasks = [], areas = [], liveT = new Set(), liveA = new Set();
@@ -1080,16 +1099,22 @@ Páginas (o Zeus é um browser):
         let l = findLocal(t.id);
         const mu = TS.t[t.id] ? TS.t[t.id].u : 0;
         if (!l) {
-          l = { id: t.id, title: t.title, due: t.due, time: t.time, notes: t.notes, link: t.link, source: 'Zeus (tablet)', created: t.created || Date.now(), done: t.done, doneAt: t.doneAt, area: areaOk(t.area), prio: t.prio, order: t.order };
+          l = { id: t.id, title: t.title, due: t.due, time: t.time, notes: t.notes, link: t.link, source: 'Zeus (outro aparelho)', created: t.created || Date.now(), done: t.done, doneAt: t.doneAt, area: areaOk(t.area), prio: t.prio, order: t.order };
           if (+t.first > 0) l.first = +t.first; if (t.repeat) l.repeat = t.repeat;
+          // já existe no Google Tasks (foi adotada no Windows): liga-se à que lá está, em vez de criar outra
+          const gt = GOOGLE_WRITER && t.gid ? G.tasks.find(z => z.id === t.gid) : null;
+          if (gt) { l.g = { feed: gt.feed, list: gt.list, id: gt.id }; l.gAt = Date.now(); }
+          else if (GOOGLE_WRITER && t.gid) l.gid = t.gid;
+          if (!GOOGLE_WRITER) remoteBits(l, t);
           D.tasks.push(l); changed = true;
-          if (!l.done) { try { pushToGoogle(l); } catch (e) { /* ok */ } }
+          if (!l.done && !l.g && !l.gid) { try { pushToGoogle(l); } catch (e) { /* ok */ } }
         } else if (t.updated > mu) {
           const wasDone = !!l.done, wasArea = l.area || '';
           Object.assign(l, { title: t.title, due: t.due, time: t.time, notes: t.notes, area: areaOk(t.area), prio: t.prio, order: t.order, link: t.link || l.link || null });
           if (+t.first > 0) l.first = +t.first; else delete l.first;
           if (t.repeat) l.repeat = t.repeat; else delete l.repeat;
           if (t.done !== wasDone) { l.done = t.done; l.doneAt = t.done ? (t.doneAt || Date.now()) : 0; try { if (t.done) repeatNext(l); else repeatUndo(l); } catch (e) { /* ok */ } }
+          if (!GOOGLE_WRITER) remoteBits(l, t);
           delete l.notified; changed = true;
           try {
             if (t.done !== wasDone) syncGoogle(l, t.done ? 'done' : 'undo');

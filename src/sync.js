@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Sincronização com a Drive do João (desde a 0.23.0) — Zeus do Mac ⇄ Zeus do tablet.
+ * Sincronização com a Drive do João (desde a 0.23.0) — Zeus do Mac ⇄ Zeus do tablet ⇄ Zeus do Windows (0.38.0).
  *
  * Cada "documento" (para já só o Zoom: artigos, coleções e destaques) é um ficheiro JSON na pasta
  * escondida da app na Drive (appDataFolder). Essa pasta não aparece na Drive, e o Zeus só pede
@@ -137,12 +137,11 @@ class Sync {
     return this.pending;
   }
   async disconnect() {
-    const t = this.cfg.refresh;
+    // esquece a sessão só neste computador: revogá-la na Google desligava também os outros aparelhos
     delete this.cfg.refresh; delete this.cfg.email;
     this.tok = null; this.fileIds = {}; this.seen = {}; this.store();
     clearInterval(this.timer); this.timer = null;
     this.set('idle');
-    if (t) { try { await this.o.fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t), { method: 'POST' }); } catch (e) { /* ok */ } }
     return true;
   }
 
@@ -210,9 +209,17 @@ class Sync {
   /* ---------- documentos ---------- */
   register(name, doc) { this.docs.set(name, doc); }
   // get e apply podem ser assíncronos; get() === null: o documento não está disponível agora (salta-se)
+  // doc.readOnly: outro aparelho é que o escreve; só se lê quando muda
   async syncDoc(name, doc) {
     const file = name + '.json';
     const f = await this.findFile(file);
+    if (doc.readOnly) {
+      if (!f || (this.seen[name] && this.seen[name].mt === f.mt)) return;
+      const d = await this.download(f.id);
+      if (d) await doc.apply(d);
+      this.seen[name] = { mt: f.mt };
+      return;
+    }
     const local = await doc.get();
     if (local == null) return;
     const ls = stable(local);

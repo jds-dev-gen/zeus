@@ -8,6 +8,7 @@
 const {
   app, BrowserWindow, WebContentsView, session, ipcMain, Menu, dialog,
   clipboard, shell, nativeTheme, Notification, ShareMenu, nativeImage, net, safeStorage, systemPreferences, powerMonitor } = require('electron');
+const { isWin, EXE, TAR } = require('./plataforma');   // primeiro: prepara o Windows antes dos outros módulos
 const { setupMacGyver } = require('./macgyver-main');
 const { setupNotas } = require('./notas-main');
 const { setupOrfeu, isMedia: isOrfeuMedia } = require('./orfeu-main');
@@ -25,6 +26,7 @@ const { setupEncaixe } = require('./encaixe');
 const { Scores } = require('./scores');
 const { Zoom, mergeZoom } = require('./zoom');
 const { Sync } = require('./sync');
+const aparelhos = require('./aparelhos');
 const { ApoloSync } = require('./apolo-sync');
 const { mergeNotas } = require('./notas-core');
 const { mergeTarefas } = require('./tarefas-core');
@@ -36,6 +38,7 @@ const NEWTAB = 'zeus://nova';
 const WEBSTORE = 'https://chromewebstore.google.com/';
 
 app.setName('Zeus');
+if (isWin) app.setAppUserModelId('pt.joao.zeus');   // notificações e barra de tarefas em nome do Zeus
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
 /* ------------------------------------------------------------------ */
@@ -329,7 +332,7 @@ function saveNow() {
       currentIndex: Math.max(0, S.tabs.findIndex(t => t.id === S.currentId)),
       spaces: S.spaces, later: S.later.slice(0, 40), closed: S.closed.slice(0, 15),
       pendingKey: S.pendingKey || null, apps: S.apps, groups: S.groups || [], ctxs: S.ctxs || null, ctxDefs: S.ctxDefs || [], appsShared: !!S.appsShared, ctxOrder: S.ctxOrder || null, ctxMeta: S.ctxMeta || {}, ctxLast: S.ctxLast || 'obs', favMigrated: !!S.favMigrated, removedApps: S.removedApps || [], waLinks: true, gmailLinks: true, protonLinks: true, driveLinks: true, newestFirst: true, rightWideV: true, settings: S.settings, permissions: S.permissions,
-      siteZoom: S.siteZoom || {}, downloads: (S.downloads || []).slice(0, DL_MAX).map(d => d.state === 'progressing' ? { ...d, state: 'interrupted', paused: false } : d), visits: S.visits, history: S.history.slice(0, HISTORY_MAX), appLast: S.appLast, bounds: (encaixe && encaixe.boundsGuardar()) || (win && !win.isDestroyed() ? win.getNormalBounds() : S.bounds),
+      siteZoom: S.siteZoom || {}, downloads: (S.downloads || []).slice(0, DL_MAX).map(d => d.state === 'progressing' ? { ...d, state: 'interrupted', paused: false } : d), visits: S.visits, history: S.history.slice(0, HISTORY_MAX), appLast: S.appLast, macSig: S.macSig || '', pcId: S.pcId || '', seguirMac: S.seguirMac !== false, bounds: (encaixe && encaixe.boundsGuardar()) || (win && !win.isDestroyed() ? win.getNormalBounds() : S.bounds),
       claudeOpen: S.claudeOpen
     };
     fs.mkdirSync(path.dirname(stateFile()), { recursive: true });
@@ -446,7 +449,7 @@ function createWindow() {
     titleBarStyle: 'hidden',
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 15 } }
-      : { titleBarOverlay: { color: '#0b0b0c', symbolColor: '#f6f6f4', height: 44 } }),
+      : { titleBarOverlay: { color: isWin ? '#00000000' : '#0b0b0c', symbolColor: '#f6f6f4', height: 43 } }),
     webPreferences: {
       preload: path.join(__dirname, '..', 'build', 'preload-ui.js'),
       sandbox: true,
@@ -850,6 +853,7 @@ function pushState(now) {
       settings: S.settings,
       olimpoCor,
       topSites: topSites(),
+      outros: outrosTabs(),
       platform: process.platform,
       versions: { zeus: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome }
     });
@@ -1743,7 +1747,7 @@ const themeSource = () => (skinOn() ? 'dark' : S.settings.theme === 'system' ? '
  */
 let olimpoCor = null;
 function lerOlimpoCor() {
-  const f = path.join(isMac ? path.join(os.homedir(), 'Library', 'Application Support') : path.join(os.homedir(), '.config'), 'Olimpo', 'olimpo.json');
+  const f = path.join(isMac ? path.join(os.homedir(), 'Library', 'Application Support') : isWin ? app.getPath('appData') : path.join(os.homedir(), '.config'), 'Olimpo', 'olimpo.json');
   let c = null;
   try { const o = JSON.parse(fs.readFileSync(f, 'utf8')); const e = (o.espacos || []).find(x => x.id === o.espacoAtual) || (o.espacos || [])[0]; c = (e && e.cor) || null; } catch (e) { /* sem Olimpo */ }
   if (c !== olimpoCor) { olimpoCor = c; pushState(); }
@@ -1942,8 +1946,51 @@ function macConfig() {
     city: S.settings.city || null, top: topSites(),
     ctxs, ctxOrder: CTX_KEYS.slice(), ctxThemes: S.settings.ctxThemes || {},
     notasTemplates: notasTemplatesForTablet(),
-    skin: S.settings.skin === 'olimpo' ? 'olimpo' : 'classico', skinCor: S.settings.skinCor || 'olimpo', layout: S.settings.layout || ''
+    skin: S.settings.skin === 'olimpo' ? 'olimpo' : 'classico', skinCor: S.settings.skinCor || 'olimpo', layout: S.settings.layout || '',
+    pc: aparelhos.exportPC(S, (radarLoad() || {}).cols)   // o que o Zeus do Windows precisa para ficar igual (o tablet ignora)
   };
+}
+/* ---------- os outros computadores (ver aparelhos.js) ---------- */
+let macTabs = null, winPCs = {}, macPC = null, myTabs = null;
+// separadores abertos nos outros computadores, para os mostrar em lista
+function outrosTabs() {
+  const out = [];
+  if (!isMac && macTabs) out.push({ id: 'mac', name: 'No Mac', tabs: macTabs });
+  for (const [id, p] of Object.entries(winPCs)) if (id !== S.pcId) out.push({ id, name: 'No ' + p.name, tabs: p.tabs });
+  return out;
+}
+const tabsOut = () => S.tabs.filter(t => /^https?:/.test(t.url || '')).slice(0, 80).map(t => ({ url: t.url, title: t.label || t.title || '', space: ((S.spaces || []).find(x => x.id === t.space) || {}).name || '', ctx: kindOfSpace(t.space) }));
+// este Windows: os separadores dele, com a hora da última mudança (sem mudanças, nada se envia)
+function myPC() {
+  if (!S.pcId) { S.pcId = 'w' + require('crypto').randomBytes(5).toString('hex'); saveState(); }
+  const tabs = tabsOut(), sig = JSON.stringify(tabs), day = 24 * 3600 * 1000;
+  if (!myTabs || myTabs.sig !== sig || Date.now() - myTabs.at > day) myTabs = { sig, at: Date.now(), tabs };
+  return aparelhos.mergePCs({ pcs: { [S.pcId]: { name: os.hostname() === os.hostname().toUpperCase() && /^(DESKTOP|LAPTOP)-/.test(os.hostname()) ? 'Windows' : os.hostname(), at: myTabs.at, tabs: myTabs.tabs } } }, { pcs: winPCs });
+}
+// Windows: fica igual ao Mac (apps, grupos, espaços, contextos, agenda, aspeto), sempre que lá mudar alguma coisa
+function followMac(force) {
+  if (isMac || !macPC || S.seguirMac === false) return false;
+  const sig = aparelhos.signature(macPC);
+  if (!force && sig === S.macSig) return false;
+  const r = aparelhos.applyPC(S, macPC, Object.keys(INTERNAL));
+  if (!r) return false;
+  S.macSig = sig;
+  r.gone.forEach(id => { try { if (fullApp === id || openPanel === id) closeAppViews(); destroyAppView(id); } catch (e) { /* ok */ } });
+  ctxSync(); try { ctxEnsure(); } catch (e) { /* acerta-se na primeira ação */ }
+  S.tabs.forEach(t => { if (!S.spaces.some(x => x.id === t.space)) t.space = (S.spaces[0] || {}).id; });
+  r.fav.map(id => appById(id)).filter(Boolean).forEach(a => fillFavicon(a));
+  if (r.radar.length) { const d = radarLoad() || {}; if (JSON.stringify(d.cols) !== JSON.stringify(r.radar)) { radarSave(Object.assign({ v: 1, read: {}, cache: {}, lastRefresh: 0 }, d, { cols: r.radar })); if (radarWC && !radarWC.isDestroyed()) radarWC.reload(); } }
+  if (scores) scores.start(S.settings.teams || [], S.settings.bigGames !== false);
+  todayCache.t = 0;
+  saveState(); broadcastTheme(); applyLayout(); pushState(true);
+  if (ui && !ui.isDestroyed()) ui.send('ui-command', { cmd: 'today-refresh' });
+  return true;
+}
+function readMac(d) {
+  macTabs = Array.isArray(d.tabs) ? d.tabs.filter(t => t && /^https?:/.test(t.url || '')).slice(0, 80) : [];
+  macPC = d.pc || null;
+  if (macPC && S.seguirMac !== false && Array.isArray(d.notasTemplates)) { try { fs.writeFileSync(path.join(app.getPath('userData'), 'notas-templates.json'), JSON.stringify(d.notasTemplates, null, 1)); } catch (e) { /* ok */ } }
+  if (!followMac(false)) pushState();
 }
 /* Sincronização com a Drive (ver sync.js): para já, o Zoom */
 function setupSync() {
@@ -1953,7 +2000,7 @@ function setupSync() {
     safeStorage,
     // a página da Google abre num separador do Zeus (onde a sessão Google já existe) e fecha-se no fim
     openURL: url => { const t = newTab({ url }); return () => { if (tabById(t.id)) closeTab(t.id); }; },
-    onStatus: st => { if (ui && !ui.isDestroyed()) ui.send('sync', st); }
+    onStatus: st => { if (ui && !ui.isDestroyed()) ui.send('sync', Object.assign(st, { win: isWin, seguirMac: S.seguirMac !== false, macReady: !!macPC })); }
   });
   sync.register('zoom', { get: () => zoom.data(), merge: mergeZoom, apply: d => zoom.replace(d) });
   // Notas (ficheiros .html no Mac ⇄ notas.json na Drive ⇄ tablet); ver notas-main.js
@@ -1969,19 +2016,30 @@ function setupSync() {
     merge: mergeTarefas,
     apply: d => (mgApp && mgApp.tarefasSync ? mgApp.tarefasSync.apply(d) : null)
   });
-  sync.register('mac-tabs', {
-    // + a cidade da meteorologia e os sites mais visitados, para a página inicial do tablet
-    get: () => macConfig(),
-    merge: local => local,
-    apply: () => {}
-  });
+  if (isWin) {
+    sync.register('mac-tabs', { readOnly: true, apply: readMac });
+    sync.register('win-tabs', { get: () => myPC(), merge: (a, b) => aparelhos.mergePCs(a, b), apply: d => { winPCs = aparelhos.normPCs(d); pushState(); } });
+  } else {
+    sync.register('mac-tabs', {
+      // + a cidade da meteorologia e os sites mais visitados, para a página inicial do tablet
+      get: () => macConfig(),
+      merge: local => local,
+      apply: () => {}
+    });
+    sync.register('win-tabs', { readOnly: true, apply: d => { winPCs = aparelhos.normPCs(d); pushState(); } });
+  }
   sync.start();
   powerMonitor.on('resume', () => setTimeout(() => sync.now(), 8000));
-  handle('apolo:status', () => (apoloSync ? apoloSync.status() : { on: false, unavailable: true }));
+  handle('apolo:status', () => (isWin ? { soMac: true } : apoloSync ? apoloSync.status() : { on: false, unavailable: true }));
   handle('apolo:connect', (email, pw) => (apoloSync ? apoloSync.connect(email, pw) : { ok: false, error: 'As Tarefas ainda não arrancaram.' }));
   handle('apolo:disconnect', () => (apoloSync ? apoloSync.disconnect() : { ok: true }));
   handle('apolo:now', () => { if (apoloSync) apoloSync.run(); return true; });
-  handle('sync:status', () => sync.status());
+  const syncStatus = () => Object.assign(sync.status(), { win: isWin, seguirMac: S.seguirMac !== false, macReady: !!macPC });
+  handle('sync:status', () => syncStatus());
+  // ligar outro computador: um código com as credenciais do projeto Google (a sessão entra-se em cada um)
+  handle('sync:code', () => { if (!sync.cfg.clientId || !sync.cfg.clientSecret) return false; clipboard.writeText(aparelhos.pairCode(sync.cfg.clientId, sync.cfg.clientSecret)); return true; });
+  handle('sync:useCode', code => { const c = aparelhos.readCode(code); return c ? sync.setClient(c.id, c.secret) : { ok: false, error: 'Este código não está completo. Copia-o outra vez no Zeus do Mac.' }; });
+  handle('sync:follow', on => { S.seguirMac = !!on; saveState(); if (on) followMac(true); return syncStatus(); });
   handle('sync:setClient', (id, secret) => sync.setClient(id, secret));
   handle('sync:connect', () => sync.connect());
   handle('sync:disconnect', () => sync.disconnect());
@@ -2705,7 +2763,8 @@ function mgDragEnd(p) {
 // ⌥ Espaço: começa a ouvir (e envia quando o João se cala); outra vez: envia já
 function mgKey(e, input) {
   if (!mgApp) return false;
-  if (input.code === 'Space' && input.alt && !input.meta && !input.control && !input.shift) {
+  // no Windows é Ctrl + Espaço (Alt + Espaço é o menu da janela)
+  if (input.code === 'Space' && !input.meta && !input.shift && (isWin ? input.control && !input.alt : input.alt && !input.control)) {
     e.preventDefault();
     if (ui && !ui.isDestroyed()) ui.send('alt', 'chord');   // não abre o mosaico ao largar o ⌥
     if (input.type === 'keyDown' && !input.isAutoRepeat) mgApp.listenKey();
@@ -2754,7 +2813,7 @@ function mgFindFiles(q, opts = {}) {
   const home = os.homedir(), max = opts.max || 25;
   const words = q.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/\s+/).filter(Boolean);
   const okName = n => { const f = n.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return words.every(w => f.includes(w)); };
-  const finish = paths => paths.filter(p => !/\/(\.|Library\/|node_modules\/)/.test(p.slice(home.length))).filter(p => okName(path.basename(p))).filter(p => !opts.media || isOrfeuMedia(p)).slice(0, max)
+  const finish = paths => paths.filter(p => !/[\\/](\.|(Library|node_modules|AppData)[\\/])/.test(p.slice(home.length))).filter(p => okName(path.basename(p))).filter(p => !opts.media || isOrfeuMedia(p)).slice(0, max)
     .map(p => { let st = null; try { st = fs.statSync(p); } catch (e) { /* ok */ } return { caminho: p, nome: path.basename(p), pasta: path.dirname(p).replace(home, '~'), alterado: st ? new Date(st.mtimeMs).toISOString().slice(0, 10) : '', tamanho_mb: st ? +(st.size / 1048576).toFixed(1) : null }; });
   return new Promise(res => {
     if (process.platform === 'darwin') {
@@ -2764,7 +2823,7 @@ function mgFindFiles(q, opts = {}) {
     }
     const roots = (process.env.ZEUS_TEST_HERMES ? [process.env.ZEUS_TEST_HERMES] : [home]);
     const out = [];
-    const walk = (d, depth) => { if (depth > 5 || out.length > 400) return; let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; } for (const en of ents) { if (en.name.startsWith('.')) continue; const p = path.join(d, en.name); if (en.isDirectory()) walk(p, depth + 1); else if (okName(en.name)) out.push(p); } };
+    const walk = (d, depth) => { if (depth > 5 || out.length > 400) return; let ents = []; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; } for (const en of ents) { if (en.name.startsWith('.') || en.name === 'node_modules' || (isWin && en.name === 'AppData')) continue; const p = path.join(d, en.name); if (en.isDirectory()) walk(p, depth + 1); else if (okName(en.name)) out.push(p); } };
     roots.forEach(r => walk(r, 0));
     res(finish(out));
   });
@@ -2896,7 +2955,8 @@ function mgScriptUpdate(feedId) {
 // tarefas do Zeus ⇄ Diário do Apolo (apolo-sync.js)
 let apoloSync = null;
 function setupApolo() {
-  if (apoloSync || !mgApp || !mgApp.apoloBridge) return;
+  // só o Mac fala com o Apolo: dois computadores a fazê-lo repetiam as tarefas lá
+  if (isWin || apoloSync || !mgApp || !mgApp.apoloBridge) return;
   apoloSync = new ApoloSync({ dir: app.getPath('userData'), safeStorage, bridge: mgApp.apoloBridge,
     notes: { get: () => (notasApp && notasApp.sync ? notasApp.sync.get() : null), apply: d => (notasApp && notasApp.sync ? notasApp.sync.apply(d) : null), merge: mergeNotas }, onStatus: st => { if (ui && !ui.isDestroyed()) ui.send('apolo', st); } });
   apoloSync.start();
@@ -3358,7 +3418,7 @@ async function addUnpackedExtension() {
     if (/\.zip$/i.test(src)) {
       tmp = fs.mkdtempSync(path.join(app.getPath('temp'), 'zeus-ext-'));
       await new Promise((res, rej) => {
-        const cmd = isMac ? ['ditto', ['-x', '-k', src, tmp]] : ['unzip', ['-q', src, '-d', tmp]];
+        const cmd = isMac ? ['ditto', ['-x', '-k', src, tmp]] : isWin ? [TAR, ['-x', '-f', src, '-C', tmp]] : ['unzip', ['-q', src, '-d', tmp]];
         execFile(cmd[0], cmd[1], err => err ? rej(err) : res());
       });
       src = tmp;
@@ -3560,7 +3620,7 @@ function setupIPC() {
   ipcMain.handle('orfeu:theme', e => (orfeuWC && e.sender === orfeuWC ? (isDark() ? 'dark' : 'light') : null));
   videoDL = setupVideoDL({
     app, getSession: () => zeusSession, toast: m => ui && !ui.isDestroyed() && ui.send('toast', m),
-    ffBin: () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg') : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg')),
+    ffBin: () => process.env.ZEUS_FFMPEG || (app.isPackaged ? path.join(process.resourcesPath, 'ffmpeg', 'ffmpeg' + EXE) : path.join(__dirname, '..', 'vendor', `ffmpeg-${process.platform}-${process.arch}`, 'ffmpeg', 'ffmpeg' + EXE)),
     downloadsDir: () => app.getPath('downloads'),
     downloads: {
       get: id => S.downloads.find(x => x.id === id),
@@ -3870,7 +3930,7 @@ function setupIPC() {
     } catch (e) { info = { err: e.message }; }
     return Object.assign({ app: true, loaded: true, name: a.name, badge: badges[a.id] || 0, url: wc.getURL(), throttled: wc.getBackgroundThrottling ? wc.getBackgroundThrottling() : null }, info);
   });
-  handle('notif:settings', () => { if (isMac) shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension').catch(() => shell.openExternal('x-apple.systempreferences:com.apple.preference.notifications').catch(() => {})); });
+  handle('notif:settings', () => { if (isWin) shell.openExternal('ms-settings:notifications').catch(() => {}); if (isMac) shell.openExternal('x-apple.systempreferences:com.apple.Notifications-Settings.extension').catch(() => shell.openExternal('x-apple.systempreferences:com.apple.preference.notifications').catch(() => {})); });
   handle('storage:usage', async () => {
     const UD = app.getPath('userData');
     let free = null, disk = null;
@@ -3951,7 +4011,7 @@ function setupScores() {
 function updateOverlayColors() {
   if (!win || isMac) return;
   const dark = isDark();
-  try { win.setTitleBarOverlay({ color: dark ? '#0b0b0c' : '#ffffff', symbolColor: dark ? '#f6f6f4' : '#0b0b0c' }); } catch (e) { /* ok */ }
+  try { win.setTitleBarOverlay({ color: isWin ? '#00000000' : dark ? '#0b0b0c' : '#ffffff', symbolColor: dark ? '#f6f6f4' : '#0b0b0c' }); } catch (e) { /* ok */ }
 }
 
 /* ------------------------------------------------------------------ */
@@ -4018,6 +4078,7 @@ function buildMenu() {
         { label: 'Retroceder', accelerator: 'CmdOrCtrl+[', click: () => navAction('back') },
         { label: 'Avançar', accelerator: 'CmdOrCtrl+]', click: () => navAction('forward') },
         { label: 'Página inicial', accelerator: 'CmdOrCtrl+Shift+H', click: () => goHome() },
+        ...(isWin ? [['Alt+Left', 'back'], ['Alt+Right', 'forward'], ['F5', 'reload']].map(([accelerator, a]) => ({ label: a, accelerator, visible: false, acceleratorWorksWhenHidden: true, click: () => navAction(a) })) : []),
         { type: 'separator' },
         { label: 'Vídeo a flutuar', accelerator: 'CmdOrCtrl+Alt+P', click: () => pipToggle() },
         { label: 'Guardar no Zoom', accelerator: 'CmdOrCtrl+D', click: () => ui && ui.send('ui-command', { cmd: 'zoom-save' }) },
@@ -4049,7 +4110,30 @@ app.on('web-contents-created', (e, wc) => {
   wc.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) newTab({ url }); return { action: 'deny' }; });
 });
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', (e, argv, cwd) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } fromArgv(argv, cwd); });
+// Windows: os ficheiros de «Abrir com › Zeus» e os endereços chegam como argumentos do programa
+function fromArgv(argv, cwd) {
+  if (!isWin) return;
+  const files = [];
+  for (const a of (argv || []).slice(1)) {
+    if (/^-/.test(a)) continue;
+    if (/^https?:\/\//i.test(a)) { openFromOutside(a); continue; }
+    const p = path.resolve(cwd || process.cwd(), a);
+    if (isOrfeuMedia(p) && fs.existsSync(p)) files.push(p);
+  }
+  if (!files.length) return;
+  if (!app.isReady() || !win) pendingMedia.push(...files); else orfeuOpenPaths(files);
+}
+// atalho no menu Iniciar com a identidade do Zeus: sem ele o Windows não mostra as notificações
+function winShortcut() {
+  if (!isWin || !app.isPackaged) return;
+  try {
+    const lnk = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Zeus.lnk');
+    const want = { target: process.execPath, cwd: path.dirname(process.execPath), description: 'Zeus — browser pessoal', icon: process.execPath, iconIndex: 0, appUserModelId: 'pt.joao.zeus', toastActivatorClsid: '{7B0E2C64-3C5B-4F0E-9E0B-2A5D3C1F8A77}' };
+    let now = null; try { now = shell.readShortcutLink(lnk); } catch (e) { /* não existe */ }
+    if (!now || now.target !== want.target || now.appUserModelId !== want.appUserModelId) shell.writeShortcutLink(lnk, now ? 'replace' : 'create', want);
+  } catch (e) { console.error('Atalho do menu Iniciar:', e.message); }
+}
 
 /*
  * Sites com nome de utilizador e palavra-passe do próprio browser (autenticação HTTP, comum em
@@ -4098,6 +4182,8 @@ app.on('open-file', (e, p) => {
   if (!app.isReady() || !win) pendingMedia.push(p); else orfeuOpenPaths([p]);
 });
 app.whenReady().then(async () => {
+  winShortcut();
+  fromArgv(process.argv);
   loadState();
   try { ctxEnsure(); } catch (e) { /* o menu partilhado das apps acerta-se na primeira ação */ }
   zoom = new Zoom(app.getPath('userData'), zoomChanged);
