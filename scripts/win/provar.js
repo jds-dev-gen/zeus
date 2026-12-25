@@ -60,8 +60,9 @@ const shot = async (part, name) => fs.writeFileSync(`prova/${name}.png`, Buffer.
   const up = spawn(setup, ['/S', '/ABRIR'], { stdio: 'ignore' }); let code = null; up.on('exit', c => { code = c; });
   await wait(6000); ok(code === null && !morto, 'a atualização espera pelo Zeus aberto');
   // fechar a janela como quem carrega no X (WM_CLOSE): o Zeus tem de sair mesmo, sem ficar a correr escondido
-  spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${z.pid}).CloseMainWindow()`]);
+  const f = spawnSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'fechar.ps1'), '-Id', String(z.pid)], { encoding: 'utf8' }); console.log(f.stdout, f.stderr);
   for (let i = 0; i < 20 && !morto; i++) await wait(500);
+  if (!morto) { try { console.log('Páginas ainda abertas:', (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).map(x => x.type + ' ' + x.url)); } catch (e) { console.log('sem resposta do Zeus:', e.message); } console.log(execFileSync('tasklist', ['/V', '/FI', 'IMAGENAME eq Zeus.exe'], { encoding: 'utf8' })); }
   ok(morto, 'fechar a janela fecha o Zeus');
   for (let i = 0; i < 180 && code === null; i++) await wait(1000);
   ok(code === 0, `a atualização instala-se depois de fechar (código ${code})`); await wait(8000);
