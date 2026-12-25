@@ -59,10 +59,12 @@ const shot = async (part, name) => fs.writeFileSync(`prova/${name}.png`, Buffer.
   // atualização: o instalador arranca com o Zeus aberto, espera que feche, troca e volta a abrir
   const up = spawn(setup, ['/S', '/ABRIR'], { stdio: 'ignore' }); let code = null; up.on('exit', c => { code = c; });
   await wait(6000); ok(code === null && !morto, 'a atualização espera pelo Zeus aberto');
-  await ev('ui/index.html', "window.close(), 1").catch(() => {});
-  await wait(3000); if (!morto) spawnSync('taskkill', ['/PID', String(z.pid), '/T']);
+  // fechar a janela como quem carrega no X (WM_CLOSE): o Zeus tem de sair mesmo, sem ficar a correr escondido
+  spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${z.pid}).CloseMainWindow()`]);
+  for (let i = 0; i < 20 && !morto; i++) await wait(500);
+  ok(morto, 'fechar a janela fecha o Zeus');
   for (let i = 0; i < 180 && code === null; i++) await wait(1000);
-  ok(code === 0, 'a atualização instala-se depois de fechar'); await wait(8000);
+  ok(code === 0, `a atualização instala-se depois de fechar (código ${code})`); await wait(8000);
   ok(/Zeus\.exe/.test(execFileSync('tasklist', ['/FI', 'IMAGENAME eq Zeus.exe'], { encoding: 'utf8' })), 'e volta a abrir');
   ok(!fs.existsSync(APP + '.antigo') && !fs.existsSync(APP + '.novo'), 'sem restos');
   spawnSync('taskkill', ['/IM', 'Zeus.exe', '/T', '/F']);

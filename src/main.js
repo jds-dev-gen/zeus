@@ -481,6 +481,8 @@ function createWindow() {
     }
     saveNow();
   });
+  // no Windows, fechar a janela fecha o Zeus: as janelas escondidas (ex.: a dos resultados do futebol) deixavam-no a correr sem se ver
+  if (isWin) win.on('closed', () => app.quit());
   win.on('closed', () => { win = null; });
   win.on('blur', () => ui && ui.send('alt', 'blur'));
 }
