@@ -507,3 +507,11 @@ body:not(.focus) #dvBack { display: none; }
 .mselbar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.22); padding: 8px 10px 8px 14px; font-size: 13px; }
 .mselbar[hidden] { display: none; }
 .mselbar select { height: 30px; font: inherit; font-size: 13px; border: 1px solid var(--line2); border-radius: 8px; background: var(--bg); color: var(--fg); padding: 0 6px; }
+/* pastas principais vs subpastas: principal em pílula com a cor da pasta; subpastas recuadas com uma guia */
+#side .f.top { --pc0: var(--pc, #8a94a6); background: color-mix(in srgb, var(--pc0) 13%, transparent); color: color-mix(in srgb, var(--pc0) 55%, var(--fg)); font-weight: 600; margin-top: 6px; }
+#side .f.top:hover { background: color-mix(in srgb, var(--pc0) 20%, transparent); }
+#side .f.top .fi { color: var(--pc0); }
+#side .f.sub { --pc0: var(--pc, #8a94a6); margin-left: 16px; width: calc(100% - 16px); padding-left: 12px; border-radius: 0 8px 8px 0; box-shadow: inset 2px 0 0 color-mix(in srgb, var(--pc0) 30%, transparent); }
+#side .f.sub .fi { color: var(--pc0); opacity: .8; }
+#side .f.top.on, #side .f.sub.on { background: color-mix(in srgb, #3b82f6 14%, transparent); color: color-mix(in srgb, #3b82f6 60%, var(--fg)); box-shadow: inset 2px 0 0 #3b82f6; }
+#side .f.top.on { box-shadow: inset 3px 0 0 #3b82f6; }
