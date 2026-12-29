@@ -1499,11 +1499,20 @@ async function startRec(id) {
   rec = { id, stream, ctx, node, mr, started: Date.now(), pausedMs: 0, pauseAt: 0, waitFlush: () => new Promise(r => { flushed = r; node.port.postMessage('flush'); setTimeout(r, 1500); }) };
   rec.timer = setInterval(tick, 500); tick();
   $('#recbar').hidden = false; $('#recbar').classList.remove('paused'); $('#recPause').textContent = 'Pausar';
-  $('#recReminder').hidden = false;
+  recMini(localStorage.getItem('notas.recmini') === '1');
   $('#tMic').classList.add('rec');
   const n = L.notes.find(x => x.id === id);
   $('#recNote').textContent = 'A gravar para: ' + (n ? n.title : 'nota');
 }
+/* área de gravação minimizada: só fica um pequeno ponto com o tempo; um clique volta a abrir */
+function recMini(on) {
+  const b = $('#recbar'); b.classList.toggle('mini', on);
+  b.title = on ? 'A gravar — clica para abrir os controlos' : '';
+  $('#recReminder').hidden = on || !rec;
+  try { localStorage.setItem('notas.recmini', on ? '1' : '0'); } catch (e) { /* ok */ }
+}
+$('#recMin').addEventListener('click', e => { e.stopPropagation(); recMini(true); });
+$('#recbar').addEventListener('click', e => { if ($('#recbar').classList.contains('mini')) { e.stopPropagation(); recMini(false); } }, true);
 function recElapsed() { if (!rec) return 0; const now = rec.pauseAt || Date.now(); return Math.max(0, now - rec.started - rec.pausedMs); }
 function clock(ms) { const t = Math.floor(ms / 1000), h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(s).padStart(2, '0'); }
 function tick() { $('#recTime').textContent = clock(recElapsed()); }

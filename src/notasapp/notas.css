@@ -49,7 +49,7 @@ button { cursor: pointer; }
 
 /* barra de gravação */
 .recbar { flex: 1; display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 6px 0 14px; border-radius: 12px; background: color-mix(in srgb, var(--rec) 12%, var(--bg)); border: 1px solid color-mix(in srgb, var(--rec) 40%, var(--line2)); min-width: 0; }
-.recbar:not([hidden]) + .right .btn { display: none; }
+.recbar:not([hidden]):not(.mini) + .right .btn { display: none; }
 .recbar:not([hidden]) + .right { flex: 0 0 auto; }
 .recdot { width: 10px; height: 10px; border-radius: 50%; background: var(--rec); animation: pulse 1.4s ease-in-out infinite; flex-shrink: 0; }
 .recbar.paused .recdot { animation: none; opacity: .4; }
@@ -515,3 +515,10 @@ body:not(.focus) #dvBack { display: none; }
 #side .f.sub .fi { color: var(--pc0); opacity: .8; }
 #side .f.top.on, #side .f.sub.on { background: color-mix(in srgb, #3b82f6 14%, transparent); color: color-mix(in srgb, #3b82f6 60%, var(--fg)); box-shadow: inset 2px 0 0 #3b82f6; }
 #side .f.top.on { box-shadow: inset 3px 0 0 #3b82f6; }
+/* área de gravação minimizada */
+.recbar.mini { flex: 0 0 auto; margin-left: auto; gap: 7px; height: 28px; padding: 0 10px; border-radius: 14px; cursor: pointer; background: transparent; border-color: color-mix(in srgb, var(--rec) 30%, var(--line2)); }
+.recbar.mini > :not(.recdot):not(.rectime) { display: none; }
+.recbar.mini .recdot { width: 8px; height: 8px; }
+.recbar.mini .rectime { font-size: 12px; font-weight: 500; color: var(--muted); }
+.recbar.mini:hover { background: var(--surface2); }
+.recbar:not([hidden]) + .right #recMeeting { display: none; }
