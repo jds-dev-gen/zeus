@@ -1110,9 +1110,11 @@ document.addEventListener('click', e => {
 }, true);
 async function fqToggle(id, on) {
   const t = byId(id); if (!t) return;
-  if (on) { t.first = fqNext(); await TF.change(id, { first: t.first }); toast('Na fila “Fazer primeiro”.'); }
-  else { t.first = 0; await TF.change(id, { first: 0 }); }
-  load(true);
+  // a fila muda logo no ecrã; a gravação (e a sincronização) segue por trás
+  t.first = on ? fqNext() : 0;
+  render();
+  if (on) toast('Na fila “Fazer primeiro”.');
+  try { await TF.change(id, { first: t.first }); } finally { load(true); }
 }
 $('#stage').addEventListener('click', e => {
   if (view !== 'first') return;
