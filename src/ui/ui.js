@@ -432,8 +432,10 @@ const ICON_LIST = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" s
 const ICON_BLOCKS = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2" width="11" height="5" rx="1.5"/><rect x="2.5" y="9" width="11" height="5" rx="1.5"/></svg>';
 function rtBlock(t, extra) {
   const title = t.url === NEWTAB ? 'Página nova' : t.title, th = RTH.get(String(t.id));
-  return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div><button class="nb ren" type="button" data-rename title="Mudar o nome" aria-label="Mudar o nome">${ICON_PEN}</button><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
+  return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div>${TOP_BTN}<button class="nb ren" type="button" data-rename title="Mudar o nome" aria-label="Mudar o nome">${ICON_PEN}</button><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
 }
+const ICON_TOP = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2.5h9M8 13.5V5.5M4.8 8.7 8 5.5l3.2 3.2"/></svg>';
+const TOP_BTN = '<button class="nb top" type="button" data-totop title="Passar para o topo" aria-label="Passar para o topo">' + ICON_TOP + '</button>';
 const ICON_PEN = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
 // vai buscar as imagens e troca-as no sítio (sem redesenhar a barra)
 function rtThumbs(soon) {
@@ -474,7 +476,7 @@ function renderRight() {
     const closeAllBtn = list.length > 1 ? `<button type="button" class="rt-closeall ${rtCloseArm ? 'arm' : ''}" data-closeall title="Fechar todos os separadores de ${esc(CTX_INFO[ctxK()].name)} (podes reabri-los com ⇧⌘T)">${rtCloseArm ? (wide ? 'Fechar ' + list.length + '?' : '✓') : (wide ? 'Fechar todos' : ICON.x)}</button>` : '';
     const head = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto"><span>Abertos <b>${list.length}</b></span>${closeAllBtn}</div>` : closeAllBtn;
     r.innerHTML = toggle + head + `<div class="rt-flat" data-rtzone="*" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px">` + list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : wide
-      ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
+      ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span>${TOP_BTN}<button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
       : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
       + (wide ? `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>` : `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`);
     return;
@@ -491,7 +493,7 @@ function renderRight() {
   r.innerHTML = toggle + rtSpaces().map(s => {
     const list = S.tabs.filter(t => t.space === s.id);
     if (!list.length && !dragging) return '';
-    return `<div class="rt-zone" data-rtzone="${esc(s.id)}" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px"><button type="button" class="rt-head" data-pick="${esc(s.id)}" title="Abrir uma página nova neste espaço">${esc(s.name)}<i>+ página nova</i></button>${list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`).join('')}${!list.length ? '<div class="rt-empty">Largar aqui</div>' : ''}</div>`;
+    return `<div class="rt-zone" data-rtzone="${esc(s.id)}" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px"><button type="button" class="rt-head" data-pick="${esc(s.id)}" title="Abrir uma página nova neste espaço">${esc(s.name)}<i>+ página nova</i></button>${list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span>${TOP_BTN}<button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`).join('')}${!list.length ? '<div class="rt-empty">Largar aqui</div>' : ''}</div>`;
   }).join('') + `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>`;
 }
 /* Arrastar: o separador "sai" da lista e segue o rato; os outros afastam-se para abrir o lugar onde vai ficar */
@@ -585,7 +587,7 @@ function rtEnd(cancel) {
   if (from !== space) { const sp = S.spaces.find(x => x.id === space); if (sp) toast('Movido para ' + sp.name); }
 }
 RT.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('[data-close]')) return;
+  if (e.button !== 0 || e.target.closest('[data-close],[data-totop],[data-rename]')) return;
   const c = e.target.closest('[data-rt]'); if (!c) return;
   rtDrag = { id: +c.dataset.rt, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, on: false, live: false };
 });
@@ -635,8 +637,21 @@ $('#right').addEventListener('dblclick', e => {
   const row = e.target.closest('#right [data-open]'); if (!row || !e.target.closest('.t') || !S.settings.rightWide) return;
   e.preventDefault(); rtRename(row);
 });
+// botão ↑: passa o separador para o topo da sua lista, sem arrastar
+function rtToTop(row) {
+  if (!row) return;
+  const id = +row.dataset.rt, zone = row.closest('[data-rtzone]');
+  const first = (zone || RT).querySelector('[data-rt]');
+  if (!first || first === row) return;
+  const space = zone ? zone.dataset.rtzone : '*';
+  first.before(row); RT.scrollTop = Math.min(RT.scrollTop, Math.max(0, row.offsetTop - 40));
+  Z.invoke('tab:move', id, space, +first.dataset.rt, null);
+  rightKey = '';
+}
 function onTabListClick(e) {
   if (rtDragged) return;   // acabou de arrastar: não abre o separador
+  const tp = e.target.closest('[data-totop]');
+  if (tp) { e.stopPropagation(); rtToTop(tp.closest('[data-rt]')); return; }
   const rn = e.target.closest('[data-rename]');
   if (rn) { e.stopPropagation(); const row = rn.closest('[data-open]'); if (row) rtRename(row); return; }
   if (e.target.closest('.rt-ren')) return;
