@@ -435,7 +435,7 @@ function rtBlock(t, extra) {
   return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div>${TOP_BTN}<button class="nb ren" type="button" data-rename title="Mudar o nome" aria-label="Mudar o nome">${ICON_PEN}</button><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
 }
 const ICON_TOP = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2.5h9M8 13.5V5.5M4.8 8.7 8 5.5l3.2 3.2"/></svg>';
-const TOP_BTN = '<button class="nb top" type="button" data-totop title="Passar para o topo" aria-label="Passar para o topo">' + ICON_TOP + '</button>';
+const TOP_BTN = '<button class="nb totop" type="button" data-totop title="Passar para o topo" aria-label="Passar para o topo">' + ICON_TOP + '</button>';
 const ICON_PEN = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
 // vai buscar as imagens e troca-as no sítio (sem redesenhar a barra)
 function rtThumbs(soon) {
