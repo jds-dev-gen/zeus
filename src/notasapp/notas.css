@@ -522,3 +522,4 @@ body:not(.focus) #dvBack { display: none; }
 .recbar.mini .rectime { font-size: 12px; font-weight: 500; color: var(--muted); }
 .recbar.mini:hover { background: var(--surface2); }
 .recbar:not([hidden]) + .right #recMeeting { display: none; }
+#saved .err { color: var(--danger, #d9443a); }

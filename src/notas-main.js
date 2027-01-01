@@ -56,7 +56,8 @@ function setupNotas(x) {
   h('setTema', v => (x.setTema ? x.setTema(str(v, 10)) : 'zeus'));
   h('list', () => serial(() => notas.scan()));
   h('search', q => notas.search(str(q, 200)));
-  h('read', async id => { const n = await notas.read(str(id, 40)); if (n && n.audio) n.audioUrl = fs.existsSync(n.audio) ? pathToFileURL(n.audio).href : ''; return n; });
+  // a leitura espera pelas gravações em curso: abrir uma nota logo depois de sair dela dá sempre o texto novo
+  h('read', async id => { const n = await serial(() => notas.read(str(id, 40))); if (n && n.audio) n.audioUrl = fs.existsSync(n.audio) ? pathToFileURL(n.audio).href : ''; return n; });
   h('create', (folder, title, html) => serial(() => notas.create(str(folder, 100), str(title, 200), str(html, 5e6))));
   const wordT = new Map();
   h('save', (id, patch, blocks) => serial(async () => {

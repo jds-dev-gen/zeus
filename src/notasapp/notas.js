@@ -538,10 +538,11 @@ async function openNote(id) {
   const n = await Z.read(id);
   if (tok !== openTok) return;   // entretanto abriu-se outra
   if (!n) { NC.delete(id); cur = null; showNote(null); return; }
-  NC.set(id, n);
+  if (!saveLive.has(id)) NC.set(id, n);
   if (cached && cur && cur.id === id) {
     // já está à vista: só se atualiza se o ficheiro mudou noutro sítio e não se escreveu entretanto
-    if (!dirty && (n.html !== cached.html || n.title !== cached.title)) { cur = n; showNote(n); }
+    // (nem há uma gravação desta nota ainda a caminho do disco — aí a memória é que tem o texto certo)
+    if (!dirty && !saveLive.has(id) && (n.html !== cached.html || n.title !== cached.title)) { cur = n; showNote(n); }
     else { cur.updated = n.updated; cur.folder = n.folder; cur.fav = n.fav; cur.audioUrl = n.audioUrl; renderMeta(); }
   } else { cur = n; showNote(n); applyResults(); }
   renderList();
@@ -619,6 +620,7 @@ function renderStatus() {
   $('#saved').innerHTML = saving ? 'A guardar…' : dirty ? 'Por guardar…' : `<span class="ok">✓ Guardado ${esc(where)}${L.where.wordCopy ? ', com cópia em Word' : ''}</span>`;
 }
 function touch() { if (!cur) return; dirty = true; renderStatus(); clearTimeout(saveT); saveT = setTimeout(save, 900); clearTimeout(outlT); outlT = setTimeout(renderOutline, 250); paginateSoon(); }
+const saveLive = new Map();   // notas com gravação a caminho do disco: id → quantas
 async function save() {
   clearTimeout(saveT);
   if (!cur || !dirty) return;
@@ -628,9 +630,18 @@ async function save() {
   const blocks = toBlocks(doc);
   { const c = NC.get(id) || Object.assign({}, cur); NC.set(id, Object.assign(c, { html, title })); }   // a memória fica já com o texto novo
   dirty = false; saving = true; renderStatus();
-  const r = await Z.save(id, { title, html }, blocks);
+  saveLive.set(id, (saveLive.get(id) || 0) + 1);
+  let r = null;
+  try { r = await Z.save(id, { title, html }, blocks); } catch (e) { r = null; }
+  { const k = (saveLive.get(id) || 1) - 1; if (k > 0) saveLive.set(id, k); else saveLive.delete(id); }
   saving = false;
-  if (r && cur && cur.id === id) { cur.title = r.title; cur.updated = r.updated; cur.folder = r.folder; }
+  if (!r) {
+    // não ficou gravada: volta a ficar por guardar (tenta outra vez daqui a pouco) e avisa — o texto continua à vista
+    if (cur && cur.id === id) { dirty = true; clearTimeout(saveT); saveT = setTimeout(save, 4000); }
+    renderStatus(); $('#saved').innerHTML = '<span class="err">⚠ Não consegui guardar — vou tentar outra vez</span>';
+    return;
+  }
+  if (cur && cur.id === id) { cur.title = r.title; cur.updated = r.updated; cur.folder = r.folder; }
   renderStatus();
   load();
 }

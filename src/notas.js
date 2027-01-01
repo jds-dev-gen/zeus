@@ -135,7 +135,10 @@ class Notas {
           c = { path: p, mtime: st.mtimeMs, size: st.size, id: n.id, title: n.title || f.replace(/\.html?$/i, ''), fav: n.fav, created: n.created || new Date(st.birthtimeMs || st.mtimeMs).toISOString(), audio: n.audio, excerpt: text.slice(0, 220), text: text.slice(0, 40000), words: (text.match(/\S+/g) || []).length };
           this.cache[p] = c;
         }
-        if (seen.has(c.id)) continue;   // cópia duplicada (o Drive às vezes cria "… (1).html"): fica a primeira
+        // cópia duplicada (o Drive às vezes cria "… (1).html"): fica sempre a mais recente, para a nota não
+        // saltar de um ficheiro para o outro entre leituras (era assim que alterações pareciam desaparecer)
+        const was = seen.get(c.id);
+        if (was && (was.updated > st.mtimeMs || (was.updated === st.mtimeMs && was.path.length <= p.length))) continue;
         seen.set(c.id, Object.assign({}, c, { folder: d.rel, updated: st.mtimeMs }));
       }
     }
