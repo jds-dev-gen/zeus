@@ -435,7 +435,8 @@ function rtBlock(t, extra) {
   return `<div class="rt rtb${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" ${extra || ''} title="${esc(title)}"><div class="rtb-img">${th ? `<img src="${th}" alt="" data-th>` : `<span class="rtb-fb">${favHTML(t, 26)}</span>`}</div><div class="rtb-t"><span class="fav">${favHTML(t)}</span><span class="t">${esc(title)}</span></div>${TOP_BTN}<button class="nb ren" type="button" data-rename title="Mudar o nome" aria-label="Mudar o nome">${ICON_PEN}</button><button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`;
 }
 const ICON_TOP = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2.5h9M8 13.5V5.5M4.8 8.7 8 5.5l3.2 3.2"/></svg>';
-const TOP_BTN = '<button class="nb totop" type="button" data-totop title="Passar para o topo" aria-label="Passar para o topo">' + ICON_TOP + '</button>';
+const ICON_BOT = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 13.5h9M8 2.5v8M4.8 7.3 8 10.5l3.2-3.2"/></svg>';
+const TOP_BTN = '<button class="nb totop" type="button" data-totop title="Passar para o topo" aria-label="Passar para o topo">' + ICON_TOP + '</button>' + '<button class="nb tobot" type="button" data-tobot title="Passar para o fundo" aria-label="Passar para o fundo">' + ICON_BOT + '</button>';
 const ICON_PEN = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>';
 // vai buscar as imagens e troca-as no sítio (sem redesenhar a barra)
 function rtThumbs(soon) {
@@ -499,12 +500,16 @@ function renderRight() {
 /* Arrastar: o separador "sai" da lista e segue o rato; os outros afastam-se para abrir o lugar onde vai ficar */
 const RT = $('#right');
 // posição de cada linha antes de mexer, para animar a deslocação (FLIP)
+// posição de "layout" (sem as animações a meio), relativa ao ecrã
+function rtLayoutTop(el) { let t = 0, e = el; while (e) { t += e.offsetTop; e = e.offsetParent; } return t; }
 function rtSnap() { const m = new Map(); RT.querySelectorAll('[data-rt], .rt-head, .rt-sp-l, .rt-empty, .rt-ph').forEach(el => m.set(el, el.getBoundingClientRect().top)); return m; }
 function rtAnimate(before) {
+  // primeiro pára as animações antigas, para medir onde cada linha fica mesmo
+  before.forEach((top, el) => { if (el.isConnected && el.getAnimations) el.getAnimations().forEach(a => a.cancel()); });
   before.forEach((top, el) => {
     if (!el.isConnected || el === rtDrag.el) return;
     const dy = top - el.getBoundingClientRect().top;
-    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (Math.abs(dy) > 0.5) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 190, easing: 'cubic-bezier(.2,.9,.25,1)' });
   });
 }
 // onde fica o lugar vazio: espaço por baixo do ponteiro e antes de que separador
@@ -513,7 +518,9 @@ function rtSpot(x, y) {
   const z = el && el.closest('[data-rtzone]'); if (!z) return null;
   const rows = [...z.querySelectorAll('[data-rt]')].filter(c => c !== rtDrag.el);
   let before = null;
-  for (const c of rows) { const r = c.getBoundingClientRect(); if (y < r.top + r.height / 2) { before = c; break; } }
+  // compara com o sítio final de cada linha (não com onde ela está a meio da animação), para o lugar não saltitar
+  const zr = z.getBoundingClientRect(), zt = rtLayoutTop(z);
+  for (const c of rows) { const top = zr.top + rtLayoutTop(c) - zt; if (y < top + c.offsetHeight / 2) { before = c; break; } }
   return { z, before };
 }
 function rtPlace(spot) {
@@ -587,7 +594,7 @@ function rtEnd(cancel) {
   if (from !== space) { const sp = S.spaces.find(x => x.id === space); if (sp) toast('Movido para ' + sp.name); }
 }
 RT.addEventListener('pointerdown', e => {
-  if (e.button !== 0 || e.target.closest('[data-close],[data-totop],[data-rename]')) return;
+  if (e.button !== 0 || e.target.closest('[data-close],[data-totop],[data-tobot],[data-rename]')) return;
   const c = e.target.closest('[data-rt]'); if (!c) return;
   rtDrag = { id: +c.dataset.rt, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, on: false, live: false };
 });
@@ -648,10 +655,23 @@ function rtToTop(row) {
   Z.invoke('tab:move', id, space, +first.dataset.rt, null);
   rightKey = '';
 }
+// botão ↓: passa o separador para o fim da sua lista
+function rtToBottom(row) {
+  if (!row) return;
+  const id = +row.dataset.rt, zone = row.closest('[data-rtzone]');
+  const rows = [...(zone || RT).querySelectorAll('[data-rt]')], last = rows[rows.length - 1];
+  if (!last || last === row) return;
+  const space = zone ? zone.dataset.rtzone : '*';
+  last.after(row);
+  Z.invoke('tab:move', id, space, null, +last.dataset.rt);
+  rightKey = '';
+}
 function onTabListClick(e) {
   if (rtDragged) return;   // acabou de arrastar: não abre o separador
   const tp = e.target.closest('[data-totop]');
   if (tp) { e.stopPropagation(); rtToTop(tp.closest('[data-rt]')); return; }
+  const bt = e.target.closest('[data-tobot]');
+  if (bt) { e.stopPropagation(); rtToBottom(bt.closest('[data-rt]')); return; }
   const rn = e.target.closest('[data-rename]');
   if (rn) { e.stopPropagation(); const row = rn.closest('[data-open]'); if (row) rtRename(row); return; }
   if (e.target.closest('.rt-ren')) return;
