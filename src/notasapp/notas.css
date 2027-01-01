@@ -528,3 +528,6 @@ body:not(.focus) #dvBack { display: none; }
 .ligrip:hover { opacity: 1; color: var(--muted); background: var(--surface2, rgba(127,127,127,.12)); }
 body.li-dragging, body.li-dragging * { cursor: grabbing !important; user-select: none !important; }
 .doc li.li-drag { background: var(--surface2, rgba(127,127,127,.12)); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.12); position: relative; z-index: 2; }
+/* linha separadora entre secções */
+.doc hr { border: 0; height: 1px; background: var(--line2, rgba(127,127,127,.35)); margin: 26px 0; }
+.doc hr:hover { background: var(--muted); }

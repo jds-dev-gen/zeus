@@ -59,9 +59,9 @@ function when(ms) {
 /* ================================================================== */
 /* Limpeza do HTML: só ficam as formatações que o editor sabe fazer      */
 /* ================================================================== */
-const KEEP = { P: 'p', DIV: 'p', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h3', UL: 'ul', OL: 'ol', LI: 'li', BLOCKQUOTE: 'blockquote', BR: 'br', B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', A: 'a', SPAN: 'span', FONT: 'span', MARK: 'span' };
+const KEEP = { P: 'p', DIV: 'p', H1: 'h1', H2: 'h2', H3: 'h3', H4: 'h3', UL: 'ul', OL: 'ol', LI: 'li', BLOCKQUOTE: 'blockquote', HR: 'hr', BR: 'br', B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', S: 's', STRIKE: 's', DEL: 's', A: 'a', SPAN: 'span', FONT: 'span', MARK: 'span' };
 const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'NOSCRIPT', 'TEMPLATE', 'SVG', 'MATH', 'IMG', 'VIDEO', 'AUDIO', 'CANVAS', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'META', 'LINK', 'TITLE', 'HEAD']);
-const BLOCK = new Set(['p', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote']);
+const BLOCK = new Set(['p', 'h1', 'h2', 'h3', 'ul', 'ol', 'li', 'blockquote', 'hr']);
 const okColor = c => { c = String(c || '').trim(); return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i.test(c) && !/rgba\([^)]*,\s*0\s*\)/i.test(c) ? c : ''; };
 const NAMED_SIZE = { 'x-small': 12, small: 14, medium: 16, large: 18, 'x-large': 24, 'xx-large': 32, 'xxx-large': 40 };
 function okSize(v) {
@@ -203,6 +203,7 @@ function toBlocks(root) {
   };
   for (const el of root.children) {
     const T = el.tagName;
+    if (T === 'HR') { out.push({ t: 'hr' }); continue; }
     if (T === 'UL' || T === 'OL') list(el, 0);
     else if (T === 'H1' || T === 'H2' || T === 'H3') out.push({ t: T.toLowerCase(), runs: runsOf(el, el) });
     else if (T === 'BLOCKQUOTE') {
@@ -980,6 +981,7 @@ $('#tools').addEventListener('click', e => {
   else if (['bold', 'italic', 'underline', 'strikeThrough'].includes(c)) { css(false); exec(c); }
   else if (c === 'h1' || c === 'h2' || c === 'h3') { const blk = closestIn(getSelection().anchorNode, c); exec('formatBlock', blk ? 'p' : c); }
   else if (c === 'quote') { const blk = closestIn(getSelection().anchorNode, 'blockquote'); exec('formatBlock', blk ? 'p' : 'blockquote'); }
+  else if (c === 'hr') insertRule();
   else if (c === 'ul' || c === 'ol' || c === 'todo') {
     const a = getSelection().anchorNode, s0 = getSelection();
     const list = closestIn(a, 'ul, ol');
@@ -1086,6 +1088,20 @@ function sizePop(b) {
   openPop(b, `<div class="sizes">${SIZES.map(s => `<button type="button" data-size="${s}" class="${s === now ? 'on' : ''}" style="font-size:${Math.min(PX(s), 24)}px;font-family:Arial">${s} pt${s === BASE ? ' <span style="color:var(--muted);font-size:11px">normal</span>' : ''}</button>`).join('')}</div>`);
 }
 /* estilo do parágrafo: Texto normal tira o título (como o «Normal text» do Google Docs) */
+// linha separadora entre secções: entra a seguir ao parágrafo onde está o cursor (ou no lugar dele, se estiver vazio)
+function insertRule() {
+  let blk = closestIn(getSelection().anchorNode, 'p, h1, h2, h3, blockquote, ul, ol');
+  while (blk && blk.parentElement && blk.parentElement !== doc) blk = blk.parentElement;
+  const hr = document.createElement('hr');
+  if (blk && blk.parentElement === doc) {
+    if (blk.tagName === 'P' && !blk.textContent.trim()) blk.before(hr); else blk.after(hr);
+  } else doc.appendChild(hr);
+  let nx = hr.nextElementSibling;
+  if (!nx || nx.tagName !== 'P') { nx = document.createElement('p'); nx.appendChild(document.createElement('br')); hr.after(nx); }
+  if (blk && blk.tagName === 'P' && !blk.textContent.trim() && blk !== nx) blk.remove();
+  caretIn(nx, false);
+  touch();
+}
 const PSTYLES = [['p', 'Texto normal', '⌘⌥0'], ['h1', 'Título', '⌘⌥1'], ['h2', 'Título 2', '⌘⌥2'], ['h3', 'Título 3', '⌘⌥3'], ['blockquote', 'Citação', '']];
 function curPStyle() {
   const s = getSelection(); const n = s.rangeCount ? s.anchorNode : null;
@@ -2046,3 +2062,13 @@ document.addEventListener('change', async e => {
     touch();
   });
 })();
+
+// escrever «---» (ou «***») num parágrafo e carregar Enter cria uma linha separadora
+doc.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  const p = closestIn(getSelection().anchorNode, 'p');
+  if (!p || p.parentElement !== doc || !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(p.textContent)) return;
+  e.preventDefault();
+  p.textContent = ''; p.appendChild(document.createElement('br')); caretIn(p, false);
+  insertRule();
+}, true);
