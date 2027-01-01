@@ -523,3 +523,8 @@ body:not(.focus) #dvBack { display: none; }
 .recbar.mini:hover { background: var(--surface2); }
 .recbar:not([hidden]) + .right #recMeeting { display: none; }
 #saved .err { color: var(--danger, #d9443a); }
+/* pega para reordenar itens de listas */
+.ligrip { position: fixed; z-index: 40; width: 16px; height: 20px; display: grid; place-items: center; border-radius: 4px; color: var(--faint); cursor: grab; opacity: .75; touch-action: none; user-select: none; }
+.ligrip:hover { opacity: 1; color: var(--muted); background: var(--surface2, rgba(127,127,127,.12)); }
+body.li-dragging, body.li-dragging * { cursor: grabbing !important; user-select: none !important; }
+.doc li.li-drag { background: var(--surface2, rgba(127,127,127,.12)); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.12); position: relative; z-index: 2; }

@@ -1970,3 +1970,79 @@ document.addEventListener('change', async e => {
   nToast(`${ids.length} nota${ids.length === 1 ? '' : 's'} movida${ids.length === 1 ? '' : 's'} para «${to ? fNice(to) : 'Sem pasta'}».`);
 });
 { const mo = new MutationObserver(() => { if (selItems().some(el => !el.querySelector(':scope > .selck'))) paintSel(); }); mo.observe($('#list'), { childList: true, subtree: true }); mo.observe($('#drive'), { childList: true, subtree: true }); }
+
+/* ---------- reordenar itens de listas (tarefas, pontos, números): pega «⠿» à esquerda ou ⌥⇧↑/↓ ---------- */
+(() => {
+  const grip = document.createElement('div');
+  grip.className = 'ligrip'; grip.hidden = true; grip.title = 'Arrasta para mudar a ordem (ou ⌥⇧↑ / ⌥⇧↓)';
+  grip.innerHTML = '<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.3"/><circle cx="7.5" cy="2.5" r="1.3"/><circle cx="2.5" cy="7" r="1.3"/><circle cx="7.5" cy="7" r="1.3"/><circle cx="2.5" cy="11.5" r="1.3"/><circle cx="7.5" cy="11.5" r="1.3"/></svg>';
+  document.body.appendChild(grip);
+  let hov = null, drag = null;
+  const itemOf = n => { const li = n && n.nodeType === 1 ? n.closest('li') : n && n.parentElement && n.parentElement.closest('li'); return li && doc.contains(li) && /^(UL|OL)$/.test(li.parentElement.tagName) ? li : null; };
+  const place = li => {
+    const r = li.getBoundingClientRect(), cs = getComputedStyle(li);
+    const lh = parseFloat(cs.lineHeight) || 24;
+    const todo = li.parentElement.classList.contains('todo');
+    grip.style.left = (r.left - (todo ? 20 : 34)) + 'px';
+    grip.style.top = (r.top + Math.max(0, (lh - 20) / 2)) + 'px';
+    grip.hidden = false;
+  };
+  // esconde-se com um pequeno atraso, para dar tempo de levar o rato do texto até à pega
+  let hideT = null;
+  const hideSoon = () => { clearTimeout(hideT); hideT = setTimeout(() => { if (!drag && !grip.matches(':hover')) { hov = null; grip.hidden = true; } }, 350); };
+  doc.addEventListener('mousemove', e => {
+    if (drag) return;
+    const li = itemOf(e.target);
+    if (li) { clearTimeout(hideT); hov = li; place(li); } else hideSoon();
+  });
+  doc.addEventListener('mouseleave', () => { if (!drag) hideSoon(); });
+  grip.addEventListener('mouseenter', () => clearTimeout(hideT));
+  grip.addEventListener('mouseleave', () => { if (!drag) hideSoon(); });
+  document.addEventListener('scroll', () => { if (hov && hov.isConnected) place(hov); else if (!drag) grip.hidden = true; }, true);
+  // as outras linhas deslizam para o lugar novo
+  const flip = (list, fn) => {
+    const items = [...list.children], before = new Map(items.map(x => [x, x.getBoundingClientRect().top]));
+    fn();
+    items.forEach(x => { if (x === (drag && drag.li)) return; x.getAnimations().forEach(a => a.cancel()); const dy = before.get(x) - x.getBoundingClientRect().top; if (Math.abs(dy) > .5) x.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 170, easing: 'cubic-bezier(.2,.9,.25,1)' }); });
+  };
+  grip.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !hov) return;
+    e.preventDefault();
+    drag = { li: hov, list: hov.parentElement, moved: false };
+    grip.setPointerCapture(e.pointerId);
+    drag.li.classList.add('li-drag'); document.body.classList.add('li-dragging');
+  });
+  grip.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const sibs = [...drag.list.children].filter(x => x !== drag.li && x.tagName === 'LI');
+    let ref = null;
+    // posição final de cada linha (sem a animação a meio), para a ordem não saltitar
+    const lay = el => { let t = 0; for (let x = el; x; x = x.offsetParent) t += x.offsetTop; return t; };
+    const lt = drag.list.getBoundingClientRect().top, l0 = lay(drag.list);
+    for (const s of sibs) { const top = lt + lay(s) - l0; if (e.clientY < top + s.offsetHeight / 2) { ref = s; break; } }
+    const now = drag.li.nextElementSibling === ref || (!ref && !drag.li.nextElementSibling);
+    if (!now) { flip(drag.list, () => drag.list.insertBefore(drag.li, ref)); drag.moved = true; }
+    place(drag.li);
+  });
+  const end = () => {
+    if (!drag) return;
+    drag.li.classList.remove('li-drag'); if (!drag.li.getAttribute('class')) drag.li.removeAttribute('class');
+    document.body.classList.remove('li-dragging');
+    const moved = drag.moved; drag = null;
+    if (moved) touch();
+  };
+  grip.addEventListener('pointerup', end); grip.addEventListener('pointercancel', end);
+  // teclado: ⌥⇧↑ / ⌥⇧↓ sobe ou desce o item onde está o cursor
+  doc.addEventListener('keydown', e => {
+    if (!e.altKey || !e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    const li = itemOf(getSelection().anchorNode); if (!li) return;
+    e.preventDefault();
+    const s = getSelection(), r0 = s.rangeCount ? s.getRangeAt(0) : null;
+    const r = r0 ? { a: r0.startContainer, ao: r0.startOffset, b: r0.endContainer, bo: r0.endOffset } : null;
+    const other = e.key === 'ArrowUp' ? li.previousElementSibling : li.nextElementSibling;
+    if (!other || other.tagName !== 'LI') return;
+    flip(li.parentElement, () => { if (e.key === 'ArrowUp') li.parentElement.insertBefore(li, other); else li.parentElement.insertBefore(other, li); });
+    if (r) { try { const x = document.createRange(); x.setStart(r.a, r.ao); x.setEnd(r.b, r.bo); s.removeAllRanges(); s.addRange(x); } catch (err) { /* ok */ } }
+    touch();
+  });
+})();
