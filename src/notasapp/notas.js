@@ -120,6 +120,7 @@ function cleanInto(src, dst, doc) {
       if (!el.className && !st) { cleanInto(n, dst, doc); continue; }   // <span> sem nada: desfaz-se
     }
     if (tag === 'ul' && /\btodo\b/.test(n.getAttribute('class') || '')) el.className = 'todo';
+    if (tag === 'hr') { const m = /\bhw([234])\b/.exec(n.getAttribute('class') || ''); if (m) el.className = 'hw' + m[1]; }
     if (tag === 'li' && n.hasAttribute('data-done')) el.setAttribute('data-done', '');
     if (/^(p|h1|h2|h3|li|blockquote)$/.test(tag) && n.style) { const bs = blockStyle(n, tag); if (bs) el.setAttribute('style', bs); }
     cleanInto(n, el, doc);
@@ -203,7 +204,7 @@ function toBlocks(root) {
   };
   for (const el of root.children) {
     const T = el.tagName;
-    if (T === 'HR') { out.push({ t: 'hr' }); continue; }
+    if (T === 'HR') { const m = /\bhw([234])\b/.exec(el.className || ''); out.push({ t: 'hr', w: m ? +m[1] : 1 }); continue; }
     if (T === 'UL' || T === 'OL') list(el, 0);
     else if (T === 'H1' || T === 'H2' || T === 'H3') out.push({ t: T.toLowerCase(), runs: runsOf(el, el) });
     else if (T === 'BLOCKQUOTE') {
@@ -981,7 +982,7 @@ $('#tools').addEventListener('click', e => {
   else if (['bold', 'italic', 'underline', 'strikeThrough'].includes(c)) { css(false); exec(c); }
   else if (c === 'h1' || c === 'h2' || c === 'h3') { const blk = closestIn(getSelection().anchorNode, c); exec('formatBlock', blk ? 'p' : c); }
   else if (c === 'quote') { const blk = closestIn(getSelection().anchorNode, 'blockquote'); exec('formatBlock', blk ? 'p' : 'blockquote'); }
-  else if (c === 'hr') insertRule();
+  else if (c === 'hr') return rulePop(b);
   else if (c === 'ul' || c === 'ol' || c === 'todo') {
     const a = getSelection().anchorNode, s0 = getSelection();
     const list = closestIn(a, 'ul, ol');
@@ -1089,10 +1090,11 @@ function sizePop(b) {
 }
 /* estilo do parágrafo: Texto normal tira o título (como o «Normal text» do Google Docs) */
 // linha separadora entre secções: entra a seguir ao parágrafo onde está o cursor (ou no lugar dele, se estiver vazio)
-function insertRule() {
+function insertRule(w) {
+  if (w == null) w = ruleW();
   let blk = closestIn(getSelection().anchorNode, 'p, h1, h2, h3, blockquote, ul, ol');
   while (blk && blk.parentElement && blk.parentElement !== doc) blk = blk.parentElement;
-  const hr = document.createElement('hr');
+  const hr = document.createElement('hr'); if (w > 1) hr.className = 'hw' + w;
   if (blk && blk.parentElement === doc) {
     if (blk.tagName === 'P' && !blk.textContent.trim()) blk.before(hr); else blk.after(hr);
   } else doc.appendChild(hr);
@@ -1102,6 +1104,23 @@ function insertRule() {
   caretIn(nx, false);
   touch();
 }
+const RULE_W = [[1, 'Fina'], [2, 'Média'], [3, 'Grossa'], [4, 'Muito grossa']];
+const ruleW = () => { try { return +localStorage.getItem('notas.rulew') || 1; } catch (e) { return 1; } };
+// escolher a grossura: ao inserir (botão da barra) ou ao clicar numa linha que já está na nota
+function rulePop(anchor, hr) {
+  const now = hr ? (+((/\bhw([234])\b/.exec(hr.className) || [])[1]) || 1) : ruleW();
+  ruleFor = hr || null;
+  openPop(anchor, `<div class="temas rulew"><div class="hd">${hr ? 'Grossura desta linha' : 'Inserir linha separadora'}</div>${RULE_W.map(([w, n]) => `<button type="button" data-rulew="${w}" class="${w === now ? 'on' : ''}"><i>${w === now ? '✓' : ''}</i><span class="rl"><b style="height:${w === 1 ? 1 : w === 2 ? 2 : w === 3 ? 3.5 : 6}px"></b></span>${n}</button>`).join('')}${hr ? '<hr><button type="button" data-rulew="del"><i></i><span class="mut">Apagar esta linha</span></button>' : ''}</div>`);
+}
+let ruleFor = null;
+function setRule(v) {
+  if (v === 'del') { if (ruleFor) { const nx = ruleFor.nextElementSibling; ruleFor.remove(); if (nx) caretIn(nx, false); touch(); } return; }
+  const w = +v;
+  try { localStorage.setItem('notas.rulew', String(w)); } catch (e) { /* ok */ }
+  if (ruleFor) { ruleFor.className = w > 1 ? 'hw' + w : ''; if (!ruleFor.className) ruleFor.removeAttribute('class'); touch(); }
+  else { restoreRange(); insertRule(w); }
+}
+doc.addEventListener('click', e => { const hr = e.target.closest && e.target.closest('hr'); if (hr && doc.contains(hr)) { e.preventDefault(); rulePop(hr, hr); } });
 const PSTYLES = [['p', 'Texto normal', '⌘⌥0'], ['h1', 'Título', '⌘⌥1'], ['h2', 'Título 2', '⌘⌥2'], ['h3', 'Título 3', '⌘⌥3'], ['blockquote', 'Citação', '']];
 function curPStyle() {
   const s = getSelection(); const n = s.rangeCount ? s.anchorNode : null;
@@ -1174,6 +1193,7 @@ function linkPop(b) {
 }
 pop.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.rulew) { setRule(b.dataset.rulew); closePop(); return; }
   if (b.dataset.size) { applySize(+b.dataset.size); closePop(); }
   else if (b.dataset.vista) { setVista(b.dataset.vista); closePop(); }
   else if (b.dataset.pstyle) { setPStyle(b.dataset.pstyle); closePop(); }

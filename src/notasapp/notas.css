@@ -529,5 +529,12 @@ body:not(.focus) #dvBack { display: none; }
 body.li-dragging, body.li-dragging * { cursor: grabbing !important; user-select: none !important; }
 .doc li.li-drag { background: var(--surface2, rgba(127,127,127,.12)); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.12); position: relative; z-index: 2; }
 /* linha separadora entre secções */
-.doc hr { border: 0; height: 1px; background: var(--line2, rgba(127,127,127,.35)); margin: 26px 0; }
-.doc hr:hover { background: var(--muted); }
+.doc hr { border: 0; height: 1px; padding: 8px 0; background: var(--line2, rgba(127,127,127,.35)); background-clip: content-box; margin: 18px 0; box-sizing: content-box; }
+.doc hr:hover { background-color: var(--muted); }
+.doc hr { cursor: pointer; }
+.doc hr.hw2 { height: 2px; }
+.doc hr.hw3 { height: 3.5px; background-color: var(--muted); }
+.doc hr.hw4 { height: 6px; background-color: var(--muted); }
+.pop .rulew button { display: flex; align-items: center; gap: 10px; }
+.pop .rulew .rl { width: 64px; display: flex; align-items: center; }
+.pop .rulew .rl b { display: block; width: 100%; background: currentColor; border-radius: 3px; opacity: .8; }

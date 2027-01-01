@@ -58,7 +58,7 @@ async function buildDocx(title, blocks) {
         children.push(new Paragraph({ bullet: { level: lvl }, children: runs(b.runs), spacing: { after: 60 } }));
       }
     } else if (t === 'hr') {
-      children.push(new Paragraph({ spacing: { before: 200, after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: 'CCCCCC', space: 1 } }, children: [] }));
+      children.push(new Paragraph({ spacing: { before: 200, after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: [6, 6, 12, 20, 36][b.w | 0] || 6, color: (b.w | 0) > 1 ? '999999' : 'CCCCCC', space: 1 } }, children: [] }));
     } else if (t === 'quote') {
       children.push(new Paragraph({
         indent: { left: 400 }, spacing: { before: 120, after: 120 },
