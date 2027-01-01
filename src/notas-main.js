@@ -542,7 +542,9 @@ function setupNotas(x) {
       }
       for (const n of d.notes) {
         const cur = notas.info(n.id), m = mirror.notes[n.id];
-        const localUpdated = m ? m.updated : (cur ? Math.round(cur.updated) : 0);
+        // conta a data do ficheiro agora (não só a da última sincronização): se a nota foi editada no Mac
+        // entretanto, uma versão de fora mais antiga nunca passa por cima dela
+        const localUpdated = Math.max(m ? m.updated : 0, cur ? Math.round(cur.updated) : 0);
         try {
           if (!cur) await notas.importNote(n);
           else if (n.updated > localUpdated) {
