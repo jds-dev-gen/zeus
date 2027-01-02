@@ -468,7 +468,8 @@ function renderRight() {
   const blocks = rtBlocks(); r.classList.toggle('blocks', blocks); if (blocks) rtThumbs(true);
   r.classList.toggle('rt-dragging', dragging);
   const toggle0 = `<button class="rt rt-toggle" type="button" data-rtoggle title="${wide ? 'Só ícones (a página fica mais larga)' : 'Mostrar os títulos'}" aria-label="${wide ? 'Mostrar só os ícones' : 'Mostrar os títulos'}">${wide ? '<span class="arr">›</span><span class="t">Só ícones</span>' : '<span class="arr">‹</span>'}</button>`;
-  const toggle = wide ? `<div class="rt-toprow">${toggle0}${rtViewBtn()}${rtFindBtn()}</div>` : toggle0;
+  const toggle = wide ? `<div class="rt-toprow">${toggle0}${rtViewBtn()}${rtBlocks() ? rtStripBtn() : ''}${rtFindBtn()}</div>${rtStripRow()}` : toggle0;
+  r.dataset.strip = S.settings.rtbStrip || 'ardosia';
   const dragCls = () => '';
   if (simpleLay()) {
     // layout simples: sem espaços — só a lista de todos os separadores abertos neste contexto
@@ -499,6 +500,22 @@ function renderRight() {
   }).join('');
   rtFindApply();
 }
+/* Cor da faixa do nome nos blocos (escolhe-se na paleta do topo da barra) */
+const RT_STRIPS = [['ardosia', 'Ardósia'], ['azul', 'Azul'], ['grafite', 'Grafite'], ['petroleo', 'Petróleo'], ['ameixa', 'Ameixa'], ['vinho', 'Vinho'], ['areia', 'Areia'], ['claro', 'Claro']];
+let rtStripOpen = false;
+function rtStripBtn() { return `<button type="button" class="rt-findbtn rt-stripbtn${rtStripOpen ? ' on' : ''}" data-rtstrip title="Cor da faixa dos títulos" aria-label="Cor da faixa dos títulos"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5C21 6.6 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor"/><circle cx="11" cy="7" r="1.2" fill="currentColor"/><circle cx="16" cy="8.5" r="1.2" fill="currentColor"/></svg></button>`; }
+function rtStripRow() {
+  if (!rtStripOpen || !rtBlocks()) return '';
+  const cur = S.settings.rtbStrip || 'ardosia';
+  return `<div class="rt-striprow" role="radiogroup" aria-label="Cor da faixa dos títulos">${RT_STRIPS.map(([k, n]) => `<button type="button" class="rt-sw sw-${k}${k === cur ? ' on' : ''}" data-rtsw="${k}" role="radio" aria-checked="${k === cur}" title="${n}" aria-label="${n}"></button>`).join('')}</div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-rtstrip],[data-rtsw]'); if (!t) return;
+  e.stopPropagation();
+  if (t.dataset.rtsw) { S.settings.rtbStrip = t.dataset.rtsw; Z.invoke('settings:set', { rtbStrip: t.dataset.rtsw }); }
+  else rtStripOpen = !rtStripOpen;
+  rightKey = ''; renderRight();
+}, true);
 /* Procurar nos separadores abertos (barra da direita): filtra pelo título ou pelo endereço */
 const rtFind = { open: false, q: '' };
 const rtNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

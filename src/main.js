@@ -71,7 +71,8 @@ const DEFAULT_SPACES = [
 const DEFAULT_SETTINGS = {
   tabMode: 'mosaic',          // mosaic | top | right
   rightWide: true,            // separadores à direita: true = com títulos (com zoom ajustado), false = só ícones
-  rightBlocks: false,         // separadores à direita, com títulos: em blocos grandes com a imagem da página
+  rightBlocks: false,
+  rtbStrip: 'ardosia',        // cor da faixa do nome nos blocos da barra da direita         // separadores à direita, com títulos: em blocos grandes com a imagem da página
   rightZoom: true,            // com os títulos à direita, reduzir o zoom das páginas para manterem o aspeto de computador
   theme: 'dark',              // dark | light | system
   skin: 'classico',           // classico (preto e branco) | olimpo (vidro, luzes e cor, como o Olimpo)
@@ -3856,6 +3857,7 @@ function setupIPC() {
     if ('skin' in clean && !['classico', 'olimpo'].includes(clean.skin)) delete clean.skin;
     if ('skinCor' in clean && !['olimpo', 'oceano', 'lavanda', 'aurora', 'floresta', 'poente', 'rubi', 'areia', 'grafite'].includes(clean.skinCor)) delete clean.skinCor;
     if ('ctxThemes' in clean) { const o = {}; const v = clean.ctxThemes; if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) if (['obs', 'pes'].includes(x)) o[String(k).slice(0, 40)] = x; clean.ctxThemes = o; }
+    if ('rtbStrip' in clean && !['ardosia', 'azul', 'grafite', 'petroleo', 'ameixa', 'vinho', 'areia', 'claro'].includes(clean.rtbStrip)) delete clean.rtbStrip;
     if ('notasTema' in clean && !['zeus', 'claro', 'escuro'].includes(clean.notasTema)) delete clean.notasTema;
     if ('skin' in clean && !('theme' in clean)) clean.theme = S.settings.theme;   // a skin muda o tema das apps internas (escuro)
     if ('barColor' in clean && !['neutro', 'cinza', 'ardosia', 'salva', 'areia', 'noite', 'vinho', 'custom'].includes(clean.barColor)) delete clean.barColor;
