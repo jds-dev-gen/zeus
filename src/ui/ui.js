@@ -476,11 +476,11 @@ function renderRight() {
     const list = S.tabs.filter(t => ids.has(t.space));
     const closeAllBtn = list.length > 1 ? `<button type="button" class="rt-closeall ${rtCloseArm ? 'arm' : ''}" data-closeall title="Fechar todos os separadores de ${esc(CTX_INFO[ctxK()].name)} (podes reabri-los com ⇧⌘T)">${rtCloseArm ? (wide ? 'Fechar ' + list.length + '?' : '✓') : (wide ? 'Fechar todos' : ICON.x)}</button>` : '';
     const head0 = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto"><span>Abertos <b>${list.length}</b></span>${closeAllBtn}</div>` : closeAllBtn;
-    const head = wide ? `<div class="rt-stick">${rtFind.open ? `<div class="rt-findrow">${rtFindBox()}</div>` : ''}${head0}</div>` : head0;
+    const head = wide ? `<div class="rt-stick">${`<button class="rt rt-newtop" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span><kbd>⌘T</kbd></button>`}${rtFind.open ? `<div class="rt-findrow">${rtFindBox()}</div>` : ''}${head0}</div>` : head0;
     r.innerHTML = toggle + head + `<div class="rt-flat" data-rtzone="*" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px">` + list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : wide
       ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span>${TOP_BTN}<button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
       : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
-      + (wide ? `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>` : `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`);
+      + (wide ? '' : `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`);
     rtFindApply(); return;
   }
   if (!wide) {
@@ -492,11 +492,11 @@ function renderRight() {
     }).join('') + `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`;
     return;
   }
-  r.innerHTML = toggle + (rtFind.open ? `<div class="rt-findrow">${rtFindBox()}</div>` : '') + rtSpaces().map(s => {
+  r.innerHTML = toggle + `<div class="rt-stick">${`<button class="rt rt-newtop" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span><kbd>⌘T</kbd></button>`}${rtFind.open ? `<div class="rt-findrow">${rtFindBox()}</div>` : ''}</div>` + rtSpaces().map(s => {
     const list = S.tabs.filter(t => t.space === s.id);
     if (!list.length && !dragging) return '';
     return `<div class="rt-zone" data-rtzone="${esc(s.id)}" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px"><button type="button" class="rt-head" data-pick="${esc(s.id)}" title="Abrir uma página nova neste espaço">${esc(s.name)}<i>+ página nova</i></button>${list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span>${TOP_BTN}<button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`).join('')}${!list.length ? '<div class="rt-empty">Largar aqui</div>' : ''}</div>`;
-  }).join('') + `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>`;
+  }).join('');
   rtFindApply();
 }
 /* Procurar nos separadores abertos (barra da direita): filtra pelo título ou pelo endereço */
