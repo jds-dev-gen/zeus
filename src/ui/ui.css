@@ -1031,3 +1031,22 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 #right.rt-dragging .rt .ren { display: none !important; }
 /* «Abertos N» fica sempre à vista no topo da barra da direita, mesmo a fazer scroll */
 #right .rt-flat-h { position: sticky; top: -10px; z-index: 6; margin: -4px -6px -6px; padding: 12px 8px 8px 16px; background: var(--bg); box-shadow: 0 1px 0 var(--line); }
+/* procurar nos separadores abertos */
+.rt-findbtn { margin-left: auto; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.rt-findbtn:hover, .rt-findbtn.on { background: var(--surface2); color: var(--fg); }
+.rt-flat-h { flex-wrap: wrap; }
+.rt-flat-h .rt-findbtn + .rt-closeall { margin-left: 4px; }
+.rt-find { flex-basis: 100%; display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0 10px; height: 32px; border-radius: 9px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--line2); }
+.rt-find:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent, #3b82f6); }
+.rt-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: 400 13px var(--font); letter-spacing: 0; text-transform: none; }
+.rt-find input::-webkit-search-cancel-button { display: none; }
+.rt-findn { font: 500 11px var(--font); letter-spacing: 0; text-transform: none; color: var(--muted); white-space: nowrap; }
+.rt-findrow { position: sticky; top: -10px; z-index: 6; background: var(--bg); padding: 2px 0 8px; }
+#right .rt-hide { display: none !important; }
+#right.rt-finding .rt-first { box-shadow: inset 0 0 0 2px var(--accent, #3b82f6); }
+
+/* topo fixo da lista (procurar + «Abertos N») */
+#right .rt-stick { position: sticky; top: -10px; z-index: 6; margin: -4px -6px -6px; padding: 10px 6px 0; background: var(--bg); box-shadow: 0 1px 0 var(--line); }
+#right .rt-stick .rt-flat-h { position: static; margin: 0; padding: 4px 4px 8px 10px; background: none; box-shadow: none; flex-wrap: nowrap; }
+#right .rt-stick .rt-findrow { position: static; padding: 0 0 2px; background: none; }
+.rt-findrow .rt-find { margin-top: 0; }

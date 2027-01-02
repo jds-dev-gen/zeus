@@ -468,19 +468,20 @@ function renderRight() {
   const blocks = rtBlocks(); r.classList.toggle('blocks', blocks); if (blocks) rtThumbs(true);
   r.classList.toggle('rt-dragging', dragging);
   const toggle0 = `<button class="rt rt-toggle" type="button" data-rtoggle title="${wide ? 'Só ícones (a página fica mais larga)' : 'Mostrar os títulos'}" aria-label="${wide ? 'Mostrar só os ícones' : 'Mostrar os títulos'}">${wide ? '<span class="arr">›</span><span class="t">Só ícones</span>' : '<span class="arr">‹</span>'}</button>`;
-  const toggle = wide ? `<div class="rt-toprow">${toggle0}${rtViewBtn()}</div>` : toggle0;
+  const toggle = wide ? `<div class="rt-toprow">${toggle0}${rtViewBtn()}${rtFindBtn()}</div>` : toggle0;
   const dragCls = () => '';
   if (simpleLay()) {
     // layout simples: sem espaços — só a lista de todos os separadores abertos neste contexto
     const ids = new Set(rtSpaces().map(x => x.id));
     const list = S.tabs.filter(t => ids.has(t.space));
     const closeAllBtn = list.length > 1 ? `<button type="button" class="rt-closeall ${rtCloseArm ? 'arm' : ''}" data-closeall title="Fechar todos os separadores de ${esc(CTX_INFO[ctxK()].name)} (podes reabri-los com ⇧⌘T)">${rtCloseArm ? (wide ? 'Fechar ' + list.length + '?' : '✓') : (wide ? 'Fechar todos' : ICON.x)}</button>` : '';
-    const head = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto"><span>Abertos <b>${list.length}</b></span>${closeAllBtn}</div>` : closeAllBtn;
+    const head0 = wide ? `<div class="rt-flat-h" title="Todos os separadores abertos neste contexto"><span>Abertos <b>${list.length}</b></span>${closeAllBtn}</div>` : closeAllBtn;
+    const head = wide ? `<div class="rt-stick">${rtFind.open ? `<div class="rt-findrow">${rtFindBox()}</div>` : ''}${head0}</div>` : head0;
     r.innerHTML = toggle + head + `<div class="rt-flat" data-rtzone="*" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px">` + list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : wide
       ? `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span>${TOP_BTN}<button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`
       : `<div class="rt${t.id === S.currentId ? ' on' : ''}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}" title="${esc(t.url === NEWTAB ? 'Página nova' : t.title)}"><span class="fav">${favHTML(t, 16)}</span></div>`).join('') + `</div>`
       + (wide ? `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>` : `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`);
-    return;
+    rtFindApply(); return;
   }
   if (!wide) {
     // compacta: só o ícone de cada site; o nome aparece ao passar o rato
@@ -491,12 +492,61 @@ function renderRight() {
     }).join('') + `<button class="rt" type="button" data-newtab title="Separador novo" aria-label="Separador novo">${ICON.plus}</button>`;
     return;
   }
-  r.innerHTML = toggle + rtSpaces().map(s => {
+  r.innerHTML = toggle + (rtFind.open ? `<div class="rt-findrow">${rtFindBox()}</div>` : '') + rtSpaces().map(s => {
     const list = S.tabs.filter(t => t.space === s.id);
     if (!list.length && !dragging) return '';
     return `<div class="rt-zone" data-rtzone="${esc(s.id)}" style="display:flex;flex-direction:column;gap:${blocks ? 8 : 2}px"><button type="button" class="rt-head" data-pick="${esc(s.id)}" title="Abrir uma página nova neste espaço">${esc(s.name)}<i>+ página nova</i></button>${list.map(t => blocks ? rtBlock(t, `data-rt="${t.id}"`) : `<div class="rt${t.id === S.currentId ? ' on' : ''}${dragCls(t)}" role="button" tabindex="0" data-open="${t.id}" data-rt="${t.id}"><span class="fav">${favHTML(t)}</span><span class="t">${esc(t.url === NEWTAB ? 'Página nova' : t.title)}</span>${TOP_BTN}<button class="nb x" type="button" data-close="${t.id}" aria-label="Fechar">${ICON.x}</button></div>`).join('')}${!list.length ? '<div class="rt-empty">Largar aqui</div>' : ''}</div>`;
   }).join('') + `<button class="rt" type="button" data-newtab>${ICON.plus}<span class="t">Separador novo</span></button>`;
+  rtFindApply();
 }
+/* Procurar nos separadores abertos (barra da direita): filtra pelo título ou pelo endereço */
+const rtFind = { open: false, q: '' };
+const rtNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+function rtFindBtn() { return `<button type="button" class="rt-findbtn${rtFind.open ? ' on' : ''}" data-rtfind title="Procurar nos separadores abertos (⌥⌘F)" aria-label="Procurar nos separadores abertos"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>`; }
+function rtFindBox() { return rtFind.open ? `<div class="rt-find"><input id="rtFindIn" type="search" placeholder="Procurar um site…" autocomplete="off" spellcheck="false" value="${esc(rtFind.q)}"><span class="rt-findn" id="rtFindN"></span></div>` : ''; }
+function rtFindApply() {
+  const r = $('#right'), inp = $('#rtFindIn');
+  const words = rtNorm(rtFind.q).split(/\s+/).filter(Boolean);
+  let shown = 0, first = null;
+  r.querySelectorAll('[data-rt]').forEach(el => {
+    const t = S.tabs.find(x => x.id === +el.dataset.rt);
+    const hay = t ? rtNorm((t.url === NEWTAB ? 'Página nova' : t.title) + ' ' + t.url) : '';
+    const ok = !words.length || words.every(w => hay.includes(w));
+    el.classList.toggle('rt-hide', !ok);
+    if (ok) { shown++; if (!first) first = el; }
+  });
+  r.querySelectorAll('.rt-zone, .rt-sp').forEach(z => z.classList.toggle('rt-hide', !!words.length && !z.querySelector('[data-rt]:not(.rt-hide)')));
+  r.classList.toggle('rt-finding', !!words.length);
+  r.querySelectorAll('.rt-first').forEach(x => x.classList.remove('rt-first'));
+  if (words.length && first) first.classList.add('rt-first');
+  const n = $('#rtFindN'); if (n) n.textContent = words.length ? (shown ? String(shown) : 'nenhum') : '';
+  if (inp && rtFind.focus) { inp.focus(); const L = inp.value.length; inp.setSelectionRange(L, L); }
+}
+function rtFindToggle(on) {
+  rtFind.open = on == null ? !rtFind.open : on;
+  if (!rtFind.open) rtFind.q = '';
+  rtFind.focus = rtFind.open;
+  rightKey = ''; renderRight();
+}
+document.addEventListener('input', e => { if (e.target.id === 'rtFindIn') { rtFind.q = e.target.value; rtFindApply(); } });
+document.addEventListener('focusout', e => { if (e.target.id === 'rtFindIn') rtFind.focus = false; });
+document.addEventListener('focusin', e => { if (e.target.id === 'rtFindIn') rtFind.focus = true; });
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'rtFindIn') {
+    if (e.key === 'Escape') { e.preventDefault(); if (rtFind.q) { rtFind.q = ''; e.target.value = ''; rtFindApply(); } else rtFindToggle(false); }
+    else if (e.key === 'Enter') { e.preventDefault(); const f = $('#right .rt-first') || $('#right [data-rt]:not(.rt-hide)'); if (f) { Z.invoke('tab:open', +f.dataset.rt); rtFind.focus = false; e.target.blur(); } }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const vis = [...document.querySelectorAll('#right [data-rt]:not(.rt-hide)')]; if (!vis.length) return;
+      let i = vis.findIndex(x => x.classList.contains('rt-first')); i = (i + (e.key === 'ArrowDown' ? 1 : -1) + vis.length) % vis.length;
+      vis.forEach(x => x.classList.remove('rt-first')); vis[i].classList.add('rt-first'); vis[i].scrollIntoView({ block: 'nearest' });
+    }
+  } else if (e.altKey && e.metaKey && (e.code === 'KeyF') && S.settings.tabMode === 'right') {
+    e.preventDefault(); if (!S.settings.rightWide) { Z.invoke('settings:set', { rightWide: true }); }
+    rtFind.open = true; rtFind.focus = true; rightKey = ''; renderRight();
+  }
+});
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-rtfind]')) { e.stopPropagation(); rtFindToggle(); } }, true);
 /* Arrastar: o separador "sai" da lista e segue o rato; os outros afastam-se para abrir o lugar onde vai ficar */
 const RT = $('#right');
 // posição de cada linha antes de mexer, para animar a deslocação (FLIP)
