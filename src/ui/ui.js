@@ -143,6 +143,12 @@ setInterval(tick, 5000);
 /* Avisos                                                               */
 /* ------------------------------------------------------------------ */
 let toastT = null;
+// aviso com ação ao clicar (ex.: mostrar o ficheiro guardado); fica mais tempo à vista
+function showToast(t, onClick) {
+  const el = $('#toast'); el.textContent = t; el.hidden = false; el.classList.toggle('act', !!onClick);
+  el.onclick = onClick ? () => { el.hidden = true; onClick(); } : null;
+  clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; el.onclick = null; el.classList.remove('act'); }, onClick ? 7000 : 3600);
+}
 function toast(t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 3200); }
 Z.on('toast', toast);
 
@@ -397,6 +403,7 @@ function renderTop() {
   $('#pipBtn').hidden = !!full || !(t && t.media);
   // fechar o separador atual sem ir aos Espaços (numa app em página inteira, o × da app faz esse papel)
   $('#closeTabBtn').hidden = !!full || !t;
+  $('#recPageBtn').hidden = !!PR.rec || !!full || !(t && /^https?:/.test(t.url || ''));
   $('#shareBtn').disabled = full ? !/^https?:/.test(S.fullAppURL || '') : !(t && /^https?:/.test(t.url || ''));
   $('#fullBtns').hidden = !full;
   $('#claudeBtn').classList.toggle('on', S.claudeOpen);
@@ -500,6 +507,65 @@ function renderRight() {
   }).join('');
   rtFindApply();
 }
+/* ---------- Gravar o som de uma página (só o som do separador, sem microfone) ---------- */
+const PR = { rec: null };
+const fmtT = ms => { const s = Math.floor(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+async function pageRecStart() {
+  if (PR.rec) return;
+  const t = curTab(); if (!t) return;
+  const src = await Z.invoke('pagerec:source', t.id);
+  if (!src || !src.ok) return showToast((src && src.error) || 'Não consegui gravar esta página.');
+  let stream;
+  try {
+    const all = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
+    all.getVideoTracks().forEach(v => v.stop());   // só interessa o som
+    if (!all.getAudioTracks().length) throw new Error('sem som');
+    stream = new MediaStream(all.getAudioTracks());
+  } catch (e) { return showToast('Não consegui ligar ao som da página (' + (e.message || e.name) + ').'); }
+  const mime = ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  const st = await Z.invoke('pagerec:start', t.id, mime, src.title || t.title);
+  if (!st || !st.ok) { stream.getTracks().forEach(x => x.stop()); return showToast((st && st.error) || 'Não consegui começar a gravar.'); }
+  const mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 160000 } : { audioBitsPerSecond: 160000 });
+  let pend = Promise.resolve();
+  mr.ondataavailable = e => { if (e.data && e.data.size) pend = pend.then(async () => Z.invoke('pagerec:chunk', await e.data.arrayBuffer())); };
+  PR.rec = { tabId: t.id, stream, mr, started: Date.now(), paused: 0, pauseAt: 0, flush: () => pend };
+  stream.getAudioTracks().forEach(tr => tr.addEventListener('ended', () => pageRecStop(true)));
+  mr.start(2000);
+  PR.rec.timer = setInterval(pageRecTick, 500); pageRecTick();
+  $('#recPagePill').hidden = false; $('#recPagePause').classList.remove('on'); $('#recPagePill').classList.remove('paused');
+  renderTop(); rightKey = ''; renderRight();
+  showToast('A gravar o som desta página. Podes mudar de separador: a gravação continua.');
+}
+function pageRecTick() {
+  const r = PR.rec; if (!r) return;
+  const ms = (r.pauseAt || Date.now()) - r.started - r.paused;
+  $('#recPageTime').textContent = fmtT(Math.max(0, ms));
+}
+async function pageRecStop(keep) {
+  const r = PR.rec; if (!r) return;
+  PR.rec = null; clearInterval(r.timer);
+  await new Promise(res => { if (r.mr.state === 'inactive') return res(); r.mr.onstop = res; try { r.mr.stop(); } catch (e) { res(); } setTimeout(res, 2500); });
+  await r.flush();
+  r.stream.getTracks().forEach(x => x.stop());
+  $('#recPagePill').hidden = true; renderTop(); rightKey = ''; renderRight();
+  if (keep) showToast('A guardar a gravação…');
+  const res = await Z.invoke('pagerec:stop', !!keep);
+  if (!keep) return showToast('Gravação cancelada.');
+  if (!res || !res.ok) return showToast((res && res.error) || 'Não consegui guardar a gravação.');
+  PR.last = res.path;
+  showToast('Guardada em Música › Gravações do Zeus: ' + res.name + ' — clica para ver.', () => Z.invoke('pagerec:reveal', res.path));
+}
+$('#recPageBtn').addEventListener('click', () => pageRecStart());
+$('#recPageStop').addEventListener('click', () => pageRecStop(true));
+$('#recPageCancel').addEventListener('click', () => { if (confirmCancelRec()) pageRecStop(false); });
+function confirmCancelRec() { const r = PR.rec; if (!r) return false; const ms = Date.now() - r.started; return ms < 20000 || window.confirm('Cancelar a gravação? O som gravado até agora não é guardado.'); }
+$('#recPagePause').addEventListener('click', () => {
+  const r = PR.rec; if (!r) return;
+  if (r.mr.state === 'recording') { r.mr.pause(); r.pauseAt = Date.now(); $('#recPagePause').classList.add('on'); $('#recPagePause').title = 'Continuar'; $('#recPagePill').classList.add('paused'); }
+  else if (r.mr.state === 'paused') { r.mr.resume(); r.paused += Date.now() - r.pauseAt; r.pauseAt = 0; $('#recPagePause').classList.remove('on'); $('#recPagePause').title = 'Pausar'; $('#recPagePill').classList.remove('paused'); }
+  pageRecTick();
+});
+$('#recPageGo').addEventListener('click', () => { if (PR.rec) Z.invoke('tab:open', PR.rec.tabId); });
 /* Cor da faixa do nome nos blocos (escolhe-se na paleta do topo da barra) */
 const RT_STRIPS = [['ardosia', 'Ardósia'], ['azul', 'Azul'], ['grafite', 'Grafite'], ['petroleo', 'Petróleo'], ['ameixa', 'Ameixa'], ['vinho', 'Vinho'], ['areia', 'Areia'], ['claro', 'Claro']];
 let rtStripOpen = false;
@@ -530,6 +596,7 @@ function rtFindApply() {
     const hay = t ? rtNorm((t.url === NEWTAB ? 'Página nova' : t.title) + ' ' + t.url) : '';
     const ok = !words.length || words.every(w => hay.includes(w));
     el.classList.toggle('rt-hide', !ok);
+    el.classList.toggle('rt-recording', !!(PR.rec && PR.rec.tabId === +el.dataset.rt));
     if (ok) { shown++; if (!first) first = el; }
   });
   r.querySelectorAll('.rt-zone, .rt-sp').forEach(z => z.classList.toggle('rt-hide', !!words.length && !z.querySelector('[data-rt]:not(.rt-hide)')));

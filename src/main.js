@@ -14,6 +14,7 @@ const { setupNotas } = require('./notas-main');
 const { setupOrfeu, isMedia: isOrfeuMedia } = require('./orfeu-main');
 const { setupHermes } = require('./hermes-main');
 const { setupEco } = require('./eco-main');
+const { setupPageRec } = require('./pagerec');
 const { setupVideoDL } = require('./video-dl');
 const path = require('path');
 const { execFile } = require('child_process');
@@ -3486,7 +3487,10 @@ function handle(name, fn) {
     return fn(...args);
   });
 }
+let pageRec = null;
 function setupIPC() {
+  pageRec = setupPageRec({ app, shell, handle, tabViews, tabById, getUI: () => ui });
+  pageRec.attach(session.defaultSession);
   handle('ready', () => { pushState(true); pushExtensions(); return true; });
   handle('layout', rects => {
     const clean = r => (r && r.width > 0 && r.height > 0)
@@ -4201,7 +4205,7 @@ app.whenReady().then(async () => {
   // sem número vermelho no ícone da Dock (os sites já não o conseguem pôr, mas fica a garantia)
   if (isMac) setInterval(() => { try { if (app.getBadgeCount() > 0 || app.dock.getBadge()) { app.setBadgeCount(0); app.dock.setBadge(''); } } catch (e) { /* ok */ } }, 1500);
   // a interface só fala com o processo principal; não precisa de permissões
-  session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(false));
+  session.defaultSession.setPermissionRequestHandler((wc, p, cb, d) => cb(!!(pageRec && pageRec.allow(wc, p, d))));
   setupIPC();
   setupSync();
   // 0.22.6: uma vez, as apps de sites que tinham só a letra passam a ter o ícone do site

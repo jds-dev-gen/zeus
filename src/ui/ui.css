@@ -1093,3 +1093,20 @@ body.lay-simple #rail .app-item.on .app-btn { box-shadow: inset 0 0 0 1.5px var(
 .sw-ameixa { background: #6e4a90; } .sw-vinho { background: #93384b; } .sw-areia { background: #efe5d1; } .sw-claro { background: #eef1f5; }
 .rt-toprow .rt-stripbtn { margin-left: auto; }
 .rt-toprow .rt-stripbtn + .rt-findbtn { margin-left: 0; }
+/* gravar o som da página */
+.prec { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 3px 0 4px; border-radius: 9px; background: color-mix(in srgb, #e5484d 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, #e5484d 38%, transparent); -webkit-app-region: no-drag; }
+.prec button { all: unset; cursor: pointer; height: 22px; display: flex; align-items: center; gap: 5px; padding: 0 6px; border-radius: 6px; color: var(--soft); font: 500 12px var(--font); }
+.prec button:hover { background: color-mix(in srgb, var(--fg) 9%, transparent); color: var(--fg); }
+.prec .prec-go { color: var(--fg); font-variant-numeric: tabular-nums; min-width: 50px; }
+.prec-dot { width: 8px; height: 8px; border-radius: 50%; background: #e5484d; animation: precPulse 1.4s ease-in-out infinite; }
+.prec.paused .prec-dot { animation: none; background: var(--muted); }
+@keyframes precPulse { 50% { opacity: .35; } }
+.prec .prec-b.on { color: #e5484d; }
+.prec .prec-b.off .w { opacity: .15; }
+.prec .prec-b.off { color: var(--muted); }
+.prec .prec-stop { color: #e5484d; }
+.prec[hidden] { display: none; }
+#toast.act { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+/* separador que está a gravar: ponto vermelho */
+#right [data-rt].rt-recording { position: relative; }
+#right [data-rt].rt-recording::after { content: ''; position: absolute; top: 8px; left: 8px; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--bg); z-index: 4; animation: precPulse 1.4s ease-in-out infinite; }
