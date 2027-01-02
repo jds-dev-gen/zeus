@@ -503,7 +503,7 @@ function renderRight() {
 const rtFind = { open: false, q: '' };
 const rtNorm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function rtFindBtn() { return `<button type="button" class="rt-findbtn${rtFind.open ? ' on' : ''}" data-rtfind title="Procurar nos separadores abertos (⌥⌘F)" aria-label="Procurar nos separadores abertos"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>`; }
-function rtFindBox() { return rtFind.open ? `<div class="rt-find"><input id="rtFindIn" type="search" placeholder="Procurar um site…" autocomplete="off" spellcheck="false" value="${esc(rtFind.q)}"><span class="rt-findn" id="rtFindN"></span></div>` : ''; }
+function rtFindBox() { return rtFind.open ? `<div class="rt-find"><input id="rtFindIn" type="search" placeholder="Procurar um site…" autocomplete="off" spellcheck="false" value="${esc(rtFind.q)}"><span class="rt-findn" id="rtFindN"></span><button type="button" class="rt-findx" id="rtFindX" title="Limpar a pesquisa" aria-label="Limpar a pesquisa"${rtFind.q ? '' : ' hidden'}>✕</button></div>` : ''; }
 function rtFindApply() {
   const r = $('#right'), inp = $('#rtFindIn');
   const words = rtNorm(rtFind.q).split(/\s+/).filter(Boolean);
@@ -520,6 +520,7 @@ function rtFindApply() {
   r.querySelectorAll('.rt-first').forEach(x => x.classList.remove('rt-first'));
   if (words.length && first) first.classList.add('rt-first');
   const n = $('#rtFindN'); if (n) n.textContent = words.length ? (shown ? String(shown) : 'nenhum') : '';
+  const x = $('#rtFindX'); if (x) x.hidden = !rtFind.q;
   if (inp && rtFind.focus) { inp.focus(); const L = inp.value.length; inp.setSelectionRange(L, L); }
 }
 function rtFindToggle(on) {
@@ -547,6 +548,8 @@ document.addEventListener('keydown', e => {
   }
 });
 document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-rtfind]')) { e.stopPropagation(); rtFindToggle(); } }, true);
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('#rtFindX')) e.preventDefault(); }, true);
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#rtFindX')) { e.stopPropagation(); rtFind.q = ''; const i = $('#rtFindIn'); if (i) { i.value = ''; i.focus(); } rtFind.focus = true; rtFindApply(); } }, true);
 /* Arrastar: o separador "sai" da lista e segue o rato; os outros afastam-se para abrir o lugar onde vai ficar */
 const RT = $('#right');
 // posição de cada linha antes de mexer, para animar a deslocação (FLIP)
